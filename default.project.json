@@ -1,0 +1,25 @@
+{
+  "name": "PetArenaLegends",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "BattleEvent": { "$className": "RemoteEvent" },
+      "ProfileEvent": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
+    "Lighting": {
+      "$properties": { "ClockTime": 14, "Brightness": 2.5 }
+    }
+  }
+}

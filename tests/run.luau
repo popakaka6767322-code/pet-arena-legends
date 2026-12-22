@@ -1,0 +1,161 @@
+-- Запуск: luau tests/run.luau
+local Data = require("../src/shared/Data")
+local Pets = require("../src/shared/Pets")
+local Battle = require("../src/shared/Battle")
+
+local function eq(actual, expected, what: string)
+	assert(actual == expected, `{what}: ожидалось {expected}, получено {actual}`)
+end
+local function half()
+	return 0.5 -- разброс урона ровно 1
+end
+local function duel(mine, wild, random)
+	return Battle.new({ mine }, wild, random or half)
+end
+local function act(battle, slot: number, wildSlot: number)
+	local original = Battle.wildAction
+	Battle.wildAction = function()
+		return { kind = "ability", index = wildSlot }
+	end
+	local events = Battle.resolve(battle, { kind = "ability", index = slot })
+	Battle.wildAction = original
+	return events
+end
+
+-- Данные
+for name, s in Data.species do
+	assert(math.abs(s.health / 60 + s.power / 12 + s.speed / 10 - 3) < 1e-9, name .. ": сумма очков")
+	eq(#Data.abilities[s.family], 6, name .. ": способности")
+end
+for level, row in { [1] = { 60, 12, 10 }, [10] = { 87, 17, 15 }, [25] = { 132, 26, 22 }, [50] = { 207, 41, 35 }, [100] = { 357, 71, 60 } } do
+	local s = Pets.stats({ species = "Ray", rarity = 2, level = level })
+	eq(s.health, row[1], `здоровье {level}`)
+	eq(s.power, row[2], `сила {level}`)
+	eq(s.speed, row[3], `скорость {level}`)
+end
+eq(Data.familyMultiplier("Water", "Fire"), 1.5, "вода бьёт огонь")
+eq(Data.familyMultiplier("Fire", "Water"), 0.67, "огонь по воде")
+eq(Data.familyMultiplier("Light", "Shadow"), 1.5, "свет по тени")
+eq(Data.familyMultiplier("Shadow", "Light"), 1.5, "тень по свету")
+eq(Data.familyMultiplier("Fire", "Earth"), 1, "нейтрально")
+
+-- Урон, порядок по скорости, горение: 3 тика
+local b = duel(Pets.new("Ember", 2, 1), Pets.new("Droplet", 2, 1))
+local fire, water = Battle.active(b, 1), Battle.active(b, 2)
+eq(act(b, 2, 1)[1].actor, 1, "быстрый ходит первым")
+eq(water.health, 66 - math.round(13 * 0.7 * 0.67) - 4, "Жар и первый тик")
+eq(fire.health, 54 - 15, "Брызги с преимуществом")
+fire.health = 54
+act(b, 1, 1)
+act(b, 1, 1)
+eq(water.effects.burn, nil, "горение кончилось после трёх тиков")
+
+-- Перезарядка 2: два хода недоступна, щит впитывает урон
+b = duel(Pets.new("Boulder", 2, 1), Pets.new("Ray", 2, 1))
+act(b, 2, 1)
+eq(Battle.isValid(b, 1, "ability", 2), false, "перезарядка, ход 1")
+act(b, 1, 1)
+eq(Battle.isValid(b, 1, "ability", 2), false, "перезарядка, ход 2")
+eq(Battle.active(b, 1).health, 72 - 10, "первый удар до щита, второй в щит")
+act(b, 1, 1)
+eq(Battle.isValid(b, 1, "ability", 2), true, "перезарядка прошла")
+
+-- Уклонение, оглушение без повторов
+local whirl = Pets.new("Whirl", 2, 75)
+whirl.abilities = { 1, 4, 6 }
+b = duel(whirl, Pets.new("Ray", 2, 75))
+act(b, 2, 1)
+eq(Battle.active(b, 1).health, Battle.active(b, 1).maxHealth, "уклонился")
+eq(Battle.active(b, 1).effects.dodge, nil, "уклонение потрачено")
+act(b, 3, 1)
+eq(Battle.active(b, 1).health, Battle.active(b, 1).maxHealth, "оглушённый не ходит")
+eq(Battle.active(b, 2).stunImmune, true, "второй раз подряд нельзя")
+
+-- Ловушка и замена
+b = Battle.new({ Pets.new("Ember", 2, 1), Pets.new("Droplet", 2, 1) }, Pets.new("Ray", 2, 1), half)
+eq(Battle.trapChance(b), 0, "здоровый не ловится")
+Battle.active(b, 2).health = 6
+assert(math.abs(Battle.trapChance(b) - 0.72) < 1e-9, "шанс при 10% здоровья")
+Battle.active(b, 1).health = 0
+eq(Battle.mustReplace(b), true, "нужна замена")
+eq(Battle.isValid(b, 1, "trap"), false, "сначала замена")
+eq(Battle.defaultAction(b, 1).kind, "switch", "замена по таймеру")
+Battle.resolve(b, { kind = "switch", index = 2 })
+eq(Battle.active(b, 1).health, 66, "замена не тратит ход")
+Battle.resolve(b, { kind = "trap" })
+eq(b.caught, true, "поймали")
+for _, bad in { { "ability", 9 }, { "ability", "x" }, { "ability", 0 / 0 }, { "switch", 2 }, { "switch" }, { "hack", 1 }, {} } do
+	eq(Battle.isValid(b, 1, bad[1], bad[2]), false, "мусор от клиента")
+end
+
+-- Коллекция
+local profile = Pets.newProfile()
+Pets.chooseStarter(profile, "Ray")
+eq(#profile.pets, 0, "Лучик не стартовый")
+Pets.chooseStarter(profile, "Ember")
+Pets.chooseStarter(profile, "Droplet")
+eq(#profile.pets, 1, "стартовый один")
+Pets.toggleTeam(profile, 1)
+eq(#profile.team, 1, "последнего из команды не убрать")
+for _ = 1, 3 do
+	Pets.add(profile, Pets.new("Ray", 1, 1))
+end
+eq(#profile.team, 3, "команда заполняется до трёх")
+Pets.toggleTeam(profile, 4)
+eq(#profile.team, 3, "четвёртый не влезает")
+local ember = Pets.find(profile, 1)
+Pets.toggleAbility(profile, 1, 6)
+eq(#ember.abilities, 2, "закрытую способность не взять")
+Pets.toggleAbility(profile, 1, 2)
+Pets.toggleAbility(profile, 1, 1)
+eq(#ember.abilities, 1, "последнюю атаку не убрать")
+Pets.gainXp(ember, 1e9)
+eq(ember.level, 100, "предел уровня")
+eq(#ember.abilities, 3, "набор дополнился")
+while Pets.add(profile, Pets.new("Ray", 1, 1)) do
+end
+eq(#profile.pets, Data.maxPets, "предел коллекции")
+
+-- Случайные бои до конца: не зависают, здоровье в границах
+math.randomseed(1)
+local rounds, wins, count = 0, 0, 6000
+for i = 1, count do
+	local level = math.random(1, 100)
+	local function pet()
+		local p = Pets.new(Data.speciesOrder[math.random(6)], Pets.rollRarity(math.random), level)
+		local open = {}
+		for index, ability in Data.abilities[Data.species[p.species].family] do
+			if index > 1 and ability.level <= level then
+				table.insert(open, index)
+			end
+		end
+		p.abilities = { 1 }
+		while #p.abilities < 3 and #open > 0 do
+			table.insert(p.abilities, table.remove(open, math.random(#open)))
+		end
+		return p
+	end
+	local battle = Battle.new({ pet(), pet(), pet() }, pet())
+	local turns = 0
+	while Battle.winner(battle) == nil do
+		turns += 1
+		assert(turns < 500, "бой не кончается")
+		local action = if Battle.mustReplace(battle) then Battle.defaultAction(battle, 1) else nil
+		while action == nil do
+			local kind = if math.random() < 0.9 then "ability" else "switch"
+			local index = math.random(3)
+			if Battle.isValid(battle, 1, kind, index) then
+				action = { kind = kind, index = index }
+			end
+		end
+		assert(#Battle.resolve(battle, action) > 0, "ход без событий")
+		for _, side in battle.sides do
+			for _, p in side.pets do
+				assert(p.health >= 0 and p.health <= p.maxHealth and p.health % 1 == 0, "здоровье вне границ")
+			end
+		end
+	end
+	rounds += turns
+	wins += if Battle.winner(battle) == 1 then 1 else 0
+end
+print(`Всё в порядке. {count} случайных боёв: в среднем {rounds / count} ходов, побед {100 * wins // count}%`)

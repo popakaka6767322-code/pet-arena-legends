@@ -1,0 +1,27 @@
+# Проверяет правила боя, собирает плейс и кладёт его в релиз latest.
+name: build
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          mkdir "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          curl -fsSLo rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.6.1/rojo-7.6.1-linux-x86_64.zip
+          curl -fsSLo luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip -q rojo.zip && unzip -q luau.zip
+          echo "$PWD" >> "$GITHUB_PATH"
+      - run: luau tests/run.luau
+      - run: rojo build -o PetArenaLegends.rbxl
+      - name: Release
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Последняя сборка" --notes "Откройте PetArenaLegends.rbxl в Roblox Studio."
+          gh release upload latest PetArenaLegends.rbxl --clobber

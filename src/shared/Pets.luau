@@ -1,0 +1,138 @@
+-- Правила коллекции: характеристики, опыт, команда, набор способностей. Без Roblox API.
+local Data = require("./Data")
+
+local Pets = {}
+
+function Pets.stats(pet)
+	local species = Data.species[pet.species]
+	local mul = (1 + 0.05 * (pet.level - 1)) * Data.rarities[pet.rarity].mul
+	return {
+		health = math.round(species.health * mul),
+		power = math.round(species.power * mul),
+		speed = math.round(species.speed * mul),
+	}
+end
+
+function Pets.xpForWin(wildLevel: number): number
+	return 10 + 2 * wildLevel
+end
+
+-- 1 бой за уровень в начале, около 11 к сотому: примерно 600 побед до максимума
+function Pets.xpToNext(level: number): number
+	return math.round(Pets.xpForWin(level) * (1 + level / 10))
+end
+
+local function fillLoadout(pet)
+	for index, ability in Data.abilities[Data.species[pet.species].family] do
+		if #pet.abilities >= Data.loadoutSize then
+			return
+		end
+		if ability.level <= pet.level and not table.find(pet.abilities, index) then
+			table.insert(pet.abilities, index)
+		end
+	end
+end
+
+function Pets.new(species: string, rarity: number, level: number)
+	local pet = { species = species, rarity = rarity, level = level, xp = 0, abilities = {} }
+	fillLoadout(pet)
+	return pet
+end
+
+function Pets.rollRarity(random: () -> number): number
+	local total = 0
+	for _, rarity in Data.rarities do
+		total += rarity.weight
+	end
+	local roll = random() * total
+	for index, rarity in Data.rarities do
+		roll -= rarity.weight
+		if roll < 0 then
+			return index
+		end
+	end
+	return 1
+end
+
+-- Возвращает, сколько уровней получено.
+function Pets.gainXp(pet, amount: number): number
+	local before = pet.level
+	pet.xp += amount
+	while pet.level < Data.maxLevel and pet.xp >= Pets.xpToNext(pet.level) do
+		pet.xp -= Pets.xpToNext(pet.level)
+		pet.level += 1
+	end
+	if pet.level >= Data.maxLevel then
+		pet.xp = 0
+	end
+	fillLoadout(pet)
+	return pet.level - before
+end
+
+function Pets.newProfile()
+	return { nextId = 1, pets = {}, team = {} }
+end
+
+function Pets.find(profile, id)
+	for _, pet in profile.pets do
+		if pet.id == id then
+			return pet
+		end
+	end
+	return nil
+end
+
+function Pets.add(profile, pet): boolean
+	if #profile.pets >= Data.maxPets then
+		return false
+	end
+	pet.id = profile.nextId
+	profile.nextId += 1
+	table.insert(profile.pets, pet)
+	if #profile.team < Data.teamSize then
+		table.insert(profile.team, pet.id)
+	end
+	return true
+end
+
+-- Дальше функции получают данные от клиента и не доверяют им: неверный запрос ничего не меняет.
+
+function Pets.chooseStarter(profile, species)
+	local data = Data.species[species]
+	if #profile.pets == 0 and data and data.starter then
+		Pets.add(profile, Pets.new(species, 1, 1))
+	end
+end
+
+function Pets.toggleTeam(profile, id)
+	local slot = table.find(profile.team, id)
+	if slot then
+		if #profile.team > 1 then
+			table.remove(profile.team, slot)
+		end
+	elseif #profile.team < Data.teamSize and Pets.find(profile, id) then
+		table.insert(profile.team, id)
+	end
+end
+
+function Pets.toggleAbility(profile, id, index)
+	local pet = Pets.find(profile, id)
+	if not pet then
+		return
+	end
+	local abilities = Data.abilities[Data.species[pet.species].family]
+	local slot = table.find(pet.abilities, index)
+	if slot then
+		-- в наборе всегда остаётся атака без перезарядки, иначе в бою может быть нечем ходить
+		for _, other in pet.abilities do
+			if other ~= index and abilities[other].power and not abilities[other].cooldown then
+				table.remove(pet.abilities, slot)
+				return
+			end
+		end
+	elseif #pet.abilities < Data.loadoutSize and abilities[index] and abilities[index].level <= pet.level then
+		table.insert(pet.abilities, index)
+	end
+end
+
+return Pets
