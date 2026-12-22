@@ -4,4 +4,4 @@ sourcemap.json
 __pycache__/
 models/src/tex/
 models/src/*.blend*
-models/src/*.png
+models/src/**/*.png

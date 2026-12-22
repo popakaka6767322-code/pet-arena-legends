@@ -24,3 +24,14 @@ python paint.py wolf                     # краски
 python render.py wolf 35 wolf.png 800 16 # картинка
 python export.py wolf ../AshWolf.fbx     # файл для Roblox с проверкой
 ```
+
+## Скелет и движения
+
+Пока есть только у волка: 27 костей, движения `Idle` (2,4 с, по кругу), `Walk` (1 с, по кругу, скорость 2,42 стада в секунду) и `Bite` (1,1 с). Они лежат в том же `AshWolf.fbx`.
+
+```
+python rig.py wolf                            # кости и движения из anim_wolf.py
+python stretch.py wolf 1                      # где тянется шкура и уходят ли лапы в землю
+python film.py wolf Walk 60 all 720 v_walk    # кадры для видео
+python export_rig.py wolf ../AshWolf.fbx      # файл для Roblox с проверкой
+```
