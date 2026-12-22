@@ -27,11 +27,9 @@ def parts(o):                  # отдельные кусочки сетки
 for o in [o for o in bpy.data.objects if o.type=='MESH']:
     v=verts(o)
     if o is body: w=W
-    else:
-        w=np.array([W[np.argsort(((V-x)**2).sum(1))[:6]].mean(0) for x in a.anchor(o.name,v)]); w=a.soft(o.name,w,names)
-        if o.name in a.RIGID:  # твёрдое не гнётся: один вес на кусочек
-            u,inv=np.unique(parts(o),return_inverse=True); w=np.stack([a.rigid(o.name,v[inv==i],w[inv==i],names) for i in range(len(u))])[inv]
-        w=top4(w)
+    else:                      # остальные детали: по ближайшей шкуре, а питомец решает, что с чем связать
+        near=lambda q: np.array([W[np.argsort(((V-x)**2).sum(1))[:6]].mean(0) for x in q])
+        w=top4(a.bind(o.name,v,near,np.unique(parts(o),return_inverse=True)[1],names))
     assert np.allclose(w.sum(1),1) and (w>0).sum(1).max()<=4
     for i,n in enumerate(names):
         g=o.vertex_groups.new(name=n)
