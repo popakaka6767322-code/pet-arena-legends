@@ -1,3 +1,7 @@
 *.rbxl
 *.rbxl.lock
 sourcemap.json
+__pycache__/
+models/src/tex/
+models/src/*.blend*
+models/src/*.png
