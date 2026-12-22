@@ -17,5 +17,5 @@ end=int(A.frame_range[1]); fr=range(0,end+(act=='Bite')) if fr=='all' else [int(
 for f in fr:
     if os.path.exists(f'{out}/{f:03d}.png'): continue
     sc.frame_set(f)
-    if act=='Walk': mp.inputs['Location'].default_value=(0,-a.SPEED*f/a.FPS,0)
+    if act in a.SPEED: mp.inputs['Location'].default_value=(0,-a.SPEED[act]*f/a.FPS,0)
     sc.render.filepath=os.path.abspath(f'{out}/{f:03d}.png'); bpy.ops.render.render(write_still=True)

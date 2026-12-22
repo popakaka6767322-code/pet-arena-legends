@@ -79,6 +79,18 @@ def walk(t):
     loc=dict(Hips=ry(2.5*S_(t,1,.1))@rz(3*S_(t,1,.25)),Spine=rz(-3*S_(t,1,.25)),Chest=rz(-3*S_(t,1,.2))@ry(-3*S_(t,1,.1))@rx(1.2*S_(t,2,.1)),Neck=rx(4+2.5*S_(t,2,.2))@rz(2*S_(t,1,.2)),Head=rx(-3-2*S_(t,2,.1))@rz(1.5*S_(t,1,.2)),Jaw=rx(4+3*S_(t,2)),
       Tail1=rz(7*S_(t,1,.1))@rx(-4),Tail2=rz(9*S_(t,1,-.05)),Tail3=rz(12*S_(t,1,-.18)),EarL=rx(4*S_(t,2)),EarR=rx(4*S_(t,2)))
     return solve(loc,A(.05*S_(t,1,.3),0,-.1+.05*S_(t,2,.05)),feet)
+RSTRIDE,RDUTY,RUN=2.0,.25,.5
+def gallop(ph,k,mid):   # лапа толкается четверть цикла, остальное время летит вперёд поджатой
+    ph%=1; f=k=='F'
+    if ph<RDUTY: q=ph/RDUTY; return (mid-RSTRIDE/2+RSTRIDE*q,0,24*st(.55,1,q),24*st(.6,1,q))
+    q=(ph-RDUTY)/(1-RDUTY); e=st(.0,.94,q); l=sin(np.pi*min(1,q*1.04)**.8)
+    return (mid+RSTRIDE/2-RSTRIDE*e-.25*l*(q>.5)*st(.5,.8,q),(.95 if f else .8)*l,24*(1-q)**2+(75 if f else 38)*l*(1-.55*q),24*(1-q)**2+(55 if f else 34)*l*(1-1.25*q))
+def run(t):
+    c=lambda p: cos(2*np.pi*(t-p)); fx=c(.93); up=c(.12)          # fx: спина сжата (1) или вытянута (-1), up: перед выше зада
+    feet={'BL':gallop(t,'B',-.12),'BR':gallop(t-.1,'B',-.12),'FL':gallop(t-.45,'F',-.15),'FR':gallop(t-.56,'F',-.15)}
+    loc=dict(Hips=rx(1-11*fx-6*up),Spine=rx(1+15*fx),Chest=rx(6*fx),Neck=rx(19-7*fx+4*up),Head=rx(-17-1*fx+2*up),Jaw=rx(9+5*c(.3)),
+      Tail1=rx(-8+9*c(.2)),Tail2=rx(-6+10*c(.32))@rz(4*S_(t)),Tail3=rx(-2+12*c(.44))@rz(6*S_(t,1,-.1)),EarL=rx(-20-6*c(.25)),EarR=rx(-20-6*c(.3)))
+    return solve(loc,A(0,.1*c(.5),-.17+.19*c(.88)),feet)
 def key(t,*ks):   # плавно между ключами (время, значение)
     T,V=zip(*ks); i=max(0,min(len(T)-2,int(np.searchsorted(T,t,side='right'))-1)); q=np.clip((t-T[i])/(T[i+1]-T[i]),0,1); return V[i]+(V[i+1]-V[i])*q*q*(3-2*q)
 def bite(t):
@@ -88,5 +100,5 @@ def bite(t):
     loc=dict(Hips=rx(k(0,4,-5,-4,-3,0)),Spine=rx(k(0,3,-4,-3,-2,0)),Chest=rx(k(0,5,-6,0,0,0)),Neck=rx(k(0,-16,14,24,20,0))@rz(sh),Head=rx(k(0,-4,-26,-6,-6,0))@rz(sh)@ry(sh*.8),Jaw=rx(k(0,10,34,-9,-7,0)),
       Tail1=rx(k(0,14,-14,-10,-6,0)),Tail2=rx(k(0,8,-12,-8,-4,0))@rz(8*S_(t,2)*(1-t)*t*4),Tail3=rx(k(0,8,-14,6,2,0)),EarL=rx(k(0,-28,-34,-30,-24,0)),EarR=rx(k(0,-28,-34,-30,-24,0)))
     fl=k(0,0,18,0,0,0); return solve(loc,A(0,y,z),{'FL':(ff,lift,fl+lift*50,lift*40),'FR':(ff*.8,lift*.8,fl+lift*45,lift*36),'BL':(0,.12*k(0,0,1,1,.9,0),k(0,0,22,24,20,0),0*t+k(0,0,16,18,15,0)),'BR':(0,.12*k(0,0,1,1,.9,0),k(0,0,22,24,20,0),k(0,0,16,18,15,0))})
-ANIMS={'Idle':(2.4,idle),'Walk':(WALK,walk),'Bite':(1.1,bite)}
-SPEED=STRIDE/(DUTY*WALK)
+ANIMS={'Idle':(2.4,idle),'Walk':(WALK,walk),'Run':(RUN,run),'Bite':(1.1,bite)}
+SPEED={'Walk':STRIDE/(DUTY*WALK),'Run':RSTRIDE/(RDUTY*RUN)}   # стады в секунду
