@@ -10,6 +10,7 @@ local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
+local Daily = require(ReplicatedStorage.Shared.Daily)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Fight = require(script.Fight)
@@ -310,13 +311,26 @@ local function drawPets()
 	end
 end
 
-local petsButton = Ui.click({
-	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.35, 0),
-	Size = UDim2.fromOffset(124, 48),
-	Text = "Существа",
+local menu = Ui.make("Frame", { -- внизу посередине: слева джойстик, справа прыжок, сверху чат и список игроков
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -8),
+	Size = UDim2.fromOffset(372, 46),
+	BackgroundTransparency = 1,
 	Visible = false,
-}, 18, Ui.gui, function()
+}, Ui.gui)
+Ui.make("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 8),
+}, menu)
+local function menuButton(order: number, words: string, onClick: () -> ()): TextButton
+	local button = Ui.click({ LayoutOrder = order, Size = UDim2.fromOffset(116, 46), Text = words }, 18, menu, onClick)
+	Ui.border(button)
+	return button
+end
+
+local petsButton = menuButton(1, "Существа", function()
 	local frame = openWindow(UDim2.fromScale(0.94, 0.94))
 	title = Ui.text({
 		Position = UDim2.fromOffset(16, 8),
@@ -334,7 +348,6 @@ local petsButton = Ui.click({
 	Ui.make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 	drawPets()
 end)
-Ui.border(petsButton)
 
 -- Книга существ: кто уже пойман, а кого и где ещё искать
 
@@ -401,22 +414,62 @@ function openBook()
 	head.Text = `Книга существ: открыто {found} из {total}`
 end
 
-local bookButton = Ui.click({
-	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.35, 56),
-	Size = UDim2.fromOffset(124, 48),
-	Text = "Книга",
-	Visible = false,
-}, 18, Ui.gui, function()
+menuButton(2, "Книга", function()
 	openBook()
 end)
-Ui.border(bookButton)
+
+-- Ежедневные задания
+
+menuButton(3, "Задания", function()
+	local frame = openWindow(UDim2.fromScale(0.7, 0.8))
+	Ui.text({
+		Position = UDim2.fromScale(0.03, 0.04),
+		Size = UDim2.new(0.94, -56, 0.12, 0),
+		Text = "Задания на сегодня",
+		TextColor3 = Ui.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 24, frame)
+	local daily = profile.daily
+	for index, task in if daily then daily.tasks else {} do
+		local done = task.have >= task.need
+		local row = Ui.make("Frame", {
+			Position = UDim2.fromScale(0.03, 0.2 + (index - 1) * 0.2),
+			Size = UDim2.fromScale(0.94, 0.17),
+			BackgroundColor3 = Ui.card,
+		}, frame)
+		Ui.corner(row)
+		if done then
+			Ui.border(row, Ui.green)
+		end
+		Ui.text({
+			Position = UDim2.fromScale(0.03, 0.1),
+			Size = UDim2.fromScale(0.72, 0.8),
+			Text = Daily.describe(task),
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, 18, row)
+		Ui.text({
+			Position = UDim2.fromScale(0.77, 0.1),
+			Size = UDim2.fromScale(0.2, 0.8),
+			Text = if done then "Готово" else `{task.have} из {task.need}`,
+			TextColor3 = if done then Color3.fromRGB(130, 240, 140) else Ui.muted,
+		}, 18, row)
+	end
+	Ui.text({
+		Position = UDim2.fromScale(0.03, 0.8),
+		Size = UDim2.fromScale(0.94, 0.16),
+		Text = if not daily
+			then "Задания появятся после боя с наставником"
+			elseif daily.gift then "Всё выполнено! Новые задания завтра"
+			else "За каждое задание опыт отряду, за все три сразу эпическое существо в подарок",
+		TextColor3 = Ui.muted,
+		TextWrapped = true,
+	}, 16, frame)
+end)
 
 -- Чат, список игроков и джойстик рисуются поверх окон, поэтому на это время прячем их.
 function refreshHud()
 	local free = not (Fight.active or window)
-	petsButton.Visible = free and profile ~= nil and #profile.pets > 0
-	bookButton.Visible = petsButton.Visible
+	menu.Visible = free and profile ~= nil and #profile.pets > 0
 	goal.Visible = free and profile ~= nil
 	ProximityPromptService.Enabled = free
 	GuiService.TouchControlsEnabled = free

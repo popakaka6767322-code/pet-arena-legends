@@ -15,7 +15,7 @@
 ## Где что лежит
 
 - `src/shared/Data.luau`: существа, способности, локации и все числа баланса
-- `src/shared/Battle.luau`, `Pets.luau`, `Tower.luau`: правила боя, опыт, отряд, коллекция, башня испытаний
+- `src/shared/Battle.luau`, `Pets.luau`, `Tower.luau`, `Daily.luau`: правила боя, опыт, отряд, коллекция, башня испытаний, задания дня
 - `src/shared/Land.luau`, `Layout.luau`: рельеф островов и что где стоит
 - `src/shared/Creatures`, `Moves`, `Props`: существа, их движения и предметы карты, собраны скриптами из `models/src`, руками не правятся
 - `src/server`: острова, бои на сервере, сохранение

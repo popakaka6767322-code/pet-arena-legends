@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
+local Daily = require(ReplicatedStorage.Shared.Daily)
 local Battle = require(ReplicatedStorage.Shared.Battle)
 local Tower = require(ReplicatedStorage.Shared.Tower)
 local Store = require(script.Store)
@@ -13,6 +14,7 @@ local ProfileEvent = ReplicatedStorage.ProfileEvent
 
 local TURN_SECONDS = 20
 local AUTOSAVE_SECONDS = 120
+local DAY_SECONDS = 24 * 60 * 60
 
 local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn }
 local pendingSaves = 0
@@ -34,6 +36,7 @@ local function sendProfile(player, session)
 	board["Башня"].Value = session.profile.tower
 	board["Существа"].Value = #session.profile.pets
 	local first = Pets.find(session.profile, session.profile.team[1])
+	Daily.refresh(session.profile, os.time() // DAY_SECONDS)
 	player:SetAttribute("Companion", first and first.species) -- кто идёт рядом, видят все
 	ProfileEvent:FireClient(player, session.profile, session.saves)
 end
@@ -95,6 +98,28 @@ local function setFrozen(player, frozen: boolean)
 	end
 end
 
+-- Опыт за бой и задания дня
+local function train(session, xp: number, lines: { string })
+	local profile, wild = session.profile, session.wild
+	local kinds = { win = true, hunt = true, catch = session.battle.caught, tower = session.spawn and session.spawn.floor }
+	for _, task in Daily.count(profile, kinds, wild.species) do
+		table.insert(lines, `Задание дня выполнено: {Daily.describe(task)}`)
+		xp += 3 * Pets.xpForWin(Pets.find(profile, profile.team[1]).level)
+	end
+	table.insert(lines, `Опыт отряду: +{xp}`)
+	for _, id in profile.team do
+		local pet = Pets.find(profile, id)
+		if Pets.gainXp(pet, xp) > 0 then
+			table.insert(lines, `{Data.species[pet.species].name}: уровень {pet.level}!`)
+		end
+	end
+	local gift = Daily.gift(profile)
+	if gift then
+		Pets.add(profile, gift)
+		table.insert(lines, `Все задания дня! Подарок: {Data.species[gift.species].name}, ур. {gift.level}`)
+	end
+end
+
 local function rewards(session, fled: boolean): { string }
 	local battle, profile, spawn = session.battle, session.profile, session.spawn
 	if fled then
@@ -106,13 +131,7 @@ local function rewards(session, fled: boolean): { string }
 	local lines = { if battle.caught then "Существо поймано!" else "Победа!" }
 	local floor = spawn and spawn.floor
 	local xp = Pets.xpForWin(session.wild.level) * (if floor then 2 else 1)
-	table.insert(lines, `Опыт отряду: +{xp}`)
-	for _, id in profile.team do
-		local pet = Pets.find(profile, id)
-		if Pets.gainXp(pet, xp) > 0 then
-			table.insert(lines, `{Data.species[pet.species].name}: уровень {pet.level}!`)
-		end
-	end
+	train(session, xp, lines)
 	if floor then
 		lines[1] = `Башня: этаж {floor} пройден!`
 		profile.tower = floor

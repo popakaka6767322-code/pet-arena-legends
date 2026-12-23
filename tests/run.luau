@@ -3,6 +3,7 @@ local Data = require("../src/shared/Data")
 local Pets = require("../src/shared/Pets")
 local Battle = require("../src/shared/Battle")
 local Tower = require("../src/shared/Tower")
+local Daily = require("../src/shared/Daily")
 
 local function eq(actual, expected, what: string)
 	assert(actual == expected, `{what}: ожидалось {expected}, получено {actual}`)
@@ -90,6 +91,28 @@ Battle.resolve(b, { kind = "trap" })
 eq(b.caught, true, "поймали")
 for _, bad in { { "ability", 9 }, { "ability", "x" }, { "ability", 0 / 0 }, { "switch", 2 }, { "switch" }, { "hack", 1 }, {} } do
 	eq(Battle.isValid(b, 1, bad[1], bad[2]), false, "мусор от клиента")
+end
+
+-- Задания дня
+local days = Pets.newProfile()
+Daily.refresh(days, 4)
+eq(days.daily, nil, "до обучения заданий нет")
+days.tutorial = true
+Daily.refresh(days, 4)
+local prey = days.daily.tasks[2].species
+for round = 1, 5 do
+	eq(Daily.gift(days), nil, "подарок только за все задания")
+	local finished = Daily.count(days, { win = true, hunt = true, catch = round > 3 }, prey)
+	eq(#finished, if round == 3 then 1 elseif round == 5 then 2 else 0, "выполненные задания")
+end
+eq(Daily.gift(days).rarity, 3, "подарок за день")
+eq(Daily.gift(days), nil, "второго подарка нет")
+Daily.refresh(days, 4)
+eq(days.daily.gift, true, "в тот же день задания не меняются")
+Daily.refresh(days, 5)
+eq(days.daily.tasks[1].have, 0, "новый день, новые задания")
+for _, task in days.daily.tasks do
+	eq(Daily.describe(task):find("{"), nil, "описание задания без пропусков")
 end
 
 -- Коллекция
