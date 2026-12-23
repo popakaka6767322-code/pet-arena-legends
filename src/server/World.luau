@@ -10,7 +10,7 @@ local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 
 local VOXEL = 4
-local BOTTOM, TOP = -28, 48
+local BOTTOM, TOP = -28, 48 -- у острова может быть своя вершина: island.top
 local CHUNK = 32 -- столбцов рельефа за один раз
 local FIGHT_REACH = 60 -- клиент водит существ вокруг их места, поэтому проверяем с запасом
 local RARE_SECONDS = { stay = { 150, 240 }, away = { 60, 150 } }
@@ -34,7 +34,8 @@ end
 
 local function buildIsland(island)
 	local reach = math.ceil(island.radius * 1.3 / VOXEL) * VOXEL
-	local layers = (TOP - BOTTOM) / VOXEL
+	local layers = ((island.top or TOP) - BOTTOM) / VOXEL
+	local sea = if island.lava then Enum.Material.CrackedLava else Enum.Material.Water
 	local columns = 2 * reach / VOXEL
 	for start = 0, columns - 1, CHUNK do
 		local width = math.min(CHUNK, columns - start)
@@ -55,7 +56,7 @@ local function buildIsland(island)
 					if solid > 0 then
 						materials[x][y][z], occupancy[x][y][z] = surface, solid
 					elseif water > 0 then
-						materials[x][y][z], occupancy[x][y][z] = Enum.Material.Water, water
+						materials[x][y][z], occupancy[x][y][z] = sea, water
 					else
 						materials[x][y][z], occupancy[x][y][z] = Enum.Material.Air, 0
 					end
@@ -84,6 +85,10 @@ local function buildLand()
 		Sandstone = Color3.fromRGB(198, 146, 98),
 		Limestone = Color3.fromRGB(222, 208, 180),
 		Mud = Color3.fromRGB(84, 72, 56),
+		Basalt = Color3.fromRGB(62, 54, 60),
+		Slate = Color3.fromRGB(94, 80, 80),
+		Asphalt = Color3.fromRGB(134, 108, 94),
+		CrackedLava = Color3.fromRGB(255, 110, 36),
 	}
 	for name, color in colors do
 		terrain:SetMaterialColor((Enum.Material :: any)[name], color)
@@ -96,7 +101,7 @@ local function buildLand()
 		terrain:FillBlock(
 			CFrame.new(island.x, (BOTTOM + Land.water) / 2, island.z),
 			Vector3.new(1200, Land.water - BOTTOM, 1200),
-			Enum.Material.Water
+			if island.lava then Enum.Material.CrackedLava else Enum.Material.Water
 		)
 	end
 	buildIsland(Land.islands.Square) -- сначала площадь: игроки уже могли появиться
@@ -237,7 +242,7 @@ function World.build(handlers)
 		end
 	end
 
-	-- кто уплыл в море или провалился, возвращается на свой остров
+	-- кто уплыл в море, наступил в лаву или провалился, возвращается к порталу своего острова
 	task.spawn(function()
 		local last = {}
 		while true do
@@ -249,7 +254,11 @@ function World.build(handlers)
 				if id then
 					last[player.UserId] = id
 				end
-				if position and (not id or position.Y < BOTTOM + 6) then
+				local burned = position
+					and id
+					and position.Y < math.max(Land.height(position.X, position.Z), Land.water) + 4
+					and Land.burns(id, position.X, position.Z)
+				if position and (not id or burned or position.Y < BOTTOM + 6) then
 					World.teleport(player, last[player.UserId] or "Square")
 				end
 			end

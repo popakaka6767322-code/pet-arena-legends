@@ -53,6 +53,16 @@ Layout.solid = {
 	SandCrag = { { 5, 7, 4, 0, 3.4, 0 } },
 	Palm = { { 1.1, 9, 1.1, 0.8, 4.5, 0, true } },
 	Brazier = { { 2, 4, 2, 0, 1.8, 0, true } },
+	LavaRocks = { { 4, 2.8, 3.2, 0, 1.2, 0 } },
+	LavaCrag = { { 5, 8, 4, 0, 3.8, 0 } },
+	Basalt = { { 4.6, 5, 4.6, 0, 2.3, 0, true } },
+	CharTree = { { 1.8, 6, 1.8, 0, 3, 0, true } },
+	SkullPike = { { 0.9, 6, 0.9, 0, 3, 0, true } },
+	FireGate = { { 4, 11, 3.8, -6.5, 5, 0 }, { 4, 11, 3.8, 6.5, 5, 0 } },
+	MazeWall = { { 8.2, 7.6, 2.2, 0, 3.6, 0 } },
+	Forge = { { 9.2, 1.4, 6.4, 0, 0.1, 1.6 }, { 6, 10, 4.6, 0.5, 5, 2.1 }, { 1.8, 2.6, 1.6, -3.3, 1.2, -1 } },
+	Throne = { { 11.2, 1.6, 10, 0, 0, 0 }, { 8.8, 1.2, 8, 0, 1.3, 0.4 }, { 6.6, 3.4, 5.8, 0, 2.6, 0.8 }, { 7, 11, 1.8, 0, 6.6, 3 } },
+	Nest = { { 7, 1.6, 7, 0, 0.6, 0, true } },
 }
 
 -- Одинаковые «случайные» числа на сервере и у всех игроков.
@@ -102,7 +112,7 @@ local function scatter(list, id: string, random, count: number, gap: number, kin
 		end
 		local free = true
 		for _, other in list do
-			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 elseif other.kind == "Temple" then 16 elseif other.kind == "GiantBones" then 9 else 0)
+			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 elseif other.kind == "Temple" then 16 elseif other.kind == "Throne" or other.kind == "Forge" or other.kind == "MazeWall" then 5 elseif other.kind == "GiantBones" then 9 else 0)
 			if (other.x - island.x - x) ^ 2 + (other.z - island.z - z) ^ 2 < reach * reach then
 				free = false
 				break
@@ -364,6 +374,83 @@ do -- Забытые руины
 	wild(id, "SkeletonGuard", 40, 34, -52)
 	wild(id, "Sphinx", 38, watch[1], watch[2], { rare = true })
 	wild(id, "BoneDragon", 45, arena[1], arena[2] - 8, { guardian = true })
+end
+
+do -- Огненные горы
+	local id, random = "FireMountains", randomizer(97)
+	local spots, arena = Land.islands[id].spots, Land.islands[id].arena
+	local maze, lake, graves, nest, forge = table.unpack(spots)
+	portal(id, 0, 198, math.pi, "Square", "FF6A3C")
+	for _, part in { 0.06, 0.48, 0.92 } do
+		local x, z = Land.pathAt(id, part)
+		local ax, az = Land.pathAt(id, part + 0.02)
+		add(props, id, "FireGate", x, z, math.atan2(ax - x, az - z), 1.25)
+	end
+	for part = 0.12, 0.88, 0.09 do
+		local x, z = Land.pathAt(id, part)
+		add(props, id, "SkullPike", x + 9.5, z, part * 20, 1.1)
+		add(props, id, if part < 0.5 then "Basalt" else "LavaRocks", x - 11, z, part * 30, 1.1)
+	end
+	-- лабиринт: два кольца стен с проходами
+	for index = 1, 12 do
+		if index % 4 ~= 0 then
+			local angle = index * math.pi / 6
+			add(props, id, "MazeWall", maze[1] + math.sin(angle) * 23, maze[2] + math.cos(angle) * 23, angle, 1.25)
+		end
+	end
+	for index = 1, 6 do
+		if index % 3 ~= 1 then
+			local angle = index * math.pi / 3 + 0.5
+			add(props, id, "MazeWall", maze[1] + math.sin(angle) * 12, maze[2] + math.cos(angle) * 12, angle, 1.1)
+		end
+	end
+	ring(props, id, "FireCrystal", lake[1], lake[2], 27, 7, 0.5, 1.6)
+	ring(props, id, "Basalt", lake[1], lake[2], 31, 6, 0.1, 1.3)
+	add(props, id, "GiantBones", graves[1] - 6, graves[2] - 6, 0.9, 1.4)
+	ring(props, id, "SkullPike", graves[1], graves[2], 21, 9, 0.2, 1.3)
+	add(props, id, "CharTree", graves[1] + 13, graves[2] - 10, 1, 1.4)
+	add(props, id, "Nest", nest[1], nest[2] - 6, 0, 1.7)
+	ring(props, id, "FireCrystal", nest[1], nest[2] - 6, 13, 6, 0.3, 1.3)
+	add(props, id, "Forge", forge[1] - 2, forge[2] - 4, math.pi / 2, 1.3)
+	add(props, id, "Cart", forge[1] - 4, forge[2] + 10, 1.2)
+	add(props, id, "Brazier", forge[1] - 11, forge[2] + 4)
+	add(props, id, "Throne", arena[1], arena[2] - 34, math.pi, 1.7)
+	for index = 1, 8 do
+		local angle = 0.62 + (index - 1) * (2 * math.pi - 1.24) / 7
+		if math.abs(angle - math.pi) > 0.5 then
+			local kind = if index % 2 == 0 then "SkullPike" else "LavaCrag"
+			add(props, id, kind, arena[1] + math.sin(angle) * 37, arena[2] + math.cos(angle) * 37, angle, 1.5)
+		end
+	end
+	add(props, id, "Brazier", arena[1] - 14, arena[2] - 30, 0, 1.5)
+	add(props, id, "Brazier", arena[1] + 14, arena[2] - 30, 0, 1.5)
+	local island = Land.islands[id]
+	local function free(x, z)
+		return not near(x, z, spots)
+			and not near(x, z, { arena })
+			and (x ^ 2 + (z - 198) ^ 2 > 500)
+			and Land.height(island.x + x, island.z + z) < 34 -- на вулкане чисто
+			and not Land.burns(id, island.x + x, island.z + z)
+	end
+	scatter(props, id, random, 70, 11, { "LavaRocks", "LavaCrag", "Basalt", "LavaRocks", "Basalt" }, free)
+	scatter(props, id, random, 70, 9, { "CharTree", "FireCrystal", "CharTree", "CharTree", "LavaRocks" }, free)
+
+	wild(id, "Minotaur", 45, 24, 126)
+	wild(id, "Minotaur", 48, maze[1], maze[2])
+	wild(id, "Minotaur", 53, maze[1] - 17, maze[2] - 4)
+	wild(id, "Minotaur", 58, forge[1] - 14, forge[2] + 14)
+	wild(id, "Salamander", 46, -66, 132)
+	wild(id, "Salamander", 50, lake[1] + 31, lake[2] + 14)
+	wild(id, "Salamander", 54, lake[1] + 27, lake[2] - 20)
+	wild(id, "Salamander", 60, -58, -34)
+	wild(id, "Salamander", 66, 44, -136)
+	wild(id, "Cerberus", 52, -134, -28)
+	wild(id, "Cerberus", 57, graves[1] + 8, graves[2] + 6)
+	wild(id, "Cerberus", 61, graves[1] + 14, graves[2] + 16)
+	wild(id, "Cerberus", 67, -74, -146)
+	wild(id, "Minotaur", 64, -40, -96)
+	wild(id, "Phoenix", 62, nest[1], nest[2] + 8, { rare = true })
+	wild(id, "FlameLord", 70, arena[1], arena[2] - 6, { guardian = true })
 end
 
 return Layout

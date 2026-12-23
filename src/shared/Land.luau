@@ -37,6 +37,18 @@ Land.islands = {
 		-- некрополь, оазис, сад горгулий, дозор сфинкса, раскоп
 		spots = { { -112, 88, 34 }, { 126, 6, 34 }, { -132, -74, 28 }, { 104, -112, 26 }, { -52, 134, 22 } },
 	},
+	FireMountains = {
+		x = 0,
+		z = 1300, -- дальше остальных: вместо воды вокруг лава
+		radius = 270,
+		top = 96, -- вулкан выше обычных холмов
+		lava = true,
+		path = { { 0, 194 }, { 8, 152 }, { -36, 122 }, { -88, 98 }, { -112, 44 }, { -84, -14 }, { -104, -66 }, { -62, -112 }, { -16, -130 }, { 0, -168 } },
+		arrival = { 0, 184 },
+		arena = { 0, -178, 46, 20 },
+		-- лабиринт минотавров, лавовое озеро, кладбище цербера, гнездо феникса, кузница
+		spots = { { 102, 122, 32 }, { -178, 52, 34 }, { -160, -92, 28 }, { 116, -132, 24 }, { -42, 72, 20 } },
+	},
 }
 
 local function smooth(from: number, to: number, value: number): number
@@ -155,6 +167,42 @@ function shapes.Ruins(x: number, z: number): (number, number)
 	return height + (ah - height) * arena, distance
 end
 
+local VOLCANO = { 62, 0, 104, 76 } -- x, z, радиус, высота
+
+-- Вулкан: насколько близко к вершине (0: подножие, 1: край кратера) и бежит ли здесь поток лавы.
+local function volcano(x: number, z: number): (number, boolean)
+	local dx, dz = x - VOLCANO[1], z - VOLCANO[2]
+	local r = math.sqrt(dx * dx + dz * dz)
+	local angle = math.atan2(dz, dx) + 0.35 * math.noise(r / 24, 5, 31)
+	local stream = math.abs((angle / (2 * math.pi) * 5 + 0.2) % 1 - 0.5) * 2 * math.pi / 5 * r
+	return math.clamp(1 - (r - 15) / (VOLCANO[3] - 15), 0, 2), r < 13 or (stream < 3.4 and r < VOLCANO[3] * 0.8)
+end
+
+function shapes.FireMountains(x: number, z: number): (number, number)
+	local island = Land.islands.FireMountains
+	local distance = alongPath(island.path, x, z)
+	local ground = 6 + 8 * smooth(150, -165, z)
+	local ridges = 16 * smooth(0.05, 0.3, math.noise(x / 60, z / 60, 32)) + 5 * math.noise(x / 24, z / 24, 33)
+	local keep = 1
+	for _, spot in island.spots do
+		keep *= smooth(spot[3] * 0.8, spot[3] * 1.5, math.sqrt((x - spot[1]) ^ 2 + (z - spot[2]) ^ 2))
+	end
+	local up, flows = volcano(x, z)
+	local rough = keep * smooth(6, 30, distance)
+	local height = ground + ridges * rough * (1 - math.min(up * 3, 1))
+	local cone = VOLCANO[4] * math.min(up, 1) ^ 1.7 * (1 + 0.16 * math.noise(x / 13, z / 13, 34))
+	if up > 1 then
+		cone -= 60 * (up - 1) -- кратер
+	end
+	height += cone * smooth(5, 26, distance) * keep - (if flows and up > 0 then 1.5 else 0)
+	local lake = island.spots[2]
+	local pool = math.sqrt((x - lake[1]) ^ 2 + (z - lake[2]) ^ 2) + 5 * math.noise(x / 9, z / 9, 35)
+	height += (-6 - height) * smooth(25, 13, pool)
+	local ax, az, ar, ah = table.unpack(island.arena)
+	local arena = smooth(ar + 16, ar, math.sqrt((x - ax) ^ 2 + (z - az) ^ 2))
+	return height + (ah - height) * arena, distance
+end
+
 -- Высота, расстояние до дороги, насколько далеко от берега (1: середина, 0: край) и остров.
 function Land.at(x: number, z: number): (number, number, number, string?)
 	for id, island in Land.islands do
@@ -179,7 +227,7 @@ function Land.material(x: number, z: number): string
 	if id == "Square" and math.sqrt(x * x + z * z) < 54 + 2 * math.noise(x / 6, z / 6, 4) then
 		return "Cobblestone"
 	elseif height < 0.4 or inside < 0.86 then
-		return if id == "OldForest" then "Mud" else "Sand"
+		return if id == "OldForest" then "Mud" elseif id == "FireMountains" then "Basalt" else "Sand"
 	end
 	if id == "Ruins" then
 		local oasis = Land.islands.Ruins.spots[2]
@@ -191,6 +239,16 @@ function Land.material(x: number, z: number): string
 		end
 	end
 	local slope = math.max(math.abs(Land.height(x + 3, z) - height), math.abs(Land.height(x, z + 3) - height)) / 3
+	if id == "FireMountains" then
+		local island = Land.islands.FireMountains
+		local up, flows = volcano(x - island.x, z - island.z)
+		if flows and up > 0 and path > 14 then
+			return "CrackedLava"
+		elseif path < 5 + 2 * math.noise(x / 9, z / 9, 7) then
+			return "Asphalt"
+		end
+		return if slope > 0.8 or math.noise(x / 34, z / 34, 9) > 0.12 then "Basalt" else "Slate"
+	end
 	if slope > 0.95 then
 		return if id == "Ruins" then "Sandstone" else "Rock"
 	elseif path < 5 + 2 * math.noise(x / 9, z / 9, 7) then
@@ -200,6 +258,11 @@ function Land.material(x: number, z: number): string
 		return "Sand"
 	end
 	return if math.noise(x / 40, z / 40, 9) > (if id == "OldForest" then -0.35 else 0.18) then "LeafyGrass" else "Grass"
+end
+
+-- Лава обжигает: море вокруг Огненных гор, озеро, потоки и кратер.
+function Land.burns(id: string, x: number, z: number): boolean
+	return Land.islands[id].lava == true and (Land.height(x, z) < Land.water or Land.material(x, z) == "CrackedLava")
 end
 
 return Land

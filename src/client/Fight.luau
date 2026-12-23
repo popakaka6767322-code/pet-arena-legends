@@ -38,6 +38,11 @@ local THEMES = {
 	Square = { { "Column", "Banner", "Column", "Lamp" }, Enum.Material.Cobblestone, Color3.fromRGB(150, 145, 138) },
 	GreenHills = { { "Oak", "Pine", "Rocks", "Oak", "Bush" }, Enum.Material.Grass, Color3.fromRGB(104, 158, 74) },
 	OldForest = { { "Pine", "GlowCap", "DeadTree", "Totem", "Pine", "Oak" }, Enum.Material.LeafyGrass, Color3.fromRGB(74, 116, 70) },
+	FireMountains = {
+		{ "LavaCrag", "SkullPike", "Basalt", "CharTree", "LavaRocks", "FireCrystal" },
+		Enum.Material.Basalt,
+		Color3.fromRGB(84, 70, 72),
+	},
 	Ruins = { { "Column", "Obelisk", "Palm", "Ruin", "Brazier", "Urns" }, Enum.Material.Sand, Color3.fromRGB(222, 192, 140) },
 }
 

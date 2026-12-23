@@ -351,6 +351,86 @@ Data.species = {
 			{ name = "Пробуждение", power = 2, accuracy = 0.9, effect = "poison", drain = 0.5, cooldown = 3, fx = "storm" }
 		),
 	},
+	Minotaur = {
+		name = "Минотавр",
+		family = "Earth",
+		health = 66,
+		power = 13.2,
+		speed = 8,
+		about = "Знает свой лабиринт наизусть. Гостей не ждёт, но встретит.",
+		abilities = kit(
+			{ name = "Взмах секиры", power = 1, fx = "slash" },
+			{ name = "Рёв быка", effect = "empower", cooldown = 3, fx = "aura" },
+			{ name = "На рога", power = 1.2, fx = "slam" },
+			{ name = "Топот", power = 0.7, effect = "slow", fx = "burst" },
+			{ name = "Раскол скалы", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Гнев лабиринта", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
+		),
+	},
+	Salamander = {
+		name = "Саламандра",
+		family = "Fire",
+		health = 60,
+		power = 12,
+		speed = 10,
+		about = "Спит прямо в лаве и просыпается, только если та остынет.",
+		abilities = kit(
+			{ name = "Огненный укус", power = 1, fx = "slash" },
+			{ name = "Пылающий след", power = 0.6, effect = "burn", fx = "burst" },
+			{ name = "Плевок лавой", power = 1.2, fx = "bolt" },
+			{ name = "Лавовая ванна", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Хвост-факел", power = 1.6, cooldown = 2, fx = "slash" },
+			{ name = "Извержение", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "rain" }
+		),
+	},
+	Cerberus = {
+		name = "Цербер",
+		family = "Shadow",
+		health = 57,
+		power = 13.2,
+		speed = 9.5,
+		about = "Три головы, и все три голодные. Договориться можно только с хвостом.",
+		abilities = kit(
+			{ name = "Тройной укус", power = 1, fx = "slash" },
+			{ name = "Вой трёх глоток", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Змеиный хвост", power = 0.8, effect = "poison", fx = "bolt" },
+			{ name = "Кровавый пир", power = 1.2, drain = 0.5, fx = "slash" },
+			{ name = "Тёмное пламя", power = 1.6, cooldown = 2, fx = "beam" },
+			{ name = "Врата подземья", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
+		),
+	},
+	Phoenix = {
+		name = "Феникс",
+		family = "Light",
+		health = 54,
+		power = 12,
+		speed = 11,
+		about = "Редкая птица. Сгорает каждую ночь, а утром летит как ни в чём не бывало.",
+		abilities = kit(
+			{ name = "Удар с пике", power = 1, fx = "slash" },
+			{ name = "Перо солнца", power = 1.2, fx = "bolt" },
+			{ name = "Возрождение", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Попутный ветер", effect = "haste", fx = "aura" },
+			{ name = "Огненный дождь", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Рассвет", power = 2, accuracy = 0.9, effect = "burn", heal = 1.5, cooldown = 3, fx = "storm" }
+		),
+	},
+	FlameLord = {
+		name = "Владыка пламени",
+		family = "Fire",
+		health = 72,
+		power = 13.2,
+		speed = 7,
+		about = "Хранитель Огненных гор. Меч он выковал сам, из последнего извержения.",
+		abilities = kit(
+			{ name = "Пламенный меч", power = 1, fx = "slash" },
+			{ name = "Взгляд бездны", power = 0.7, effect = "weaken", fx = "beam" },
+			{ name = "Клеймо огня", power = 0.8, effect = "burn", fx = "bolt" },
+			{ name = "Крылья-щит", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Стена огня", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Конец времён", power = 2, accuracy = 0.9, effect = "burn", drain = 0.5, cooldown = 3, fx = "slam" }
+		),
+	},
 }
 Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
 
@@ -384,6 +464,16 @@ Data.locations = {
 		wild = { "SkeletonGuard", "Gargoyle", "Djinn" },
 		rare = "Sphinx",
 		guardian = { species = "BoneDragon", level = 45, health = 2.45, abilities = { 1, 2, 3, 4, 5 } },
+	},
+	{
+		id = "FireMountains",
+		name = "Огненные горы",
+		min = 45,
+		max = 70,
+		tint = "FF6A3C",
+		wild = { "Minotaur", "Salamander", "Cerberus" },
+		rare = "Phoenix",
+		guardian = { species = "FlameLord", level = 70, health = 2.7, abilities = { 1, 2, 3, 4, 5 } },
 	},
 }
 

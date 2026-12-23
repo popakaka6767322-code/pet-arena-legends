@@ -16,9 +16,9 @@ def islands(v,inv,f): return np.stack([f(v[inv==i],inv==i) for i in range(inv.ma
 
 def tailup(D,p,v,gap):   # хвост ложится на землю, а не уходит в неё: приподнимаем кость на сколько нужно
     if (p+D@v)[2]>=gap: return D
-    a,b=0,80
-    for _ in range(8): m=(a+b)/2; a,b=(m,b) if (p+rx(m)@D@v)[2]<gap else (a,m)
-    return rx(b)@D
+    a,b,s=0,95,1 if (D@v)[1]>0 else -1
+    for _ in range(8): m=(a+b)/2; a,b=(m,b) if (p+rx(s*m)@D@v)[2]<gap else (a,m)
+    return rx(s*b)@D
 
 def biped(B,SOLE,tailz=None):
     """Двуногий: туловище и руки по углам, ноги считаются так, чтобы ступня стояла где надо. SOLE: носок и пятка от щиколотки, feet: (вперёд-назад, выше, наклон ступни)."""
