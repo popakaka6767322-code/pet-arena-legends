@@ -14,6 +14,29 @@ def lower(p,a,b,bend,ys):   # часть пасти ниже разреза: a, 
 def one(names,n): return np.eye(len(names))[names.index(n)]
 def islands(v,inv,f): return np.stack([f(v[inv==i],inv==i) for i in range(inv.max()+1)])[inv]
 
+def biped(B,SOLE):
+    """Двуногий: туловище и руки по углам, ноги считаются так, чтобы ступня стояла где надо. SOLE: носок и пятка от щиколотки, feet: (вперёд-назад, выше, наклон ступни)."""
+    gr=-SOLE[0][1]
+    def solve(loc,mv,feet={}):
+        D={}; P={}
+        for n,(par,h,t) in B.items():
+            if n in D: continue
+            D[n]=(D[par] if par else np.eye(3))@rot(loc.get(n,0)); P[n]=P[par]+D[par]@(A(*h)-A(*B[par][1])) if par else A(*h)+mv
+            if n[:-1]!='Leg': continue
+            q=n[-1]; J=[A(*B[k+q][1]) for k in ('Leg','Shin','Foot')]; dy,dz,a=feet.get(q,(0,0,0)); R=rx(a); dz=max(dz,max(-(y*R[2,1]+z*R[2,2]) for y,z in SOLE)-gr)
+            an=J[2]+A(0,dy,dz); v=an-P[n]; l1,l2=[np.linalg.norm((J[i+1]-J[i])[1:]) for i in (0,1)]; L=np.linalg.norm(v[1:]); m=min(L,(l1+l2)*.998); u=ang(v)-np.arccos(np.clip((l1*l1+m*m-l2*l2)/(2*l1*m),-1,1)); kn=P[n]+A(0,cos(u),sin(u))*l1
+            D[n]=rx(np.degrees(u-ang(J[1]-J[0]))); D['Shin'+q]=rx(np.degrees(ang(an-kn)-ang(J[2]-J[1]))); D['Foot'+q]=R; P['Shin'+q]=P[n]+D[n]@(J[1]-J[0]); P['Foot'+q]=P['Shin'+q]+D['Shin'+q]@(J[2]-J[1])
+        return D,mv
+    return solve
+def arms(l,r=None):   # l, r: (плечо вперёд, в сторону, локоть, кисть, наплечник вверх)
+    o={}
+    for q,x,v in (('L',1,l),('R',-1,r or l)): o['Arm'+q]=(-v[0],-x*v[1],0); o['Fore'+q]=(-v[2],0,0); o['Hand'+q]=(-v[3],0,0); o['Clav'+q]=(0,-x*(v[4] if len(v)>4 else 0),0)
+    return o
+def step(ph,S,Dd,lift,mid=0,toe=16):   # ступня: пятка, вся подошва, носок, перенос
+    ph%=1
+    if ph<Dd: q=ph/Dd; return (mid-S/2+S*q,0,-toe*.7*st(.14,0,q)+toe*1.3*st(.72,1,q))
+    q=(ph-Dd)/(1-Dd); e=q*q*(3-2*q); return (mid+S/2-S*e,lift*sin(np.pi*q)**.9,toe*1.3*(1-q)**2+toe*1.6*sin(np.pi*q)*(1-q)-toe*.7*q**3)
+
 class Quad:
     """bones: туловище; F, B: пять точек передней и задней лапы (x>0); sole: точки подошвы (y,z) от голеностопа."""
     def __init__(s,bones,F,B,sole,rad,cutz,fy,by,lowz,**o):

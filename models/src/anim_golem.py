@@ -7,17 +7,7 @@ for q,x in (('L',1),('R',-1)):
         B[n+q]=(par+(q if par in('Clav','Arm','Fore','Leg','Shin') else ''),(h[0]*x,*h[1:]),(t[0]*x,*t[1:]))
 BONES,SMOOTH,FPS=B,0,30
 SOLE=[(-1.42,-.55),(.72,-.55)]   # носок и пятка от щиколотки
-def solve(loc,mv,feet={}):
-    """Как у четвероногих: туловище и руки по углам, ноги считаются так, чтобы ступня стояла где надо. feet: (вперёд-назад, выше, наклон ступни)."""
-    D={}; P={}
-    for n,(par,h,t) in B.items():
-        if n in D: continue
-        D[n]=(D[par] if par else np.eye(3))@rot(loc.get(n,0)); P[n]=P[par]+D[par]@(A(*h)-A(*B[par][1])) if par else A(*h)+mv
-        if n[:-1]!='Leg': continue
-        q=n[-1]; J=[A(*B[k+q][1]) for k in ('Leg','Shin','Foot')]; dy,dz,a=feet.get(q,(0,0,0)); R=rx(a); dz=max(dz,max(-(y*R[2,1]+z*R[2,2]) for y,z in SOLE)-.55)
-        an=J[2]+A(0,dy,dz); v=an-P[n]; l1,l2=[np.linalg.norm((J[i+1]-J[i])[1:]) for i in (0,1)]; L=np.linalg.norm(v[1:]); m=min(L,(l1+l2)*.998); u=ang(v)-np.arccos(np.clip((l1*l1+m*m-l2*l2)/(2*l1*m),-1,1)); kn=P[n]+A(0,cos(u),sin(u))*l1
-        D[n]=rx(np.degrees(u-ang(J[1]-J[0]))); D['Shin'+q]=rx(np.degrees(ang(an-kn)-ang(J[2]-J[1]))); D['Foot'+q]=R; P['Shin'+q]=P[n]+D[n]@(J[1]-J[0]); P['Foot'+q]=P['Shin'+q]+D['Shin'+q]@(J[2]-J[1])
-    return D,mv
+solve=biped(B,SOLE)
 FIST=np.array([A(*c)+A(*r)*A(i,j,k)*(.62 if i or j else 1) for c,r,s in RK if s in (7,8,9,10,11) for i in (-1,0,1) for j in (-1,0,1) for k in (-1,0)])
 def plant(loc,mv,feet):   # кулак упирается в землю, а не уходит в неё: лишнее забирает локоть
     for q,x in (('L',1),('R',-1)):
@@ -32,10 +22,6 @@ def plant(loc,mv,feet):   # кулак упирается в землю, а не
             for _ in range(9): m=(a+b)/2; a,b=(m,b) if low(m)[0]<0 else (a,m)
             loc=low(b)[1]
     return solve(loc,mv,feet)
-def arms(l,r=None):   # l, r: (плечо вперёд, в сторону, локоть, кисть, наплечник вверх)
-    o={}
-    for q,x,v in (('L',1,l),('R',-1,r or l)): o['Arm'+q]=(-v[0],-x*v[1],0); o['Fore'+q]=(-v[2],0,0); o['Hand'+q]=(-v[3],0,0); o['Clav'+q]=(0,-x*(v[4] if len(v)>4 else 0),0)
-    return o
 MAP={1:'Hips',2:'Spine',24:'Spine',3:'Chest',4:'Chest',5:'Clav',6:'Arm',7:'Fore',8:'Hand',9:'Hand',10:'Hand',11:'Hand',12:'Hand',13:'Leg',14:'Shin',15:'Shin',16:'Foot',17:'Foot',31:'Head',33:'Head',34:'Head',35:'Head'}
 def side(n,x): return n+(('L' if x>0 else 'R') if n+'L' in B else '')
 def weights(V,names,H,T):
@@ -56,10 +42,6 @@ G=dict(Spine=6,Chest=7,Head=-9)   # чуть ссутулился
 def idle(t):   # тяжело дышит, поводит головой, сжимает кулаки
     b=S_(t); c=S_(t,1,-.12)
     return solve(dict(Hips=0,Spine=6-1.5*b,Chest=7-2.5*b,Head=(-9+3*c,0,9*S_(t,1,.3)),**arms((4+2*c,7+2*b,20+3*c,8+6*max(0,S_(t,2)),2.5*b),(4+2*c,7+2*b,20+3*S_(t,1,-.2),8+6*max(0,S_(t,2,.3)),2.5*b))),A(.05*S_(t),0,-.1+.035*b))
-def step(ph,S,Dd,lift,mid=0,toe=16):   # ступня: пятка, вся подошва, носок, перенос
-    ph%=1
-    if ph<Dd: q=ph/Dd; return (mid-S/2+S*q,0,-toe*.7*st(.14,0,q)+toe*1.3*st(.72,1,q))
-    q=(ph-Dd)/(1-Dd); e=q*q*(3-2*q); return (mid+S/2-S*e,lift*sin(np.pi*q)**.9,toe*1.3*(1-q)**2+toe*1.6*sin(np.pi*q)*(1-q)-toe*.7*q**3)
 WT,WS,WD=1.35,1.55,.6; RT_,RS_,RD_=.74,2.35,.32
 def walk(t):   # тяжёлая поступь: плечи против бёдер, вес с ноги на ногу, удар на каждом шаге
     w=S_(t,1,-.05); s=cos(2*np.pi*t); hit=max(0,cos(2*np.pi*(2*t-.07)))**5
