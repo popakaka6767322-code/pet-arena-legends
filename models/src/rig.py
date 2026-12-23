@@ -41,11 +41,12 @@ for b in rig.pose.bones: b.rotation_mode='QUATERNION'
 for act,(sec,f) in a.ANIMS.items():
     A=bpy.data.actions.new(act); A.use_fake_user=True; rig.animation_data.action=A; last={}
     for k in range(round(sec*a.FPS)+1):
-        D,mv=f(k/a.FPS/sec)
+        D,mv,*fall=f(k/a.FPS/sec); fall=fall[0] if fall else {}      # fall: кости, которые ещё и сдвигаются
         for n in names:
             par=a.BONES[n][0]; B=R[n].T@(D[par].T if par else np.eye(3))@D[n]@R[n]; q=Matrix(B).to_quaternion(); 
             if n in last and last[n].dot(q)<0: q.negate()
             last[n]=q; pb=rig.pose.bones[n]; pb.rotation_quaternion=q; pb.keyframe_insert('rotation_quaternion',frame=k)
+            if n in getattr(a,'FALL',()): pb.location=Vector(R[n].T@D[par].T@fall.get(n,np.zeros(3))); pb.keyframe_insert('location',frame=k)
             if not par: pb.location=Vector(R[n].T@mv); pb.keyframe_insert('location',frame=k)
 rig.animation_data.action=bpy.data.actions[next(iter(a.ANIMS))]; sc.frame_start=0
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(N+'_rigged.blend')); print('RIG',N,len(names),'bones',{x.name:tuple(x.frame_range) for x in bpy.data.actions})
