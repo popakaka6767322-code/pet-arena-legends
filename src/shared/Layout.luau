@@ -25,6 +25,7 @@ Layout.solid = {
 	Banner = { { 1, 10, 1, 0, 5, 0, true } },
 	Fountain = { { 12.4, 1.8, 12.4, 0, 0.6, 0, true }, { 3, 9, 3, 0, 5, 0, true } },
 	Cart = { { 3, 2.6, 4.6, 0, 1.3, 0 } },
+	TrialTower = { { 10.4, 0.9, 10.4, 0, 0.35, 0, true }, { 7.4, 20, 7.4, 0, 10, 0, true }, { 3.8, 5, 2.4, 0, 2.6, -4 } },
 	Mentor = { { 2, 5, 2, 0, 2.5, 0, true } },
 	Elder = { { 5.4, 16, 5.4, 0, 8, 0, true } },
 	GlowCap = { { 1.4, 5, 1.4, 0, 2.5, 0, true } },
@@ -180,6 +181,8 @@ do -- площадь
 	end
 	add(props, "Square", "Mentor", 9, 13, math.pi - 0.35)
 	Layout.mentor = props[#props]
+	add(props, "Square", "TrialTower", 25, -78, math.pi - 0.31, 1.6)
+	Layout.tower = props[#props]
 	portal("Square", 0, -64, 0, Data.locations[1].id, "7CFF8A")
 	for index = 2, math.max(3, #Data.locations) do
 		local angle = (if index % 2 == 0 then -1 else 1) * (0.62 * (index // 2))
@@ -201,7 +204,7 @@ do -- площадь
 	add(props, "Square", "Ruin", 30, 60, 0.4)
 	add(props, "Square", "Ruin", -26, 66, 2)
 	scatter(props, "Square", randomizer(11), 26, 9, { "Oak", "Pine", "Oak", "Rocks" }, function(x, z)
-		return x * x + z * z > 84 * 84
+		return x * x + z * z > 84 * 84 and (x - 25) ^ 2 + (z + 78) ^ 2 > 17 * 17
 	end)
 end
 

@@ -112,7 +112,7 @@ local function refreshGoal()
 			return
 		end
 	end
-	goal.Text = "Все хранители повержены! Собирайте легендарный отряд"
+	goal.Text = `Все хранители повержены! Башня испытаний ждёт, пройдено этажей: {profile.tower}`
 end
 
 -- Окна

@@ -2,6 +2,7 @@
 local Data = require("../src/shared/Data")
 local Pets = require("../src/shared/Pets")
 local Battle = require("../src/shared/Battle")
+local Tower = require("../src/shared/Tower")
 
 local function eq(actual, expected, what: string)
 	assert(actual == expected, `{what}: ожидалось {expected}, получено {actual}`)
@@ -93,6 +94,12 @@ end
 
 -- Коллекция
 local profile = Pets.newProfile()
+for floor = 1, 230 do
+	local foe, options = Tower.foe(floor)
+	eq(foe.level, math.min(floor, 100), "уровень этажа")
+	eq(#foe.abilities > 0 and options.health >= 1.2, true, "соперник этажа готов к бою")
+	eq(Tower.reward(floor) ~= nil, floor % 10 == 0, "подарок на каждом десятом этаже")
+end
 Pets.chooseStarter(profile, "CelestialStag")
 eq(#profile.pets, 0, "олень не стартовый")
 Pets.chooseStarter(profile, "AshWolf")

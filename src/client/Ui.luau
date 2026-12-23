@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
 local Creature = require(script.Parent.Creature)
+local Sfx = require(script.Parent.Sfx)
 local Data = require(ReplicatedStorage.Shared.Data)
 
 local Ui = {}
@@ -74,7 +75,10 @@ function Ui.click(props, maxSize: number, parent, onClick: (() -> ())?): TextBut
 	}, result)
 	Ui.make("UITextSizeConstraint", { MaxTextSize = maxSize, MinTextSize = 8 }, result)
 	if onClick then
-		result.Activated:Connect(onClick)
+		result.Activated:Connect(function()
+			Sfx.play("click")
+			onClick()
+		end)
 	else
 		result.Active = false
 		result.AutoButtonColor = false

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Battle = require(ReplicatedStorage.Shared.Battle)
+local Tower = require(ReplicatedStorage.Shared.Tower)
 local Store = require(script.Store)
 local World = require(script.World)
 
@@ -19,6 +20,19 @@ local pendingSaves = 0
 -- Коллекция
 
 local function sendProfile(player, session)
+	local board = player:FindFirstChild("leaderstats") -- таблица игроков Roblox показывает эту папку сама
+	if not board then
+		board = Instance.new("Folder")
+		board.Name = "leaderstats"
+		for _, name in { "Башня", "Существа" } do
+			local value = Instance.new("IntValue")
+			value.Name = name
+			value.Parent = board
+		end
+		board.Parent = player
+	end
+	board["Башня"].Value = session.profile.tower
+	board["Существа"].Value = #session.profile.pets
 	local first = Pets.find(session.profile, session.profile.team[1])
 	player:SetAttribute("Companion", first and first.species) -- кто идёт рядом, видят все
 	ProfileEvent:FireClient(player, session.profile, session.saves)
@@ -90,13 +104,24 @@ local function rewards(session, fled: boolean): { string }
 	end
 
 	local lines = { if battle.caught then "Существо поймано!" else "Победа!" }
-	local xp = Pets.xpForWin(session.wild.level)
+	local floor = spawn and spawn.floor
+	local xp = Pets.xpForWin(session.wild.level) * (if floor then 2 else 1)
 	table.insert(lines, `Опыт отряду: +{xp}`)
 	for _, id in profile.team do
 		local pet = Pets.find(profile, id)
 		if Pets.gainXp(pet, xp) > 0 then
 			table.insert(lines, `{Data.species[pet.species].name}: уровень {pet.level}!`)
 		end
+	end
+	if floor then
+		lines[1] = `Башня: этаж {floor} пройден!`
+		profile.tower = floor
+		local gift = Tower.reward(floor)
+		if gift then
+			Pets.add(profile, gift) -- место проверено на входе
+			table.insert(lines, `Подарок: {Data.species[gift.species].name}, ур. {gift.level}, редкость {Data.rarities[gift.rarity].name}`)
+		end
+		return lines
 	end
 	if spawn and spawn.guardian then
 		local location, index = Data.location(spawn.location)
@@ -106,7 +131,7 @@ local function rewards(session, fled: boolean): { string }
 			profile.guardians[location.id] = true
 			table.insert(
 				lines,
-				if following then `Открыт портал: {following.name}` else "Новые земли появятся позже"
+				if following then `Открыт портал: {following.name}` else "Теперь испытайте себя в башне на площади"
 			)
 		end
 		return lines
@@ -128,6 +153,7 @@ local function sendTurn(player, session, events, result: { string }?)
 		turn = session.turn,
 		seconds = TURN_SECONDS,
 		tutorial = session.spawn == nil,
+		floor = session.spawn and session.spawn.floor,
 		guardian = session.spawn ~= nil and session.spawn.guardian == true,
 		location = if session.spawn then session.spawn.location else "Square",
 		events = events,
@@ -136,6 +162,7 @@ local function sendTurn(player, session, events, result: { string }?)
 		trapChance = Battle.trapChance(session.battle),
 		mustReplace = Battle.mustReplace(session.battle),
 		result = result,
+		won = session.battle.caught or Battle.winner(session.battle) == 1,
 	})
 	local showing = 0
 	for _, event in events do
@@ -226,8 +253,25 @@ task.spawn(World.build, {
 					return
 				end
 			end
-			say(player, "Наставник: «Все хранители повержены. Я горжусь вами»")
+			say(player, "Наставник: «Все хранители повержены. Башня испытаний ждёт, вершины у неё нет»")
 		end
+	end,
+
+	tower = function(player)
+		local session = freeSession(player)
+		if not session then
+			return
+		elseif not session.profile.tutorial then
+			say(player, "Башня закрыта. Сначала поговорите с наставником у фонтана")
+			return
+		end
+		local floor = session.profile.tower + 1
+		if Tower.reward(floor) and #session.profile.pets >= Data.maxPets then
+			say(player, "За этот этаж дарят существо, а в коллекции нет места. Отпустите кого-нибудь")
+			return
+		end
+		local foe, options = Tower.foe(floor)
+		startBattle(player, session, foe, { location = "Tower", floor = floor }, options)
 	end,
 
 	portal = function(player, portal)

@@ -70,7 +70,7 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {} }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0 }
 end
 
 -- Локация открыта, если побеждён хранитель предыдущей.

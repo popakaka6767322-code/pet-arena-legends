@@ -35,6 +35,7 @@ local LIGHTS = { -- высота, вынос, цвет, дальность
 	Nest = { 3, 0, Color3.fromRGB(255, 190, 80), 24 },
 	Temple = { 6, 0, Color3.fromRGB(255, 180, 90), 40 },
 	SkyColumn = { 10, 0, Color3.fromRGB(150, 220, 255), 18 },
+	TrialTower = { 35, 0, Color3.fromRGB(150, 220, 255), 40 },
 	SkyTemple = { 5, 0, Color3.fromRGB(150, 220, 255), 34 },
 	Astrolabe = { 9, 0, Color3.fromRGB(170, 230, 255), 40 },
 	Obelisk = { 8, 0, Color3.fromRGB(255, 200, 100), 14 },

@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
 local Effects = require(script.Parent.Effects)
+local Sfx = require(script.Parent.Sfx)
 local Ui = require(script.Parent.Ui)
 local Wild = require(script.Parent.Wild)
 local Data = require(ReplicatedStorage.Shared.Data)
@@ -35,6 +36,11 @@ local HIT_AT = 0.45 -- доля движения, когда удар попад
 
 -- Что стоит вокруг арены: предметы, материал и цвет земли.
 local THEMES = {
+	Tower = {
+		{ "Column", "Brazier", "Column", "Banner" },
+		Enum.Material.Marble,
+		Color3.fromRGB(176, 172, 196),
+	},
 	Square = { { "Column", "Banner", "Column", "Lamp" }, Enum.Material.Cobblestone, Color3.fromRGB(150, 145, 138) },
 	GreenHills = { { "Oak", "Pine", "Rocks", "Oak", "Bush" }, Enum.Material.Grass, Color3.fromRGB(104, 158, 74) },
 	OldForest = { { "Pine", "GlowCap", "DeadTree", "Totem", "Pine", "Oak" }, Enum.Material.LeafyGrass, Color3.fromRGB(74, 116, 70) },
@@ -173,6 +179,7 @@ local function setPanel(side: number, health: number)
 		shown[side].down = true
 		Effects.sync(shown[side].marks, shown[side].creature, {})
 		shown[side].creature:play("Faint")
+		Sfx.play("faint")
 	end
 end
 
@@ -229,6 +236,7 @@ local function play(event)
 		local length = math.min(actor:length(clip), if show.best then 1.6 else 1.1)
 		actor:play(clip, actor:length(clip) / length)
 		task.wait(length * HIT_AT)
+		Sfx.play(if show.missed then "miss" else show.fx)
 		if show.missed then
 			Effects.float(target, "Мимо", Ui.muted)
 		else
@@ -236,6 +244,7 @@ local function play(event)
 		end
 		if show.dealt then
 			target:play("Hit")
+			Sfx.play("hit", if show.strong then 0.75 else 1)
 			Effects.flash(target)
 			local color = if show.strong then Color3.fromRGB(255, 196, 60) else Ui.white
 			Effects.float(target, `-{show.dealt}`, color, show.strong or show.best)
@@ -255,8 +264,10 @@ local function play(event)
 	end
 
 	if show.trap ~= nil then
+		Sfx.play("trap")
 		Effects.trap(shown[1].creature, shown[2].creature, show.trap)
 	elseif show.healed then
+		Sfx.play("heal")
 		Effects.float(shown[show.on].creature, `+{show.healed}`, Color3.fromRGB(130, 240, 140))
 	elseif show.dealt then
 		shown[show.on].creature:play("Hit")
@@ -375,7 +386,7 @@ local function drawActions()
 		return
 	end
 	Ui.clear(actions)
-	message.Text = "Ваш ход"
+	message.Text = if state.floor then `Башня испытаний, этаж {state.floor}. Ваш ход` else "Ваш ход"
 	local pet = state.sides[1].pets[state.sides[1].active]
 	local foe = state.sides[2].pets[state.sides[2].active]
 	if state.tutorial then
@@ -522,9 +533,10 @@ local function run()
 			local gone = foe.health <= 0 or shown[2].creature.hidden
 			if not gone then
 				settle()
-			elseif not state.tutorial then
+			elseif not state.tutorial and not state.floor then
 				Wild.leave(foe.species, foe.level, GONE_SECONDS)
 			end
+			task.spawn(Sfx.tune, state.won)
 			drawResult(state.result)
 			exit()
 		else

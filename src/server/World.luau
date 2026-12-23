@@ -168,7 +168,7 @@ local function whichIsland(position: Vector3): string?
 	return nil
 end
 
--- handlers: fight(player, spawn), portal(player, portal), mentor(player)
+-- handlers: fight(player, spawn), portal(player, portal), mentor(player), tower(player)
 function World.build(handlers)
 	local square = Land.islands.Square
 	local spawnAt = Vector3.new(square.arrival[1], Land.height(square.arrival[1], square.arrival[2]) + 0.1, square.arrival[2])
@@ -194,6 +194,10 @@ function World.build(handlers)
 	local mentor = Layout.mentor
 	local mentorPart = invisible("Mentor", Vector3.one, CFrame.new(mentor.x, mentor.y + 3, mentor.z), false)
 	promptOn(mentorPart, "Поговорить", "Наставник Альдер", 12).Triggered:Connect(handlers.mentor)
+
+	local tower = Layout.tower
+	local door = CFrame.new(tower.x, tower.y + 4, tower.z) * CFrame.Angles(0, tower.yaw, 0) * CFrame.new(0, 0, -10)
+	promptOn(invisible("Tower", Vector3.one, door, false), "Бросить вызов", "Башня испытаний", 13).Triggered:Connect(handlers.tower)
 
 	for _, portal in Layout.portals do
 		local gate = invisible(
