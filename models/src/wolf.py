@@ -65,30 +65,31 @@ def bone(p0):   # клыки и когти
     for y in (0,2.82):
         for dx,ty in TOES: d=np.minimum(d,su(cone(p,(.74+dx,ty+y-.14,.2),(.74+dx,ty+y-.3,.13),.062,.045),cone(p,(.74+dx,ty+y-.3,.13),(.74+dx,ty+y-.42,.025),.045,.01),.03))
     return d
-def eyes(p0): return ell(hd(sym(p0)),(.335,-2.83,4.265),(.15,.08,.05),(0,-30,30))*HS
+def eyes(p0): return ell(hd(sym(p0)),(.335,-2.84,4.27),(.18,.09,.066),(0,-30,30))*HS
 HOT,ORG,RED=C(255,226,120),C(255,132,28),C(196,38,14)
 def fire(t): c=np.broadcast_to(HOT,t.shape+(3,)); return mix(mix(c,ORG,st(.05,.45,t)),RED,st(.5,1.05,t))
 def cbody(p0):
     p=sym(p0); x,y,z=p[...,0],p[...,1],p[...,2]
     ao,cv,N=shade(body,p0.reshape(-1,3)); ao,cv,N=ao.reshape(x.shape),cv.reshape(x.shape),N.reshape(p0.shape)
     strands=noise(p*A(9,2.2,5),3)*.6+noise(p*A(20,4,11),5)*.4; big=noise(p*1.3,8)
-    c=np.broadcast_to(C(98,90,102),p.shape).copy()
-    c=mix(c,C(158,148,152),st(.1,.95,N[...,2])*.55); c=mix(c,C(56,48,64),st(.0,-.8,N[...,2])*.7)
-    c=mix(c,C(38,33,42),st(1.7,.5,z)*.8); ph=hd(p)
+    c=np.broadcast_to(C(112,102,118),p.shape).copy()
+    c=mix(c,C(196,182,186),st(.05,.9,N[...,2])*.75); c=mix(c,C(56,48,64),st(.0,-.8,N[...,2])*.7)
+    c=mix(c,C(38,33,42),st(1.7,.5,z)*.6); ph=hd(p)
     c=mix(c,C(52,44,56),inside(ell(ph,(0,-2.75,4.62),(.3,1.4,.42)),.12)*.75); c=mix(c,C(188,176,174),inside(ell(ph,(.42,-2.75,3.78),(.3,.95,.26)),.12)*.75); c=mix(c,C(196,184,180),inside(ell(ph,(.24,-2.78,4.52),(.2,.14,.07),(0,-25,30)),.04)*.7)
     c=mix(c,C(172,160,160),inside(ell(p,(0,-1.65,2.7),(.6,.7,1.05)),.2)*.6)
     c=c*(.78+.44*strands)[...,None]*(.88+.24*big)[...,None]
     c=mix(c,C(222,208,204),st(.2,1.2,cv)*.7); c=mix(c,C(24,18,28),st(-.2,-1.2,cv)*.55)
     c=c*(1-(1-ao)[...,None]*A(.55,.62,.6))
+    fg=np.clip(flames(p0),0,None); c=mix(c,C(255,104,30),np.exp(-(fg/.2)**2)*.5); c=mix(c,C(255,190,90),np.exp(-(fg/.08)**2)*.6)   # отсвет огня на спине
     # раскалённые трещины: грудь, лопатки, бока, лапы
-    m=np.maximum.reduce([inside(ell(p,(.7,-.75,2.4),(.55,.75,.95)),.25),inside(ell(p,(.6,1.45,2.4),(.5,.6,.75)),.25),st(1.25,.55,z)*.95,inside(ell(p,(.6,.4,2.7),(.4,.8,.4)),.2)*.8])*st(.1,.3,noise(p*1.7,21)*m0(x))
-    k=cracks(p*1.75+noise(p*3,9)[...,None]*.35,11); w=.055*m
-    g=np.where(m>.05,1-st(w*.45,w+.015,k),0); halo=np.where(m>.05,np.exp(-(k/.16)**2),0)*m
-    c=mix(c,C(150,40,16),halo*.6); c=mix(c,ORG,g); c=mix(c,HOT,np.where(m>.05,1-st(0,w*.55+1e-6,k),0))
+    m=np.maximum.reduce([inside(ell(p,(.7,-.75,2.4),(.55,.75,.95)),.25),inside(ell(p,(.6,1.45,2.4),(.5,.6,.75)),.25),st(1.25,.55,z)*.95,inside(ell(p,(.6,.4,2.7),(.4,.8,.4)),.2)*.8,inside(ell(ph,(.45,-2.25,4.0),(.2,.38,.3)),.12)*.8])*st(.1,.3,noise(p*1.7,21)*m0(x))
+    k=cracks(p*1.75+noise(p*3,9)[...,None]*.35,11); w=.1*m
+    g=np.where(m>.05,1-st(w*.45,w+.015,k),0); halo=np.where(m>.05,np.exp(-(k/.26)**2),0)*m
+    c=mix(c,C(200,58,18),halo*.75); c=mix(c,ORG,g); c=mix(c,HOT,np.where(m>.05,1-st(0,w*.55+1e-6,k),0))
     c=mix(c,C(255,110,30),np.exp(-((z-.02)/.1)**2)*.75)
     hy=ph[...,1]
     c=mix(c,C(150,44,16),inside(np.where(hy<-2.5,mouth(ph)-.012,9),.02)); c=mix(c,C(255,150,50),inside(np.where((hy<-2.4)&(hy>-3.05),mouth(ph),9),.02)*.8)
-    c=mix(c,C(22,15,22),inside(ell(ph,(.33,-2.85,4.265),(.24,.17,.105),(0,-30,30)),.025)*.92)
+    c=mix(c,C(22,15,22),inside(ell(ph,(.33,-2.85,4.265),(.26,.18,.115),(0,-30,30)),.025)*.92); c=mix(c,C(255,120,30),np.exp(-(np.abs(ell(ph,(.33,-2.85,4.265),(.27,.19,.125),(0,-30,30)))/.045)**2)*.8)
     c=mix(c,C(168,62,34),inside(blade(ph,(.38,-2.2,4.57),(.68,-1.76,5.08),.2,.13,(.35,-1,.1)),.03)*.8)
     c=mix(c,C(26,20,26),inside(ell(ph,(0,-3.64,4.13),(.17,.14,.115)),.015)); return mix(c,C(140,130,140),inside(ell(ph,(0,-3.71,4.2),(.07,.04,.02)),.02)*.6)
 def m0(x): return 1.0
