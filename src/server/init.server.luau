@@ -218,7 +218,15 @@ task.spawn(World.build, {
 			local wild = Pets.new(lesson.species, 1, lesson.level)
 			startBattle(player, session, wild, nil, { health = lesson.health, sureTrap = true })
 		else
-			say(player, "Наставник: «Победите хранителя холмов, и откроется следующий портал»")
+			for index, location in Data.locations do
+				if not session.profile.guardians[location.id] then
+					local guardian = Data.species[location.guardian.species].name
+					local reward = if Data.locations[index + 1] then ", и откроется следующий портал" else ""
+					say(player, `Наставник: «{location.name}, хранитель {guardian}. Победите его{reward}»`)
+					return
+				end
+			end
+			say(player, "Наставник: «Все хранители повержены. Я горжусь вами»")
 		end
 	end,
 

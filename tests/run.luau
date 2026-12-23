@@ -134,11 +134,15 @@ eq(Pets.unlocked(profile, "GreenHills"), true, "первая локация")
 eq(Pets.unlocked(profile, "Нет такой"), false, "неизвестная локация")
 local homes = {}
 for index, location in Data.locations do
-	if index > 1 then
-		eq(Pets.unlocked(profile, location.id), false, location.id .. ": закрыта до хранителя")
-		eq(location.min, Data.locations[index - 1].max, location.id .. ": уровни идут подряд")
+	local following = Data.locations[index + 1]
+	if following then
+		eq(Pets.unlocked(profile, following.id), false, following.id .. ": закрыта до хранителя")
+		eq(following.min, location.max, following.id .. ": уровни идут подряд")
 	end
 	profile.guardians[location.id] = true
+	if following then
+		eq(Pets.unlocked(profile, following.id), true, following.id .. ": открыта победой")
+	end
 	for _, name in { location.rare, location.guardian.species, table.unpack(location.wild) } do
 		assert(Data.species[name], `{location.id}: нет вида {name}`)
 		assert(not homes[name] and not Data.species[name].starter, name .. ": живёт в двух местах")

@@ -1,6 +1,9 @@
 -- Красивая часть карты: деревья, дома, камни, цветы, огни и сияние порталов. Преграды стоят на сервере.
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
@@ -14,28 +17,38 @@ local SINK = 0.25 -- чуть утопить в землю, чтобы не бы
 local FLORA = {
 	Square = { count = 70, kinds = { "Bush", "Flowers", "Flowers", "Fern" } },
 	GreenHills = { count = 260, kinds = { "Flowers", "Fern", "Flowers", "Bush", "Fern", "Flowers", "Mushrooms" } },
+	OldForest = { count = 280, kinds = { "Fern", "Mushrooms", "Fern", "Bush", "Fern", "Flowers" } },
 }
 
 local LIGHTS = { -- высота, вынос, цвет, дальность
 	Lamp = { 4.8, 1.35, Color3.fromRGB(255, 200, 120), 18 },
 	Campfire = { 1.6, 0, Color3.fromRGB(255, 150, 60), 24 },
+	GlowCap = { 3.4, 0, Color3.fromRGB(96, 240, 220), 16 },
+	Hut = { 4.4, 0, Color3.fromRGB(255, 190, 90), 18 },
+	Pavilion = { 6.5, 0, Color3.fromRGB(120, 255, 190), 26 },
 }
 
 local folder = Instance.new("Folder")
 folder.Name = "Scenery"
 
-local function place(kind: string, at: CFrame, scale: number, tint: string?): Model
+-- Видна только та часть карты, где стоит герой: сотни деревьев на соседних островах телефону ни к чему.
+local islands = {}
+for id in Land.islands do
+	islands[id] = Instance.new("Folder")
+	islands[id].Name = id
+end
+
+local function place(id: string, kind: string, at: CFrame, scale: number, tint: string?)
 	local model = Creature.still(kind, at, tint and Color3.fromHex(tint))
 	if scale ~= 1 then
 		model.WorldPivot = at
 		model:ScaleTo(scale)
 		model:PivotTo(at)
 	end
-	model.Parent = folder
-	return model
+	model.Parent = islands[id]
 end
 
-local function light(kind: string, at: CFrame)
+local function light(id: string, kind: string, at: CFrame)
 	local info = LIGHTS[kind]
 	if not info then
 		return
@@ -58,7 +71,82 @@ local function light(kind: string, at: CFrame)
 		fire.Heat = 8
 		fire.Parent = holder
 	end
-	holder.Parent = folder
+	holder.Parent = islands[id]
+end
+
+-- Настроение острова: свет и дымка меняются, когда игрок туда попадает. Считаем по герою, а не по камере:
+-- во время боя камера улетает на арену.
+local MOODS = {
+	OldForest = {
+		light = {
+			ClockTime = 17.3,
+			Brightness = 1.7,
+			Ambient = Color3.fromRGB(74, 84, 116),
+			OutdoorAmbient = Color3.fromRGB(94, 108, 138),
+		},
+		air = { Density = 0.4, Haze = 2.4, Color = Color3.fromRGB(150, 190, 190), Decay = Color3.fromRGB(80, 90, 130) },
+		motes = Color3.fromRGB(170, 255, 190),
+	},
+}
+local plain = { light = {}, air = {} }
+
+local function followMood()
+	local air = Lighting:WaitForChild("Atmosphere")
+	for _, mood in MOODS do
+		for key in mood.light do
+			plain.light[key] = (Lighting :: any)[key]
+		end
+		for key in mood.air do
+			plain.air[key] = (air :: any)[key]
+		end
+	end
+	local cloud = Instance.new("Part") -- светлячки вокруг героя
+	cloud.Size = Vector3.new(70, 16, 70)
+	cloud.Transparency = 1
+	cloud.Anchored = true
+	cloud.CanCollide = false
+	cloud.CanQuery = false
+	cloud.CastShadow = false
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.LightEmission = 1
+	motes.Rate = 16
+	motes.Lifetime = NumberRange.new(4, 7)
+	motes.Speed = NumberRange.new(0.4, 1.4)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.3, 0.32),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	motes.Enabled = false
+	motes.Parent = cloud
+	cloud.Parent = folder
+	local current = nil
+	while true do
+		local character = Players.LocalPlayer.Character
+		if character then
+			local at = character:GetPivot().Position
+			local _, _, _, id = Land.at(at.X, at.Z)
+			local mood = MOODS[id or current]
+			cloud.CFrame = CFrame.new(at + Vector3.yAxis * 6)
+			if id and id ~= current then
+				current = id
+				for name, part in islands do
+					part.Parent = if name == id then folder else nil
+				end
+				local look = mood or plain
+				local info = TweenInfo.new(2)
+				TweenService:Create(Lighting, info, look.light):Play()
+				TweenService:Create(air, info, look.air):Play()
+				motes.Enabled = mood ~= nil
+				if mood then
+					motes.Color = ColorSequence.new(mood.motes)
+				end
+			end
+		end
+		task.wait(0.5)
+	end
 end
 
 local gates = {}
@@ -126,7 +214,7 @@ local function buildFlora(id: string)
 			placed += 1
 			local kind = info.kinds[random:NextInteger(1, #info.kinds)]
 			local at = CFrame.new(x, height - 0.1, z) * CFrame.Angles(0, random:NextNumber(0, 6.28), 0)
-			place(kind, at, random:NextNumber(0.9, 1.7))
+			place(id, kind, at, random:NextNumber(0.9, 1.7))
 			if placed % 30 == 0 then
 				task.wait()
 			end
@@ -135,7 +223,9 @@ local function buildFlora(id: string)
 end
 
 function Scenery.build()
+	islands.Square.Parent = folder
 	folder.Parent = Workspace
+	task.spawn(followMood)
 	buildGates()
 	-- сначала площадь: игрок появляется там
 	local props = table.clone(Layout.props)
@@ -144,8 +234,8 @@ function Scenery.build()
 	end)
 	for index, prop in props do
 		local at = CFrame.new(prop.x, prop.y - SINK, prop.z) * CFrame.Angles(0, prop.yaw, 0)
-		place(prop.kind, at, prop.scale, prop.tint)
-		light(prop.kind, at)
+		place(prop.island, prop.kind, at, prop.scale, prop.tint)
+		light(prop.island, prop.kind, at)
 		if index % 12 == 0 then
 			task.wait()
 		end

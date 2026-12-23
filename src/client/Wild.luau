@@ -66,7 +66,7 @@ local function nameplate(part: BasePart)
 	local guardian, rare = part:GetAttribute("Guardian"), part:GetAttribute("Rare")
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(220, 46)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, if guardian then 11 else 6.4, 0)
+	gui.StudsOffsetWorldSpace = Vector3.yAxis * (Creature.data(part:GetAttribute("Species") :: string).height + 0.6)
 	gui.MaxDistance = if guardian then 160 else 80
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)

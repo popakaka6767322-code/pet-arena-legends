@@ -17,6 +17,16 @@ Land.islands = {
 		-- лагерь гоблинов, поляна духов, тёмная роща, холм оленя, верхний лагерь
 		spots = { { 72, 118, 26 }, { -98, 84, 26 }, { 112, -52, 28 }, { -122, -44, 20 }, { -46, -88, 22 } },
 	},
+	OldForest = {
+		x = -780,
+		z = -420,
+		radius = 255,
+		path = { { 0, 182 }, { -30, 150 }, { -62, 112 }, { -42, 66 }, { 18, 46 }, { 66, 8 }, { 52, -42 }, { -4, -66 }, { -46, -102 }, { -22, -142 }, { 0, -162 } },
+		arrival = { 0, 172 },
+		arena = { 0, -178, 42, 17 },
+		-- болото шаманов, беседка эльфов, роща древней, круг фей, старый лагерь
+		spots = { { -124, 76, 40 }, { 112, 56, 28 }, { -98, -36, 32 }, { 112, -76, 24 }, { 62, 126, 20 } },
+	},
 }
 
 local function smooth(from: number, to: number, value: number): number
@@ -97,6 +107,25 @@ function shapes.GreenHills(x: number, z: number): (number, number)
 	return height + (ah - height) * arena, distance
 end
 
+function shapes.OldForest(x: number, z: number): (number, number)
+	local island = Land.islands.OldForest
+	local distance = alongPath(island.path, x, z)
+	local ground = 5 + 7 * smooth(150, -165, z)
+	local hills = 9 * math.noise(x / 58, z / 58, 11) + 4 * math.noise(x / 22, z / 22, 12)
+	local keep = smooth(5, 30, distance)
+	for _, spot in island.spots do
+		keep *= 0.25 + 0.75 * smooth(spot[3] * 0.6, spot[3] * 1.5, math.sqrt((x - spot[1]) ^ 2 + (z - spot[2]) ^ 2))
+	end
+	local height = ground + hills * keep
+	-- болото: кочки и лужи
+	local bog = island.spots[1]
+	local wet = smooth(bog[3] * 1.5, bog[3] * 0.8, math.sqrt((x - bog[1]) ^ 2 + (z - bog[2]) ^ 2)) * smooth(4, 14, distance)
+	height += (5.5 * math.noise(x / 15, z / 15, 13) - 0.6 - height) * wet
+	local ax, az, ar, ah = table.unpack(island.arena)
+	local arena = smooth(ar + 16, ar, math.sqrt((x - ax) ^ 2 + (z - az) ^ 2))
+	return height + (ah - height) * arena, distance
+end
+
 -- Высота, расстояние до дороги, насколько далеко от берега (1: середина, 0: край) и остров.
 function Land.at(x: number, z: number): (number, number, number, string?)
 	for id, island in Land.islands do
@@ -121,7 +150,7 @@ function Land.material(x: number, z: number): string
 	if id == "Square" and math.sqrt(x * x + z * z) < 54 + 2 * math.noise(x / 6, z / 6, 4) then
 		return "Cobblestone"
 	elseif height < 0.4 or inside < 0.86 then
-		return "Sand"
+		return if id == "OldForest" then "Mud" else "Sand"
 	end
 	local slope = math.max(math.abs(Land.height(x + 3, z) - height), math.abs(Land.height(x, z + 3) - height)) / 3
 	if slope > 0.95 then
@@ -129,7 +158,7 @@ function Land.material(x: number, z: number): string
 	elseif path < 5 + 2 * math.noise(x / 9, z / 9, 7) then
 		return "Ground"
 	end
-	return if math.noise(x / 40, z / 40, 9) > 0.18 then "LeafyGrass" else "Grass"
+	return if math.noise(x / 40, z / 40, 9) > (if id == "OldForest" then -0.35 else 0.18) then "LeafyGrass" else "Grass"
 end
 
 return Land

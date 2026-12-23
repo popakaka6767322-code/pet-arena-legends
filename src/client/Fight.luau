@@ -37,6 +37,7 @@ local HIT_AT = 0.45 -- доля движения, когда удар попад
 local THEMES = {
 	Square = { { "Column", "Banner", "Column", "Lamp" }, Enum.Material.Cobblestone, Color3.fromRGB(150, 145, 138) },
 	GreenHills = { { "Oak", "Pine", "Rocks", "Oak", "Bush" }, Enum.Material.Grass, Color3.fromRGB(104, 158, 74) },
+	OldForest = { { "Pine", "GlowCap", "DeadTree", "Totem", "Pine", "Oak" }, Enum.Material.LeafyGrass, Color3.fromRGB(74, 116, 70) },
 }
 
 local stage = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, Ui.gui)

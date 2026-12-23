@@ -26,6 +26,12 @@ Layout.solid = {
 	Fountain = { { 12.4, 1.8, 12.4, 0, 0.6, 0, true }, { 3, 9, 3, 0, 5, 0, true } },
 	Cart = { { 3, 2.6, 4.6, 0, 1.3, 0 } },
 	Mentor = { { 2, 5, 2, 0, 2.5, 0, true } },
+	Elder = { { 5.4, 16, 5.4, 0, 8, 0, true } },
+	GlowCap = { { 1.4, 5, 1.4, 0, 2.5, 0, true } },
+	RootArch = { { 2.6, 8, 2.4, -6.8, 3.6, 0 }, { 2.6, 8, 2.4, 6.8, 3.6, 0 } },
+	Hut = { { 6.4, 7.6, 6, 0, 5.2, 0 }, { 5, 3, 4.6, 0, 0.4, 0 } },
+	Pavilion = { { 10.6, 0.9, 10.6, 0, 0.1, 0, true } },
+	Totem = { { 1, 8, 1, 0, 4, 0, true } },
 }
 
 -- Одинаковые «случайные» числа на сервере и у всех игроков.
@@ -39,6 +45,7 @@ end
 local function add(list, id: string, kind: string, x: number, z: number, yaw: number?, scale: number?, tint: string?)
 	local island = Land.islands[id]
 	table.insert(list, {
+		island = id,
 		kind = kind,
 		x = island.x + x,
 		y = Land.height(island.x + x, island.z + z),
@@ -74,7 +81,7 @@ local function scatter(list, id: string, random, count: number, gap: number, kin
 		end
 		local free = true
 		for _, other in list do
-			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 else 0)
+			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 else 0)
 			if (other.x - island.x - x) ^ 2 + (other.z - island.z - z) ^ 2 < reach * reach then
 				free = false
 				break
@@ -204,6 +211,73 @@ do -- Зелёные холмы
 	wild(id, "ForestSpirit", 9, 44, -108)
 	wild(id, "CelestialStag", 8, hill[1], hill[2], { rare = true })
 	wild(id, "MossBoar", 10, arena[1], arena[2] - 6, { guardian = true })
+end
+
+do -- Старый лес
+	local id, random = "OldForest", randomizer(53)
+	local island = Land.islands[id]
+	local spots, arena = island.spots, island.arena
+	local bog, court, grove, circle, camp = table.unpack(spots)
+	portal(id, 0, 188, math.pi, "Square", "B98CFF")
+	for _, part in { 0.04, 0.27, 0.62, 0.9 } do -- арки из корней стоят поперёк дороги
+		local x, z = Land.pathAt(id, part)
+		local ax, az = Land.pathAt(id, part + 0.02)
+		add(props, id, "RootArch", x, z, math.atan2(ax - x, az - z), 1.3)
+	end
+	add(props, id, "Hut", bog[1] - 4, bog[2] - 14, 2.6, 1.1)
+	add(props, id, "Hut", bog[1] - 20, bog[2] + 14, 1.7)
+	add(props, id, "Hut", bog[1] + 14, bog[2] + 22, 0.2, 0.9)
+	ring(props, id, "GlowCap", bog[1], bog[2], 34, 6, 0.5, 0.9)
+	for _ = 1, 60 do
+		local angle, r = random(0, 6.28), random(6, 46)
+		local x, z = bog[1] + math.cos(angle) * r, bog[2] + math.sin(angle) * r
+		local height = Land.height(island.x + x, island.z + z)
+		if height > -3.4 and height < 0.8 then
+			add(props, id, "Reeds", x, z, angle, random(1, 1.6))
+		end
+	end
+	add(props, id, "Pavilion", court[1], court[2], 0.4, 1.35)
+	ring(props, id, "Column", court[1], court[2], 21, 5, 0.3, 0.8)
+	ring(props, id, "Elder", grove[1], grove[2], 27, 4, 0.7, 1)
+	ring(props, id, "Totem", grove[1], grove[2], 11, 3, 0)
+	ring(props, id, "GlowCap", circle[1], circle[2], 14, 8, 0, 1.1)
+	ring(props, id, "Mushrooms", circle[1], circle[2], 7, 9, 0.2, 1.4)
+	ring(props, id, "Tent", camp[1], camp[2], 12, 2, 0.4)
+	add(props, id, "Campfire", camp[1], camp[2])
+	add(props, id, "Cart", camp[1] - 7, camp[2] - 7, 1.2)
+	for index = 1, 9 do
+		local angle = 0.62 + (index - 1) * (2 * math.pi - 1.24) / 8
+		local kind = if index % 2 == 0 then "RuneStone" else "Totem"
+		add(props, id, kind, arena[1] + math.sin(angle) * 35, arena[2] + math.cos(angle) * 35, angle, 1.45)
+	end
+	add(props, id, "Elder", arena[1], arena[2] - 46, 0, 1.35)
+	for part = 0.05, 0.95, 0.1 do
+		local x, z = Land.pathAt(id, part)
+		add(props, id, "GlowCap", x + 9, z, part * 40, 0.55)
+	end
+	local function free(x, z)
+		return not near(x, z, spots) and not near(x, z, { arena }) and (x ^ 2 + (z - 188) ^ 2 > 500)
+	end
+	scatter(props, id, random, 32, 18, { "Elder" }, free)
+	scatter(props, id, random, 60, 10, { "GlowCap", "DeadTree", "Rocks", "Crag", "DeadTree" }, free)
+	scatter(props, id, random, 150, 8, { "Oak", "Pine", "Pine" }, free)
+
+	wild(id, "SwampShaman", 10, -46, 122)
+	wild(id, "SwampShaman", 11, bog[1] + 24, bog[2] + 4)
+	wild(id, "SwampShaman", 13, bog[1] + 4, bog[2] + 8)
+	wild(id, "SwampShaman", 15, bog[1] - 16, bog[2] - 6)
+	wild(id, "ElfRanger", 11, camp[1] - 5, camp[2] + 6)
+	wild(id, "ElfRanger", 12, camp[1] + 7, camp[2] - 5)
+	wild(id, "ElfRanger", 14, court[1] - 13, court[2] + 6)
+	wild(id, "ElfRanger", 16, court[1] + 8, court[2] - 13)
+	wild(id, "ElfRanger", 21, 34, -62)
+	wild(id, "Treant", 13, 2, 62)
+	wild(id, "Treant", 17, grove[1] + 6, grove[2] + 12)
+	wild(id, "Treant", 19, grove[1] - 8, grove[2] - 12)
+	wild(id, "Treant", 22, -58, -118)
+	wild(id, "SwampShaman", 20, -30, -70)
+	wild(id, "FairyGuard", 20, circle[1], circle[2], { rare = true })
+	wild(id, "Leshy", 25, arena[1], arena[2] - 6, { guardian = true })
 end
 
 return Layout

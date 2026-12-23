@@ -13,7 +13,7 @@ def top4(W):
     k=np.argsort(-W,1)[:,4:]; W=W.copy(); np.put_along_axis(W,k,0,1); return W/W.sum(1,keepdims=True)
 def verts(o): return np.array([v.co for v in o.data.vertices])
 body=bpy.data.objects['Body']; V=verts(body)
-E=np.array([e.vertices for e in body.data.edges]); deg=np.bincount(E.ravel(),minlength=len(V))[:,None]
+E=np.array([e.vertices for e in body.data.edges]); deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
 W=a.weights(V,names,H,T)
 for _ in range(a.SMOOTH):      # сглаживаем веса по сетке, чтобы сгибы не ломались
     S=np.zeros_like(W); np.add.at(S,E[:,0],W[E[:,1]]); np.add.at(S,E[:,1],W[E[:,0]]); W=.5*W+.5*S/deg

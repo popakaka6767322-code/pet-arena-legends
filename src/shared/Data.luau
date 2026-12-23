@@ -191,6 +191,86 @@ Data.species = {
 			{ name = "Гнев холмов", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "slam" }
 		),
 	},
+	SwampShaman = {
+		name = "Болотный шаман",
+		family = "Water",
+		health = 63,
+		power = 12.6,
+		speed = 9,
+		about = "Старая жаба с посохом-фонарём. Травит врагов и лечится болотной водой.",
+		abilities = kit(
+			{ name = "Удар посохом", power = 1, fx = "slash" },
+			{ name = "Болотный яд", power = 0.6, effect = "poison", fx = "bolt" },
+			{ name = "Прыжок жабы", power = 1.2, fx = "slam" },
+			{ name = "Отвар из кувшинок", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Трясина", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Зов болот", power = 2, accuracy = 0.9, effect = "poison", cooldown = 3, fx = "rain" }
+		),
+	},
+	ElfRanger = {
+		name = "Эльфийка-следопыт",
+		family = "Air",
+		health = 51,
+		power = 12.6,
+		speed = 11,
+		about = "Стреляет без промаха и уходит от ударов.",
+		abilities = kit(
+			{ name = "Меткий выстрел", power = 1, fx = "bolt" },
+			{ name = "Стрела-лоза", power = 0.7, effect = "slow", fx = "bolt" },
+			{ name = "Пронзающая стрела", power = 1.2, fx = "beam" },
+			{ name = "Плащ листвы", effect = "dodge", cooldown = 3, fx = "aura" },
+			{ name = "Град стрел", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Стрела бури", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "beam" }
+		),
+	},
+	Treant = {
+		name = "Древень",
+		family = "Earth",
+		health = 78,
+		power = 12,
+		speed = 7,
+		about = "Ходячий дуб. Медленный, но его почти не свалить.",
+		abilities = kit(
+			{ name = "Удар ветвью", power = 1, fx = "slash" },
+			{ name = "Дубовая кора", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Корни из-под земли", power = 1.2, fx = "burst" },
+			{ name = "Сок жизни", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Падение дуба", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Гнев старого леса", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "slam" }
+		),
+	},
+	FairyGuard = {
+		name = "Фея-стражница",
+		family = "Light",
+		health = 54,
+		power = 12,
+		speed = 11,
+		about = "Редкая гостья грибного круга. Копьё света и быстрые крылья.",
+		abilities = kit(
+			{ name = "Укол копьём", power = 1, fx = "slash" },
+			{ name = "Пыльца", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Луч рассвета", power = 1.2, fx = "beam" },
+			{ name = "Взмах крыльев", effect = "haste", fx = "aura" },
+			{ name = "Дождь искр", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Копьё солнца", power = 2, accuracy = 0.9, heal = 1.5, cooldown = 3, fx = "burst" }
+		),
+	},
+	Leshy = {
+		name = "Леший",
+		family = "Shadow",
+		health = 72,
+		power = 13.2,
+		speed = 7,
+		about = "Хранитель Старого леса. В его груди бьётся сердце чащи.",
+		abilities = kit(
+			{ name = "Когти чащи", power = 1, fx = "slash" },
+			{ name = "Дурман", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Голодные корни", power = 1.2, drain = 0.5, fx = "burst" },
+			{ name = "Моховой покров", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Тень старого леса", power = 1.6, cooldown = 2, fx = "beam" },
+			{ name = "Сердце чащи", power = 2, accuracy = 0.9, effect = "poison", drain = 0.5, cooldown = 3, fx = "slam" }
+		),
+	},
 }
 Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
 
@@ -204,6 +284,16 @@ Data.locations = {
 		wild = { "GoblinRaider", "ForestSpirit", "ShadowPanther" },
 		rare = "CelestialStag",
 		guardian = { species = "MossBoar", level = 10, health = 2.3, abilities = { 1, 2, 3, 4 } },
+	},
+	{
+		id = "OldForest",
+		name = "Старый лес",
+		min = 10,
+		max = 25,
+		tint = "B98CFF",
+		wild = { "SwampShaman", "ElfRanger", "Treant" },
+		rare = "FairyGuard",
+		guardian = { species = "Leshy", level = 25, health = 2.3, abilities = { 1, 2, 3, 4, 5 } },
 	},
 }
 
