@@ -11,6 +11,6 @@ for N in ('wolf','griffin','golem','stag','panther','serpent'):
     if N in ('griffin','serpent'): continue
     for k in ('Walk','Run'):
         T=a.ANIMS[k][0]; n=240; Q=[pos(a,*f(k,i/n)) for i in range(n)]; out=[]
-        for q in ('FPawL','FPawR','BPawL','BPawR'):
+        for q in [n for n in a.BONES if n[1:-1]=='Paw' or n[:-1]=='Foot']:
             y=np.array([p[q] for p in Q]); z0=min(p[q][2] for p in Q); vy=np.diff(y[:,1])*n/T; g=(y[:-1,2]<z0+.012); s=np.abs(vy[g]-a.SPEED[k]); out.append((round(float(g.mean()),2),round(float(np.median(s)),2) if g.any() else None))
         print('  SLIP',N,k,'скорость',round(a.SPEED[k],2),'доля на земле и промах',out)
