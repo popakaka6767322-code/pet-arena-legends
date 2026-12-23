@@ -77,6 +77,11 @@ class Quad:
         feet={'BL':s.gallop(t,'B',o['mb']),'BR':s.gallop(t-.1,'B',o['mb']),'FL':s.gallop(t-.45,'F',o['mf']),'FR':s.gallop(t-.56,'F',o['mf'])}
         return s.solve(dict(Hips=1-11*fx-6*up,Spine=1+15*fx,Chest=6*fx,Neck=19*n-7*fx+4*up,Head=-17*n-1*fx+2*up,Jaw=9+5*c(.3),Tail1=-8+9*c(.2),Tail2=(-6+10*c(.32),0,4*S_(t)),Tail3=(-2+12*c(.44),0,6*S_(t,1,-.1)),Tail4=(8+12*c(.55),0,6*S_(t,1,-.2)),Tail5=(8+13*c(.67),0,7*S_(t,1,-.3)),
             **s.ears(-20-6*c(.25),-20-6*c(.3)),**s.extra('run',t)),A(0,.1*c(.5),-o['rdrop']+o['hop']*c(.88)),feet)
+    def stride(s,ph,D,y0,y1,K,z=0):
+        """Лапа со своим рисунком: ph<D стоит и едет от y0 до y1, дальше летит по ключам K=(время, y, подъём, стопа, пальцы); z: высота тела над землёй."""
+        ph%=1; T,Y,L,F,P=K
+        if ph<D: q=ph/D; return (y0+(y1-y0)*q,0,F[0]*st(.5,1,q),P[0]*st(.55,1,q))
+        return (key(ph,T,Y),key(ph,T,L)+z*sin(np.pi*(ph-D)/(1-D))**.5,key(ph,T,F),key(ph,T,P))
     def hit(s,t):   # отшатнулся, мотнул головой, вернулся
         k=lambda *v: key(t,(0,.2,.45,1),v); n=s.o['neck']; w=S_(t*2.5)*(1-t)
         return s.solve(dict(Hips=(k(0,5,3,0),0,k(0,-5,-2,0)),Spine=(k(0,-5,-2,0),0,k(0,-4,-2,0)),Chest=(k(0,-9,-3,0),k(0,7,3,0),k(0,-4,-2,0)),Neck=(k(0,-20,-2,0)*n,0,k(0,-14,6,0)),Head=(k(0,-10,12,0),12*w,k(0,-18,8,0)),Jaw=k(0,26,10,0),Tail1=k(0,-16,-6,0),Tail2=(k(0,-14,0,0),0,10*w),Tail3=(k(0,-12,8,0),0,14*w),Tail4=(k(0,-10,10,0),0,14*w),Tail5=(0,0,14*w),
