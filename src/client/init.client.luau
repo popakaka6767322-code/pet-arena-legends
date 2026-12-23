@@ -145,7 +145,8 @@ end
 
 -- Алтарь: рассказ о существе и выбор первого бойца
 
-local function openAltar(species: string)
+-- onClick: что делает кнопка внизу, без него она не нажимается
+local function openSpecies(species: string, caption: string, onClick: (() -> ())?)
 	local data = Data.species[species]
 	local family = Data.families[data.family]
 	toast.Visible = false
@@ -175,25 +176,25 @@ local function openAltar(species: string)
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}, 15, frame)
 	end
-	local free = profile and #profile.pets == 0
-	Ui.click(
-		{
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.fromScale(0.43, 0.96),
-			Size = UDim2.fromScale(0.54, 0.15),
-			BackgroundColor3 = Ui.green,
-			Text = if free then "Призвать" else "Первый боец уже выбран",
-		},
-		22,
-		frame,
-		if free
-			then function()
-				ProfileEvent:FireServer("starter", species)
-				closeWindow()
-				say(`{data.name} теперь с вами!`)
-			end
-			else nil
-	)
+	Ui.click({
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0.43, 0.96),
+		Size = UDim2.fromScale(0.54, 0.15),
+		BackgroundColor3 = Ui.green,
+		Text = caption,
+	}, 22, frame, onClick)
+end
+
+local function openAltar(species: string)
+	if profile and #profile.pets == 0 then
+		openSpecies(species, "Призвать", function()
+			ProfileEvent:FireServer("starter", species)
+			closeWindow()
+			say(`{Data.species[species].name} теперь с вами!`)
+		end)
+	else
+		openSpecies(species, "Первый боец уже выбран")
+	end
 end
 
 local function watchAltar(part: Instance)
@@ -335,10 +336,87 @@ local petsButton = Ui.click({
 end)
 Ui.border(petsButton)
 
+-- Книга существ: кто уже пойман, а кого и где ещё искать
+
+local openBook
+
+local function drawPage(order: number, species: string, place: string, known: boolean, parent)
+	local data = Data.species[species]
+	local cell = Ui.click({ LayoutOrder = order, Text = "", BackgroundColor3 = Ui.card }, 14, parent, function()
+		if known then
+			openSpecies(species, "Назад к книге", openBook)
+		else
+			say((place:gsub("\n", ", ")))
+		end
+	end)
+	Ui.portrait(species, {
+		Size = UDim2.fromScale(1, 0.6),
+		ImageColor3 = if known then Ui.white else Color3.new(), -- непойманные видны силуэтом
+	}, cell)
+	Ui.text({
+		Position = UDim2.fromScale(0, 0.6),
+		Size = UDim2.fromScale(1, 0.15),
+		Text = if known then data.name else "???",
+		TextColor3 = if known then Color3.fromHex(Data.families[data.family].color) else Ui.muted,
+	}, 15, cell)
+	Ui.text({ Position = UDim2.fromScale(0, 0.75), Size = UDim2.fromScale(1, 0.25), Text = place, TextColor3 = Ui.muted }, 12, cell)
+end
+
+function openBook()
+	local frame = openWindow(UDim2.fromScale(0.94, 0.94))
+	local head = Ui.text({
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.new(1, -90, 0, 32),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 18, frame)
+	local pages = Ui.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(10, 50),
+		Size = UDim2.new(1, -20, 1, -60),
+		BackgroundTransparency = 1,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 6,
+	}, frame)
+	Ui.make("UIGridLayout", {
+		CellSize = UDim2.new(0.2, -10, 0, 150),
+		CellPadding = UDim2.fromOffset(8, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, pages)
+	local found, total = 0, 0
+	local function page(species: string, place: string, known: boolean?)
+		total += 1
+		found += if known then 1 else 0
+		drawPage(total, species, place, known == true, pages)
+	end
+	for _, species in Data.starters do
+		page(species, "Алтарь на площади", profile.known[species])
+	end
+	for _, location in Data.locations do
+		for _, species in location.wild do
+			page(species, `{location.name}\nур. {location.min}–{location.max}`, profile.known[species])
+		end
+		page(location.rare, `{location.name}\nредкое`, profile.known[location.rare])
+		page(location.guardian.species, `{location.name}\nхранитель`, profile.guardians[location.id])
+	end
+	head.Text = `Книга существ: открыто {found} из {total}`
+end
+
+local bookButton = Ui.click({
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -12, 0.35, 56),
+	Size = UDim2.fromOffset(124, 48),
+	Text = "Книга",
+	Visible = false,
+}, 18, Ui.gui, function()
+	openBook()
+end)
+Ui.border(bookButton)
+
 -- Чат, список игроков и джойстик рисуются поверх окон, поэтому на это время прячем их.
 function refreshHud()
 	local free = not (Fight.active or window)
 	petsButton.Visible = free and profile ~= nil and #profile.pets > 0
+	bookButton.Visible = petsButton.Visible
 	goal.Visible = free and profile ~= nil
 	ProximityPromptService.Enabled = free
 	GuiService.TouchControlsEnabled = free

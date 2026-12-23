@@ -70,7 +70,7 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {} }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {} }
 end
 
 -- Локация открыта, если побеждён хранитель предыдущей.
@@ -95,6 +95,7 @@ function Pets.add(profile, pet): boolean
 	pet.id = profile.nextId
 	profile.nextId += 1
 	table.insert(profile.pets, pet)
+	profile.known[pet.species] = true -- для книги существ: остаётся, даже если отпустить
 	if #profile.team < Data.teamSize then
 		table.insert(profile.team, pet.id)
 	end

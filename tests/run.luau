@@ -104,6 +104,7 @@ for _ = 1, 3 do
 	Pets.add(profile, Pets.new("CelestialStag", 1, 1))
 end
 eq(#profile.team, 3, "команда заполняется до трёх")
+eq(profile.known.CelestialStag, true, "пойманный попал в книгу")
 Pets.toggleTeam(profile, 4)
 eq(#profile.team, 3, "четвёртый не влезает")
 local ember = Pets.find(profile, 1)

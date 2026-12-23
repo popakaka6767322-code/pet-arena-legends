@@ -34,7 +34,14 @@ function Store.load(userId: number)
 		end)
 	end
 	if success then
-		return result or Pets.newProfile(), true
+		local profile = result or Pets.newProfile()
+		if not profile.known then -- запись сделана до появления книги существ
+			profile.known = {}
+			for _, pet in profile.pets do
+				profile.known[pet.species] = true
+			end
+		end
+		return profile, true
 	end
 	warn("Коллекция не загрузилась:", result)
 	if RunService:IsStudio() then
