@@ -18,6 +18,7 @@ local FLORA = {
 	Square = { count = 70, kinds = { "Bush", "Flowers", "Flowers", "Fern" } },
 	GreenHills = { count = 260, kinds = { "Flowers", "Fern", "Flowers", "Bush", "Fern", "Flowers", "Mushrooms" } },
 	OldForest = { count = 280, kinds = { "Fern", "Mushrooms", "Fern", "Bush", "Fern", "Flowers" } },
+	Ruins = { count = 220, kinds = { "DryGrass", "DryGrass", "Urns", "DryGrass", "DryGrass", "Cactus" } },
 }
 
 local LIGHTS = { -- высота, вынос, цвет, дальность
@@ -26,6 +27,9 @@ local LIGHTS = { -- высота, вынос, цвет, дальность
 	GlowCap = { 3.4, 0, Color3.fromRGB(96, 240, 220), 16 },
 	Hut = { 4.4, 0, Color3.fromRGB(255, 190, 90), 18 },
 	Pavilion = { 6.5, 0, Color3.fromRGB(120, 255, 190), 26 },
+	Brazier = { 5, 0, Color3.fromRGB(255, 160, 70), 26 },
+	Temple = { 6, 0, Color3.fromRGB(255, 180, 90), 40 },
+	Obelisk = { 8, 0, Color3.fromRGB(255, 200, 100), 14 },
 }
 
 local folder = Instance.new("Folder")
@@ -86,6 +90,16 @@ local MOODS = {
 		},
 		air = { Density = 0.4, Haze = 2.4, Color = Color3.fromRGB(150, 190, 190), Decay = Color3.fromRGB(80, 90, 130) },
 		motes = Color3.fromRGB(170, 255, 190),
+	},
+	Ruins = {
+		light = {
+			ClockTime = 16.8,
+			Brightness = 2.6,
+			Ambient = Color3.fromRGB(120, 92, 84),
+			OutdoorAmbient = Color3.fromRGB(150, 122, 104),
+		},
+		air = { Density = 0.36, Haze = 2.2, Color = Color3.fromRGB(240, 206, 160), Decay = Color3.fromRGB(190, 120, 90) },
+		motes = Color3.fromRGB(255, 220, 150),
 	},
 }
 local plain = { light = {}, air = {} }

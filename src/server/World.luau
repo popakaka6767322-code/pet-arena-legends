@@ -81,6 +81,8 @@ local function buildLand()
 		Sand = Color3.fromRGB(222, 204, 158),
 		Rock = Color3.fromRGB(122, 122, 130),
 		Cobblestone = Color3.fromRGB(168, 162, 154),
+		Sandstone = Color3.fromRGB(198, 146, 98),
+		Limestone = Color3.fromRGB(222, 208, 180),
 		Mud = Color3.fromRGB(84, 72, 56),
 	}
 	for name, color in colors do

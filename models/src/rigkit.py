@@ -14,7 +14,13 @@ def lower(p,a,b,bend,ys):   # часть пасти ниже разреза: a, 
 def one(names,n): return np.eye(len(names))[names.index(n)]
 def islands(v,inv,f): return np.stack([f(v[inv==i],inv==i) for i in range(inv.max()+1)])[inv]
 
-def biped(B,SOLE):
+def tailup(D,p,v,gap):   # хвост ложится на землю, а не уходит в неё: приподнимаем кость на сколько нужно
+    if (p+D@v)[2]>=gap: return D
+    a,b=0,80
+    for _ in range(8): m=(a+b)/2; a,b=(m,b) if (p+rx(m)@D@v)[2]<gap else (a,m)
+    return rx(b)@D
+
+def biped(B,SOLE,tailz=None):
     """Двуногий: туловище и руки по углам, ноги считаются так, чтобы ступня стояла где надо. SOLE: носок и пятка от щиколотки, feet: (вперёд-назад, выше, наклон ступни)."""
     gr=-SOLE[0][1]
     def solve(loc,mv,feet={}):
@@ -22,6 +28,7 @@ def biped(B,SOLE):
         for n,(par,h,t) in B.items():
             if n in D: continue
             D[n]=(D[par] if par else np.eye(3))@rot(loc.get(n,0)); P[n]=P[par]+D[par]@(A(*h)-A(*B[par][1])) if par else A(*h)+mv
+            if tailz and n[:4]=='Tail': D[n]=tailup(D[n],P[n],A(*t)-A(*h),tailz)
             if n[:-1]!='Leg': continue
             q=n[-1]; J=[A(*B[k+q][1]) for k in ('Leg','Shin','Foot')]; dy,dz,a=feet.get(q,(0,0,0)); R=rx(a); dz=max(dz,max(-(y*R[2,1]+z*R[2,2]) for y,z in SOLE)-gr)
             an=J[2]+A(0,dy,dz); v=an-P[n]; l1,l2=[np.linalg.norm((J[i+1]-J[i])[1:]) for i in (0,1)]; L=np.linalg.norm(v[1:]); m=min(L,(l1+l2)*.998); u=ang(v)-np.arccos(np.clip((l1*l1+m*m-l2*l2)/(2*l1*m),-1,1)); kn=P[n]+A(0,cos(u),sin(u))*l1
@@ -66,6 +73,7 @@ class Quad:
         for n,(par,h,t) in B.items():
             if n in D: continue            # ниже плеча и бедра уже посчитано
             D[n]=(D[par] if par else np.eye(3))@rot(loc.get(n,0)); P[n]=P[par]+D[par]@(A(*h)-A(*B[par][1])) if par else A(*h)+mv
+            if s.o.get('tailz') and n[:4]=='Tail': D[n]=tailup(D[n],P[n],A(*t)-A(*h),s.o['tailz'])
             if n[1:-1]!='Up': continue
             k,q=n[0],n[-1]; J=[A(*j) for j in s.LEG[k+q]]; dy,dz,foot,paw=feet.get(k+q,(0,0,0,0)); R=rx(paw)
             dz=max(dz,max(-(y*R[2,1]+z*R[2,2]) for y,z in s.sole[k])-J[3][2])     # подошва не уходит в землю
@@ -139,12 +147,12 @@ class Bip:
     pose: спокойный наклон корпуса, al и ar: руки в покое, fly: высота парения (ноги свисают), lie: на какой высоте таз у лежащего."""
     def __init__(s,B,SOLE,rad,**o):
         s.o=dict(pose=dict(Hips=4,Spine=4,Chest=5,Neck=-2,Head=-8),al=(8,10,30,6,0),ar=None,T=1.,S=1.3,D=.6,lift=.4,RT=.6,RS=2.,RD=.34,rlift=.6,drop=.12,swing=24,rswing=46,lean=16,heavy=0,fly=0,lie=.5,jaw=1,hop=1.,at=(1.1,1.1,1.2,1.6),fist=.25,tip=.1); s.o.update(o)
-        s.B,s.rad,s.base=B,rad,biped(B,SOLE); s.names=list(B); s.chain={}
+        s.B,s.rad,s.base=B,rad,biped(B,SOLE,s.o.get('tailz')); s.names=list(B); s.chain={}
         for q in 'LR':
             n='Hand'+q; c=[]
             while n!='Hips': c=[n]+c; n=B[n][0]
             s.chain[q]=c
-        s.u=np.linalg.norm(A(*B['LegL'][1])-A(*B['FootL'][1])); s.hz=B['Hips'][1][2]; s.al=s.o['al']; s.ar=s.o['ar'] or s.al
+        s.u=s.o.get('u') or np.linalg.norm(A(*B['LegL'][1])-A(*B['FootL'][1])); s.hz=B['Hips'][1][2]; s.al=s.o['al']; s.ar=s.o['ar'] or s.al
     def extra(s,kind,t,h): return {}
     def held(s,h,q,deg):   # то, что в руке, держит свой наклон, как бы ни шла рука
         return (deg-sum(A(*np.atleast_1d(h.get(n,0)))[0] for n in ('Hips','Spine','Chest','Arm'+q,'Fore'+q,'Hand'+q)),0,0)

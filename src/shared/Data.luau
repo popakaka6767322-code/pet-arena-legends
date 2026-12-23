@@ -271,6 +271,86 @@ Data.species = {
 			{ name = "Сердце чащи", power = 2, accuracy = 0.9, effect = "poison", drain = 0.5, cooldown = 3, fx = "slam" }
 		),
 	},
+	SkeletonGuard = {
+		name = "Скелет-страж",
+		family = "Fire",
+		health = 60,
+		power = 13.2,
+		speed = 9,
+		about = "Давно забыл, что именно охраняет, но с поста не уходит.",
+		abilities = kit(
+			{ name = "Ржавый клинок", power = 1, fx = "slash" },
+			{ name = "Удар щитом", power = 0.7, effect = "weaken", fx = "slam" },
+			{ name = "Горящий клинок", power = 1.2, fx = "slash" },
+			{ name = "Последний рубеж", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Огонь гробниц", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Клятва стража", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "slam" }
+		),
+	},
+	Gargoyle = {
+		name = "Горгулья",
+		family = "Earth",
+		health = 72,
+		power = 10.8,
+		speed = 9,
+		about = "Днём это просто статуя. Так думают те, кто прошёл мимо.",
+		abilities = kit(
+			{ name = "Каменные когти", power = 1, fx = "slash" },
+			{ name = "Окаменение", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Падение с крыши", power = 1.2, fx = "slam" },
+			{ name = "Хриплый вой", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Руна тяжести", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Взгляд камня", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "beam" }
+		),
+	},
+	Djinn = {
+		name = "Джинн руин",
+		family = "Air",
+		health = 54,
+		power = 13.2,
+		speed = 10,
+		about = "Три желания уже потратил на себя. Бьёт песком и ветром.",
+		abilities = kit(
+			{ name = "Песчаный хлыст", power = 1, fx = "slash" },
+			{ name = "Мираж", effect = "dodge", cooldown = 3, fx = "aura" },
+			{ name = "Шар ветров", power = 1.2, fx = "bolt" },
+			{ name = "Пыль в глаза", power = 0.7, effect = "slow", fx = "storm" },
+			{ name = "Самум", power = 1.6, cooldown = 2, fx = "storm" },
+			{ name = "Последнее желание", power = 2, accuracy = 0.9, effect = "empower", cooldown = 3, fx = "rain" }
+		),
+	},
+	Sphinx = {
+		name = "Сфинкс",
+		family = "Light",
+		health = 63,
+		power = 12,
+		speed = 9.5,
+		about = "Редкий мудрец пустыни. Загадку загадает, а ответа ждать не станет.",
+		abilities = kit(
+			{ name = "Удар лапой", power = 1, fx = "slash" },
+			{ name = "Загадка", power = 0.6, effect = "stun", cooldown = 2, fx = "beam" },
+			{ name = "Солнечный диск", power = 1.2, fx = "bolt" },
+			{ name = "Мудрость веков", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Полдень", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Суд солнца", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "beam" }
+		),
+	},
+	BoneDragon = {
+		name = "Костяной дракон",
+		family = "Shadow",
+		health = 72,
+		power = 13.2,
+		speed = 7,
+		about = "Хранитель Забытых руин. Умер тысячу лет назад и до сих пор сердится.",
+		abilities = kit(
+			{ name = "Укус", power = 1, fx = "slash" },
+			{ name = "Страх", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Призрачное пламя", power = 1.2, drain = 0.5, fx = "beam" },
+			{ name = "Костяной панцирь", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Дождь костей", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Пробуждение", power = 2, accuracy = 0.9, effect = "poison", drain = 0.5, cooldown = 3, fx = "storm" }
+		),
+	},
 }
 Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
 
@@ -294,6 +374,16 @@ Data.locations = {
 		wild = { "SwampShaman", "ElfRanger", "Treant" },
 		rare = "FairyGuard",
 		guardian = { species = "Leshy", level = 25, health = 2.3, abilities = { 1, 2, 3, 4, 5 } },
+	},
+	{
+		id = "Ruins",
+		name = "Забытые руины",
+		min = 25,
+		max = 45,
+		tint = "FFC46B",
+		wild = { "SkeletonGuard", "Gargoyle", "Djinn" },
+		rare = "Sphinx",
+		guardian = { species = "BoneDragon", level = 45, health = 2.45, abilities = { 1, 2, 3, 4, 5 } },
 	},
 }
 

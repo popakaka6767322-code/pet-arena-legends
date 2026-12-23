@@ -208,3 +208,89 @@ def totp(p): return mins(chain(p,[(0,0,-.4,.4),(.1,.05,3,.3),(-.05,0,6.4,.24)],.
 def tots(p): from leshy import skull; return skull(p-A(0,1.05,.35))   # здесь, а не сверху: леший сам берёт краски отсюда
 TTR=[(A(x,0,4.85),A(x*1.04,-.1,4.85-L),.42,.08,A(0,-1,0),.02,.05) for x,L in ((-1.5,1.7),(-1.0,2.3),(1.0,2.1),(1.5,1.6))]
 prop('Totem',[(totp,paint(totp,*DBARK,moss=.4,k=1.),(-2.6,-1.2,-.4),(2.6,1.2,8.2),.09,620,False,0),(tots,paint(tots,(222,208,178),(246,238,214),(150,126,106),(255,250,232),(74,54,52),(6,6,6)),(-.8,-1.6,4.9),(.8,1,6.8),.055,520,False,0),(lambda p: blades(p,TTR,.03),lambda p: mix(np.broadcast_to(C(150,52,60),p.shape).copy(),C(84,40,70),st(4.6,2.6,p[...,2])),(-2,-.5,2.2),(2,.4,5.1),.05,320,False,0),(lambda p: ell(sym(p),(.36,-.02,6.0),(.1,.1,.1)),flat_((190,110,255)),(-.6,-.3,5.8),(.6,.3,6.2),.03,140,False,1)],area=3.)
+# забытые руины
+def solid(L,cell=1.6,wear=.09,seed=1):   # точные блоки вместо сетки по полю: ('b',центр,полуразмеры,сужение кверху) и ('c',низ,r,высота,r2,граней); отдаёт сетку и поле для краски
+    V,F,D=[],[],[]
+    for i,o in enumerate(L):
+        if o[0]=='b':
+            c,h,k=A(*o[1]),A(*o[2]),(o[3] if len(o)>3 else 1); n=np.maximum(1,np.round(2*h/cell).astype(int)); key={}; v=[]; 
+            def at(q):
+                q=tuple(q)
+                if q not in key: key[q]=len(v); v.append(q)
+                return key[q]
+            for ax in range(3):
+                a,b=(ax+1)%3,(ax+2)%3
+                for side in (0,1):
+                    for x in range(n[a]):
+                        for y in range(n[b]):
+                            Q=[]
+                            for dx,dy in ((0,0),(1,0),(1,1),(0,1)): q=[0,0,0]; q[ax]=side*n[ax]; q[a]=x+dx; q[b]=y+dy; Q.append(at(q))
+                            if not side: Q=Q[::-1]
+                            F+=[[len(V)+Q[0],len(V)+Q[1],len(V)+Q[2]],[len(V)+Q[0],len(V)+Q[2],len(V)+Q[3]]]
+            v=np.array(v,float)/n*2-1; e=(np.abs(v)>.999).sum(1); t=(v[:,2:]+1)/2; v=v*h; v[:,:2]*=1+(k-1)*t; p=v+c; D.append(lambda p,c=c,h=h,k=k: box(p,c,(h[0]*(1+k)/2,h[1]*(1+k)/2,h[2]),r=.02))
+        else:
+            c,r_,h,r2,n=A(*o[1]),*o[2:]; m=max(1,round(h/cell)); a=(np.arange(n)+.5)*2*np.pi/n; p=np.concatenate([np.stack([c[0]+np.cos(a)*(r_+(r2-r_)*j/m),c[1]+np.sin(a)*(r_+(r2-r_)*j/m),a*0+c[2]+h*j/m],-1) for j in range(m+1)]+[A(c[0],c[1],c[2])[None],A(c[0],c[1],c[2]+h)[None]]); b=len(V); q=n*(m+1); e=np.r_[np.ones(q)*2,0,0]
+            for j in range(m):
+                for x in range(n): y=(x+1)%n; F+=[[b+j*n+x,b+j*n+y,b+j*n+n+y],[b+j*n+x,b+j*n+n+y,b+j*n+n+x]]
+            for x in range(n): y=(x+1)%n; F+=[[b+q,b+y,b+x],[b+q+1,b+m*n+x,b+m*n+y]]
+            D.append(lambda p,c=c,r_=r_,h=h,r2=r2: cyl(p,c,r_,h,r2))
+        s_=p-A(*o[1]); w=(noise(p*.9+i*3.1,seed)-.35)*wear*(.4+(e>1)*1.6); p=p-s_/np.maximum(np.linalg.norm(s_,axis=1,keepdims=True),.1)*np.clip(w,-.03,9)[:,None]; V+=p.tolist()
+    return (np.array(V),np.array(F)),lambda p: np.minimum.reduce([f(p) for f in D])
+SAND=((206,172,122),(240,212,158),(148,110,88),(252,234,194),(98,68,58),(2.6,2.6,2.6))
+def chip(d,p,a,f,s): return d+a*st(.62,.8,noise(p*f,s))   # выщербины на старом камне
+def obel(p):
+    d=box(p,(0,0,.2),(1.7,1.7,.55),r=.05); d=mins(d,box(p,(0,0,.95),(1.25,1.25,.3),r=.05)); z=p[...,2]; w=1.0-.034*(z-1.1); q=np.maximum(np.abs(p[...,0]),np.abs(p[...,1])); b=np.maximum(q-w,np.maximum(1.1-z,z-11.2)); c=np.maximum((q-(12.9-z)*.36)*.94,11.2-z); return chip(mins(d,np.minimum(b,c)),p,.22,.9,71)
+def obelg(p):
+    q=np.stack([np.where(np.abs(p[...,0])>np.abs(p[...,1]),p[...,1],p[...,0]),p[...,2]],-1); x,z=q[...,0],q[...,1]; w=1.0-.034*(z-1.1); r=np.maximum(np.abs(p[...,0]),np.abs(p[...,1])); s=mins(np.abs(np.hypot(x,z-9.6)-.36),stroke(x,z,[(0,8.9,0,7.6),(-.35,8.3,.35,8.3),(-.35,6.9,0,6.4),(.35,6.9,0,6.4),(-.3,5.6,.3,5.6),(-.3,5.6,-.3,4.9),(.3,5.6,.3,4.9),(0,4.4,0,3.4),(0,3.4,-.3,3.0),(0,3.4,.3,3.0)])); return np.maximum(s-.075,np.abs(r-w)-.05)
+prop('Obelisk',[(obel,paint(obel,*SAND,k=1.5),(-1.9,-1.9,-.5),(1.9,1.9,13.1),.11,420,True,0),(obelg,flat_((255,206,96)),(-1.1,-1.1,2.8),(1.1,1.1,10.2),.05,1300,True,1)],area=4.,most=8)
+GA,garch=solid([('b',(x*6.4,0,.2),(2.3,2.1,.7)) for x in (-1,1)]+[('b',(x*6.4,0,1.0+1.55*(k+.5)),(1.95-.05*k,1.75-.05*k,.74),.985) for x in (-1,1) for k in range(5)]+[('b',(-5.5,0,9.75),(2.7,1.6,.95)),('b',(0,0,9.75),(2.8,1.55,.95)),('b',(5.1,0,9.75),(2.25,1.6,.95)),('b',(-4.4,0,10.98),(4.2,1.95,.3)),('b',(2.4,0,10.98),(2.6,1.95,.3)),('b',(8.6,-3.2,.5),(1.3,1.0,.75))],1.5,.2,3)   # проход из блоков, угол обвалился
+def garchg(p): x,z=sym(p)[...,0],p[...,2]; s=mins(np.hypot(x,z-9.7)-.5,np.maximum(np.abs(np.hypot(x,z-9.7)-.72)-.05,-9),*[stroke(x,z,[(.95,9.7+.26*i,4.2-.7*abs(i-1)-.3*i,10.0+.3*(i-1))])-.09 for i in (0,1,2)]); return np.maximum(s,np.abs(np.abs(p[...,1])-1.58)-.09)
+prop('Gate',[(GA,paint(garch,*SAND,k=1.7),0,0,0,0,True,0),(garchg,flat_((255,206,96)),(-4.6,-1.8,9.0),(4.6,1.8,10.7),.07,700,True,1)],area=8.,most=24)
+TE=[('b',(0,.6*i,.3+.8*i),(14-1.5*i,10-1.2*i,.5)) for i in range(3)]+[('b',(0,-10.4+.62*i,.1+.42*i),(3.4,.75,.35)) for i in range(6)]
+for x in (-9.8,-6.6,-3.4,3.4,6.6,9.8): h_=3.4 if x==9.8 else 6.4; TE+=[('c',(x,-5.6,2.3),1.05,.5,.95,8),('c',(x,-5.6,2.8),.78,h_,.66,8)]+([('c',(x,-5.6,9.0),.66,.5,1.0,8),('b',(x,-5.6,9.65),(1.1,1.1,.2))] if h_>4 else [('b',(9.4,-8.4,2.4),(1.1,.9,.7)),('b',(12.2,-9.4,.7),(.9,1.1,.8))])
+TE+=[('b',(x*6.1,2.6,5.9),(4.4,4.4,3.9)) for x in (-1,1)]+[('b',(0,3.9,5.9),(1.8,3.1,3.9)),('b',(0,-.2,8.5),(1.8,1.6,1.3)),('b',(-4.4,.2,10.45),(7.2,7.2,.65)),('b',(5.6,.2,10.45),(2.9,7.2,.65)),('b',(10.0,3.6,10.45),(1.6,3.9,.65)),('b',(-4.4,.2,11.35),(7.7,7.7,.28)),('b',(5.4,.6,11.35),(2.3,7.3,.28)),('b',(-1,2.8,12.3),(6.4,3.6,.7)),('b',(-1,2.8,13.2),(4.4,2.4,.35))]
+TV,temple=solid(TE,1.9,.22,5)
+def templeg(p):   # свет в глубине двери и глаз над входом
+    x,z=p[...,0],p[...,2]; s=mins(np.abs(np.hypot(x,z-10.2)-.42)-.07,ell(p,(0,-7.0,10.2),(.2,.2,.2)),np.abs(np.hypot(x*.62,np.abs(z-10.2)+.62)-1.02)-.07); return mins(box(p,(0,-.45,4.5),(1.6,.16,2.5),r=.02),np.maximum(s,np.abs(p[...,1]+7.0)-.1))
+prop('Temple',[(TV,paint(temple,*SAND,k=2.4),0,0,0,0,True,0),(templeg,flat_((255,190,92)),(-2,-7.3,1.8),(2,-.2,11),.07,900,True,1)],area=22.,most=40)
+def statue(p):   # каменный сфинкс на постаменте, одно ухо платка отбито
+    from sphinx import body,nemes; q=(p-A(0,-.4,1.5))/1.45; b=body(q); b=su(b,nemes(q)-.06,.1)*1.45; b=np.maximum(b,-ell(p,(2.3,-2.4,9.4),(.8,1.0,.9))); return chip(b,p,.1,1.1,5)
+SB,statb=solid([('b',(0,0,.1),(2.7,4.9,.75)),('b',(0,0,1.15),(2.35,4.5,.38))],1.7,.2,8)
+prop('Statue',[(statue,paint(statue,*SAND,k=1.6),(-3.0,-5.4,1.3),(3.0,6.4,10.6),.11,3400,False,0),(SB,paint(statb,*SAND,k=1.6),0,0,0,0,True,0)],area=5.,most=20)
+def boner(p):   # рёбра и хребет великана в песке
+    q=sym(p); d=chain(p,[(0,-9,-.2,.5),(0,-5,1.0,.7),(.2,0,1.4,.75),(0,5,1.0,.6),(-.3,9,.0,.4)],.2)
+    for i in range(6): y=-6+2.3*i; s=[.75,.95,1.05,1.05,.9,.7][i]; d=su(d,chain(q,[(.3,y,1.1,.42),(2.4*s,y+.2,2.6*s,.4),(3.9*s,y+.5,4.6*s,.32),(3.3*s,y+.8,7.0*s,.2),(1.9*s,y+.9,8.2*s,.07)],.15),.15)
+    for i in range(9): d=su(d,blade(p,(0,-8+2*i,1.0),(0,-7.4+2*i,2.8-.1*abs(i-4)),.55,.3,(1,0,0),.05),.1)
+    return d-.12*(noise(p*1.2,6)-.5)
+prop('GiantBones',[(boner,paint(boner,(226,214,184),(248,240,216),(160,136,120),(255,252,236),(104,80,70),(2,2,2),k=1.4),(-4.8,-9.8,-.5),(4.8,9.8,8.8),.15,2400,False,0)],area=5.,most=40)
+def palmt(p):
+    P=[(0,0,-.3,.62),(.2,0,1.5,.46),(.7,.1,4,.4),(1.5,.2,7,.36),(2.5,.3,9.6,.34)]; d=chain(p,P,.3); return d-.07*np.abs(((p[...,2]*1.7)%1)-.5)*2
+def palmf():
+    V,F=[],[]
+    for i in range(13):
+        a=i*2*np.pi/13+.2; L=4.6+.7*(i%3); up=[.55,.95,.25][i%3]; o,u,w=A(cos(a),sin(a),0),A(0,0,1),A(-sin(a),cos(a),0); n=12
+        for j in range(n+1):
+            t=j/n; c=A(2.55,.3,9.8)+o*L*(t-.12*t*t)+u*(up*3.2*t-(up*2.2+3.0)*t*t); k=(.12+1.05*sin(np.pi*min(1,t*.93+.07))**.8)*(1 if j%2 else .62)*(1-t**6*.9); V+=[c+w*k-u*k*.5,c,c-w*k-u*k*.5,c-u*.07]
+            if j<n: b=len(V)-4; F+=[[b,b+4,b+5],[b,b+5,b+1],[b+1,b+5,b+6],[b+1,b+6,b+2],[b+2,b+6,b+7],[b+2,b+7,b+3],[b+3,b+7,b+4],[b+3,b+4,b]]
+        b=len(V); F+=[[b-4*n-4,b-4*n-3,b-4*n-1],[b-4*n-3,b-4*n-2,b-4*n-1],[b-4,b-1,b-3],[b-3,b-1,b-2]]
+    return np.array(V),np.array(F)
+def palmc(p): d=np.hypot(p[...,0]-2.55,p[...,1]-.3); c=mix(mix(np.broadcast_to(C(40,98,58),p.shape).copy(),C(96,166,72),st(.2,3,d)),C(190,212,104),st(3,5.4,d)); return c*(.8+.4*noise(p*1.6,4))[...,None]
+def palmn(p): return mins(*[ell(p,(2.55+.42*cos(a),.3+.42*sin(a),9.3),(.3,.3,.33)) for a in (0,2.1,4.2)])
+prop('Palm',[(palmt,paint(palmt,(150,112,78),(186,146,104),(98,70,60),(214,178,130),(62,44,40),(2,2,8)),(-.9,-.9,-.3),(3.2,1,10),.1,520,False,0),(palmf(),palmc,0,0,0,0,True,0),(palmn,paint(palmn,(120,78,50),(160,110,70),(80,52,40),(190,140,96),(50,32,28),(4,4,4)),(1.7,-.6,8.8),(3.4,1.2,9.8),.07,150,False,0)],area=2.4,most=22)
+def braz(p): d=mins(cyl(p,(0,0,-.2),1.0,.6,.8,8),cyl(p,(0,0,.3),.4,2.6,.34,8),np.maximum(ell(p,(0,0,3.7),(1.3,1.3,1.1)),p[...,2]-3.6)); a=np.hypot(p[...,0],p[...,1]); return mins(d,np.hypot(a-1.2,p[...,2]-3.72)-.11)
+BF=[(A(.35*cos(a),.35*sin(a),3.5),A(.5*cos(a+.7),.5*sin(a+.7),h),.95,.7,A(cos(a+1),sin(a+1),0),.02) for a,h in ((0,5.4),(1.3,6.2),(2.6,5.2),(3.8,5.9),(5.1,5.1))]
+def brazf(p): return blades(p,BF,.25)
+prop('Brazier',[(braz,paint(braz,(168,120,66),(222,176,102),(98,62,48),(252,220,146),(58,36,36),(4,4,4)),(-1.5,-1.5,-.3),(1.5,1.5,4.1),.06,900,False,0),(brazf,lambda p: mix(mix(np.broadcast_to(C(255,232,130),p.shape).copy(),C(255,150,50),st(3.6,4.7,p[...,2])),C(230,70,36),st(4.7,6.0,p[...,2])),(-1.3,-1.3,3.4),(1.3,1.3,6.4),.07,420,False,1)],area=1.5)
+def urn(p,c,s,tilt=0):
+    q=(p-A(*c))@R((tilt,0,20))/s; r=np.hypot(q[...,0],q[...,1]); z=q[...,2]; w=np.interp(z,[0,.25,.9,1.5,1.9,2.05,2.3],[.42,.5,.82,.72,.36,.36,.56]); d=np.maximum((r-w)*.8,np.maximum(-z,z-2.3)); d=np.maximum(d,-np.maximum(r-.3,1.7-z)); h=sym(q); return np.minimum(d,np.hypot(np.hypot(h[...,0]-.62,z-1.75)-.24,q[...,1])-.07)*s
+def urns(p): return mins(urn(p,(0,0,-.05),1.25),urn(p,(1.9,.5,-.05),.9),urn(p,(.9,-1.7,.55),1.0,-82),rock(p,(-1.4,-1.0,.15),(.6,.5,.4),4))
+def curn(p): c=paint(urns,(188,104,66),(226,150,96),(120,64,52),(246,190,136),(70,36,36),(4,4,4))(p); return mix(c,C(52,88,132),((np.abs(((p[...,2]+.2*p[...,1])%1.05)-.5)<.12)&(p[...,2]>.3))*.7)
+prop('Urns',[(urns,curn,(-2.1,-4.2,-.2),(3.0,1.7,3.0),.06,1500,False,0)],area=2.)
+DG=[]; g_=np.random.RandomState(8)
+for i in range(16): a=i*2.4; o=A(cos(a),sin(a),0); L=1.2+.9*g_.rand(); DG.append((o*.12+A(0,0,-.1),o*(.5+.7*g_.rand())+A(0,0,L),.19,.12,o+A(0,0,.4),.02,.2))
+def dryg(p): return blades(p,DG,.05)
+prop('DryGrass',[(dryg,lambda p: mix(np.broadcast_to(C(150,122,66),p.shape).copy(),C(232,204,120),st(.2,1.7,p[...,2])),(-1.5,-1.5,-.1),(1.5,1.5,2.3),.05,420,False,0)])
+def cact(p): d=chain(p,[(0,0,-.2,.55),(0,0,2.4,.62),(.05,0,4.6,.5)],.2); d=su(d,chain(p,[(0,0,2.0,.4),(1.35,0,2.2,.38),(1.55,.05,3.6,.33)],.2),.15); d=su(d,chain(p,[(0,0,2.9,.36),(-1.15,.1,3.0,.33),(-1.3,.1,4.1,.27)],.2),.15); return d-.05*np.cos(np.arctan2(p[...,1],p[...,0])*10)
+def cacf(p): return mins(*[blade(p,c,A(*c)+A(.22*cos(a),.22*sin(a),.3),.22,.1,(cos(a),sin(a),.3),.05) for c in ((.05,0,5.05),(1.55,.05,3.88),(-1.3,.1,4.32)) for a in np.arange(5)*1.257])
+prop('Cactus',[(cact,paint(cact,(82,136,82),(136,184,104),(48,88,70),(196,220,140),(34,60,52),(3,3,1)),(-1.9,-.8,-.2),(2.2,.8,5.3),.07,1000,False,0),(cacf,flat_((240,96,130)),(-1.8,-.5,3.7),(2.1,.6,5.6),.05,320,False,0)],area=2.)
+prop('SandRocks',[(rocks1,paint(rocks1,*SAND),(-3.2,-2.4,-.3),(3.4,2.6,3.2),.1,500,True,0)]); prop('SandCrag',[(rocks2,paint(rocks2,*SAND,k=1.6),(-4,-3,-.4),(4.2,2.8,7.4),.15,700,True,0)])

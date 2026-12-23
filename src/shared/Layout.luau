@@ -32,6 +32,27 @@ Layout.solid = {
 	Hut = { { 6.4, 7.6, 6, 0, 5.2, 0 }, { 5, 3, 4.6, 0, 0.4, 0 } },
 	Pavilion = { { 10.6, 0.9, 10.6, 0, 0.1, 0, true } },
 	Totem = { { 1, 8, 1, 0, 4, 0, true } },
+	Obelisk = { { 2.6, 12, 2.6, 0, 6, 0 } },
+	Gate = { { 4, 10, 3.6, -6.4, 4.6, 0 }, { 4, 10, 3.6, 6.4, 4.6, 0 } },
+	Temple = {
+		{ 28, 2, 20, 0, -0.2, 0 },
+		{ 25, 1.6, 17.6, 0, 1.4, 0.6 },
+		{ 21, 9, 6.4, 0, 6, 4 },
+		{ 8.6, 9, 3, -6.2, 6, -0.4 },
+		{ 8.6, 9, 3, 6.2, 6, -0.4 },
+		{ 1.6, 7, 1.6, -9.8, 5.6, -5.6, true },
+		{ 1.6, 7, 1.6, -6.6, 5.6, -5.6, true },
+		{ 1.6, 7, 1.6, -3.4, 5.6, -5.6, true },
+		{ 1.6, 7, 1.6, 3.4, 5.6, -5.6, true },
+		{ 1.6, 7, 1.6, 6.6, 5.6, -5.6, true },
+		{ 1.6, 4, 1.6, 9.8, 4, -5.6, true },
+	},
+	Statue = { { 5.4, 2, 9.8, 0, 0.6, 0 }, { 3, 8, 6, 0, 5.6, 0 } },
+	GiantBones = { { 1.4, 2.4, 18, 0, 1, 0 } },
+	SandRocks = { { 4, 2.6, 3.2, 0, 1.2, 0 } },
+	SandCrag = { { 5, 7, 4, 0, 3.4, 0 } },
+	Palm = { { 1.1, 9, 1.1, 0.8, 4.5, 0, true } },
+	Brazier = { { 2, 4, 2, 0, 1.8, 0, true } },
 }
 
 -- Одинаковые «случайные» числа на сервере и у всех игроков.
@@ -81,7 +102,7 @@ local function scatter(list, id: string, random, count: number, gap: number, kin
 		end
 		local free = true
 		for _, other in list do
-			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 else 0)
+			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 elseif other.kind == "Temple" then 16 elseif other.kind == "GiantBones" then 9 else 0)
 			if (other.x - island.x - x) ^ 2 + (other.z - island.z - z) ^ 2 < reach * reach then
 				free = false
 				break
@@ -278,6 +299,71 @@ do -- Старый лес
 	wild(id, "SwampShaman", 20, -30, -70)
 	wild(id, "FairyGuard", 20, circle[1], circle[2], { rare = true })
 	wild(id, "Leshy", 25, arena[1], arena[2] - 6, { guardian = true })
+end
+
+do -- Забытые руины
+	local id, random = "Ruins", randomizer(71)
+	local spots, arena = Land.islands[id].spots, Land.islands[id].arena
+	local necropolis, oasis, garden, watch, dig = table.unpack(spots)
+	portal(id, 0, 194, math.pi, "Square", "FFC46B")
+	for _, part in { 0.06, 0.4, 0.93 } do
+		local x, z = Land.pathAt(id, part)
+		local ax, az = Land.pathAt(id, part + 0.02)
+		add(props, id, "Gate", x, z, math.atan2(ax - x, az - z), 1.3)
+	end
+	for part = 0.12, 0.9, 0.13 do
+		local x, z = Land.pathAt(id, part)
+		add(props, id, "Brazier", x + 10, z)
+		add(props, id, if part < 0.5 then "Column" else "Ruin", x - 10, z, part * 30, 1.1)
+	end
+	add(props, id, "Temple", necropolis[1] - 14, necropolis[2] + 2, -math.pi / 2 - 0.3, 1.1) -- вход к дороге
+	ring(props, id, "Urns", necropolis[1] + 14, necropolis[2] - 4, 15, 5, 0.4, 1.2)
+	add(props, id, "Obelisk", necropolis[1] + 10, necropolis[2] + 24, 0.3, 1.2)
+	add(props, id, "Obelisk", necropolis[1] - 4, necropolis[2] - 26, 0.3, 1.2)
+	for _ = 1, 16 do
+		local angle, r = random(0, 6.28), random(23, 33)
+		add(props, id, "Palm", oasis[1] + math.cos(angle) * r, oasis[2] + math.sin(angle) * r, angle, random(0.8, 1.35))
+	end
+	for index = 1, 26 do
+		local r = random(19, 22)
+		add(props, id, "Reeds", oasis[1] + math.cos(index) * r, oasis[2] + math.sin(index) * r, index, random(1, 1.5))
+	end
+	ring(props, id, "Column", garden[1], garden[2], 20, 6, 0.2, 1.1)
+	ring(props, id, "Ruin", garden[1], garden[2], 11, 3, 0.9, 1.2)
+	add(props, id, "Statue", watch[1] - 13, watch[2] - 4, 0.9, 1.1)
+	add(props, id, "Statue", watch[1] + 13, watch[2] - 4, -0.9, 1.1)
+	add(props, id, "Obelisk", watch[1], watch[2] - 18, 0, 1.3)
+	add(props, id, "GiantBones", dig[1] - 4, dig[2] + 2, 0.8, 1.5)
+	add(props, id, "Tent", dig[1] + 16, dig[2] - 12, 0.6)
+	add(props, id, "Campfire", dig[1] + 11, dig[2] - 4)
+	add(props, id, "Cart", dig[1] + 17, dig[2] + 5, 2)
+	for index = 1, 9 do
+		local angle = 0.62 + (index - 1) * (2 * math.pi - 1.24) / 8
+		local kind = if index % 2 == 0 then "Obelisk" elseif index % 4 == 1 then "Column" else "Ruin"
+		add(props, id, kind, arena[1] + math.sin(angle) * 36, arena[2] + math.cos(angle) * 36, angle, 1.35)
+	end
+	add(props, id, "GiantBones", arena[1] - 4, arena[2] - 50, 1.2, 2)
+	local function free(x, z)
+		return not near(x, z, spots) and not near(x, z, { arena }) and (x ^ 2 + (z - 194) ^ 2 > 500)
+	end
+	scatter(props, id, random, 60, 11, { "SandRocks", "SandCrag", "Ruin", "SandRocks", "Column" }, free)
+	scatter(props, id, random, 90, 9, { "Cactus", "Palm", "Cactus", "SandRocks", "Palm" }, free)
+
+	wild(id, "SkeletonGuard", 25, -30, 112)
+	wild(id, "SkeletonGuard", 27, necropolis[1] + 14, necropolis[2] - 2)
+	wild(id, "SkeletonGuard", 30, necropolis[1] + 18, necropolis[2] + 14)
+	wild(id, "SkeletonGuard", 33, necropolis[1] + 6, necropolis[2] - 16)
+	wild(id, "Djinn", 26, dig[1] + 6, dig[2] - 12)
+	wild(id, "Djinn", 31, oasis[1] - 26, oasis[2] + 12)
+	wild(id, "Djinn", 34, oasis[1] + 4, oasis[2] - 27)
+	wild(id, "Djinn", 41, 58, -146)
+	wild(id, "Gargoyle", 29, 26, 64)
+	wild(id, "Gargoyle", 35, garden[1] + 6, garden[2] + 4)
+	wild(id, "Gargoyle", 38, garden[1] - 8, garden[2] - 7)
+	wild(id, "Gargoyle", 42, -68, -132)
+	wild(id, "SkeletonGuard", 40, 34, -52)
+	wild(id, "Sphinx", 38, watch[1], watch[2], { rare = true })
+	wild(id, "BoneDragon", 45, arena[1], arena[2] - 8, { guardian = true })
 end
 
 return Layout
