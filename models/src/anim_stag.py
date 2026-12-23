@@ -29,9 +29,9 @@ def bind(o,v,near,inv,names):
         if c[2]>3: return near(q).mean(0)     # ожерелье
         return one(names,('F' if c[1]<.5 else 'B')+('Paw' if c[2]<.7 else 'Foot')+('L' if c[0]>0 else 'R'))
     return islands(v,inv,f)
-def charge(t):   # роет копытом, опускает рога, бьёт снизу вверх
-    k=lambda *v: key(t,(0,.3,.46,.56,.7,1),v); dig=max(0,sin(np.pi*np.clip((t-.05)/.24,0,1))); a=max(0,sin(np.pi*np.clip((t-.3)/.18,0,1))); back=.3*max(0,sin(np.pi*np.clip((t-.72)/.26,0,1))); ff=k(0,0,-1.0,-1.15,-1.05,0)
+def charge(t,q=None):   # роет копытом, опускает рога, бьёт снизу вверх
+    q=q or Q; k=lambda *v: key(t,(0,.3,.46,.56,.7,1),v); dig=max(0,sin(np.pi*np.clip((t-.05)/.24,0,1))); a=max(0,sin(np.pi*np.clip((t-.3)/.18,0,1))); back=.3*max(0,sin(np.pi*np.clip((t-.72)/.26,0,1))); ff=k(0,0,-1.0,-1.15,-1.05,0)
     b=(k(0,0,0,-.15,-.15,0),back*.8,k(0,0,24,20,14,0),k(0,0,26,22,14,0))
-    return Q.solve(dict(Hips=k(0,3,2,-7,-4,0),Spine=k(0,3,2,-5,-3,0),Chest=k(0,6,8,-6,-4,0),Neck=k(0,40,62,6,2,0),Head=k(0,26,30,-14,-8,0),Tail1=k(0,-20,-34,-20,-10,0),**Q.ears(k(0,-24,-30,-20,-10,0))),A(0,k(0,.35,-1.0,-1.3,-1.15,0),k(0,-.3,-.3,.0,-.05,0)),
+    return q.solve(dict(Hips=k(0,3,2,-7,-4,0),Spine=k(0,3,2,-5,-3,0),Chest=k(0,6,8,-6,-4,0),Neck=k(0,40,62,6,2,0),Head=k(0,26,30,-14,-8,0),Tail1=k(0,-20,-34,-20,-10,0),**q.ears(k(0,-24,-30,-20,-10,0))),A(0,k(0,.35,-1.0,-1.3,-1.15,0),k(0,-.3,-.3,.0,-.05,0)),
       {'FL':(ff,.5*a+back,30*a,30*a),'FR':(ff*.8+.35*dig*S_(t*8)-.15*dig,.45*dig+.4*a+back,50*dig+30*a,40*dig),'BL':b,'BR':b})
 ANIMS=Q.anims(charge,1.2); SPEED=Q.SPEED; CAM=(4.3,32)

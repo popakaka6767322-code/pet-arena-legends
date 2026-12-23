@@ -63,6 +63,15 @@ Layout.solid = {
 	Forge = { { 9.2, 1.4, 6.4, 0, 0.1, 1.6 }, { 6, 10, 4.6, 0.5, 5, 2.1 }, { 1.8, 2.6, 1.6, -3.3, 1.2, -1 } },
 	Throne = { { 11.2, 1.6, 10, 0, 0, 0 }, { 8.8, 1.2, 8, 0, 1.3, 0.4 }, { 6.6, 3.4, 5.8, 0, 2.6, 0.8 }, { 7, 11, 1.8, 0, 6.6, 3 } },
 	Nest = { { 7, 1.6, 7, 0, 0.6, 0, true } },
+	SkyGate = { { 3.4, 10, 3.2, -6.4, 4.8, 0 }, { 3.4, 10, 3.2, 6.4, 4.8, 0 } },
+	SkyColumn = { { 2.2, 9, 2.2, 0, 4.4, 0, true } },
+	SkyTemple = { { 19.2, 0.7, 19.2, 0, -0.2, 0, true }, { 17.2, 1.2, 17.2, 0, 0.2, 0, true }, { 15.2, 1.8, 15.2, 0, 0.5, 0, true } },
+	SkyBell = { { 8.4, 1.6, 4, 0, 0.3, 0 }, { 1.2, 8, 1.2, -2.9, 5, 0, true }, { 1.2, 8, 1.2, 2.9, 5, 0, true }, { 3.4, 4, 3.4, 0, 5, 0, true } },
+	Astrolabe = { { 8.8, 1.4, 8.8, 0, -0.1, 0, true }, { 6, 2.4, 6, 0, 1, 0, true } },
+	WingStatue = { { 5.2, 2.2, 4.4, 0, 0.9, 0 }, { 2.4, 6, 2, 0, 5, 0 } },
+	CloudTree = { { 2.2, 8, 2.2, 0, 4, 0, true } },
+	IceRocks = { { 4, 2.6, 3.2, 0, 1.2, 0 } },
+	IceCrag = { { 4.4, 7, 3.6, 0, 3.4, 0 } },
 }
 
 -- Одинаковые «случайные» числа на сервере и у всех игроков.
@@ -451,6 +460,88 @@ do -- Огненные горы
 	wild(id, "Minotaur", 64, -40, -96)
 	wild(id, "Phoenix", 62, nest[1], nest[2] + 8, { rare = true })
 	wild(id, "FlameLord", 70, arena[1], arena[2] - 6, { guardian = true })
+end
+
+for index = 1, 8 do -- колонны храма
+	local angle = (index - 0.5) * math.pi / 4
+	table.insert(Layout.solid.SkyTemple, { 1.2, 7.4, 1.2, math.cos(angle) * 6.3, 5, math.sin(angle) * 6.3, true })
+end
+
+do -- Небесный предел
+	local id, random = "SkyLimit", randomizer(113)
+	local island = Land.islands[id]
+	local spots, arena = island.spots, island.arena
+	local cliffs, camp, temple, moon, watch = table.unpack(spots)
+	portal(id, 0, 200, math.pi, "Square", "7FD4FF")
+	for _, part in { 0.05, 0.5, 0.93 } do
+		local x, z = Land.pathAt(id, part)
+		local ax, az = Land.pathAt(id, part + 0.02)
+		add(props, id, "SkyGate", x, z, math.atan2(ax - x, az - z), 1.25)
+	end
+	for part = 0.11, 0.9, 0.09 do
+		local x, z = Land.pathAt(id, part)
+		add(props, id, "SkyColumn", x + 9.5, z, 0, 1.05)
+	end
+	ring(props, id, "Nest", cliffs[1], cliffs[2], 19, 3, 0.5, 1.1)
+	ring(props, id, "SkyCrystal", cliffs[1], cliffs[2], 10, 4, 0, 1.4)
+	add(props, id, "SkyBell", cliffs[1], cliffs[2] - 28, 0.4, 1.3)
+	ring(props, id, "IceCrag", camp[1], camp[2], 27, 8, 0.25, 1.35)
+	add(props, id, "Campfire", camp[1], camp[2], 0, 1.4)
+	add(props, id, "GiantBones", camp[1] + 9, camp[2] - 12, 0.7, 1.1)
+	ring(props, id, "Tent", camp[1], camp[2], 17, 2, 1.9, 1.6)
+	add(props, id, "SkyTemple", temple[1], temple[2] - 4, math.pi / 8, 1.45)
+	ring(props, id, "CloudTree", temple[1], temple[2] - 4, 25, 4, 0.8, 0.9)
+	ring(props, id, "SkyCrystal", moon[1], moon[2], 19, 9, 0.2, 1.7)
+	ring(props, id, "CloudTree", moon[1], moon[2], 29, 6, 0.5, 1.1)
+	ring(props, id, "WingStatue", watch[1], watch[2], 22, 4, 0.4, 1.3)
+	add(props, id, "SkyBell", watch[1], watch[2] - 4, 0, 1.1)
+	add(props, id, "Astrolabe", arena[1], arena[2] - 37, 0, 1.9)
+	for index = 1, 8 do
+		local angle = 0.62 + (index - 1) * (2 * math.pi - 1.24) / 7
+		if math.abs(angle - math.pi) > 0.5 then
+			local kind = if index % 2 == 0 then "WingStatue" else "SkyColumn"
+			add(props, id, kind, arena[1] + math.sin(angle) * 38, arena[2] + math.cos(angle) * 38, angle, 1.5)
+		end
+	end
+	local function free(x, z)
+		return not near(x, z, spots) and not near(x, z, { arena }) and (x ^ 2 + (z - 200) ^ 2 > 500)
+	end
+	scatter(props, id, random, 90, 11, { "CloudTree", "CloudTree", "Rocks", "Pine", "CloudTree" }, free)
+	scatter(props, id, random, 45, 10, { "SkyColumn", "IceRocks", "SkyCrystal", "Ruin" }, free)
+	-- облака у берега и в небе, парящие островки
+	local function above(kind, angle, r, y, scale)
+		add(props, id, kind, math.cos(angle) * r, math.sin(angle) * r, random(0, 6.28), scale)
+		props[#props].y = y
+	end
+	for index = 1, 34 do
+		above("Cloud", index * 0.1848 + random(-0.08, 0.08), random(300, 345), random(-4, 0), random(4, 7))
+	end
+	for index = 1, 26 do
+		above("Cloud", index * 0.2417, random(370, 540), random(-3, 6), random(6, 11))
+	end
+	for index = 1, 12 do
+		above("Cloud", index * 0.5236, random(120, 420), random(110, 160), random(5, 9))
+	end
+	for index = 1, 11 do
+		above("FloatRock", index * 0.5712, random(290, 420), random(24, 86), random(2, 5))
+	end
+
+	wild(id, "Harpy", 70, 46, 140)
+	wild(id, "Harpy", 73, cliffs[1] + 4, cliffs[2] - 6)
+	wild(id, "Harpy", 77, cliffs[1] - 7, cliffs[2] + 4)
+	wild(id, "Harpy", 84, -34, 40)
+	wild(id, "Harpy", 92, -66, -106)
+	wild(id, "FrostGiant", 72, 104, 52)
+	wild(id, "FrostGiant", 76, camp[1] - 10, camp[2] + 8)
+	wild(id, "FrostGiant", 82, camp[1] + 12, camp[2] + 6)
+	wild(id, "FrostGiant", 88, camp[1] - 6, camp[2] - 14)
+	wild(id, "WingedGuard", 75, temple[1] - 22, temple[2] + 10)
+	wild(id, "WingedGuard", 80, 22, -8)
+	wild(id, "WingedGuard", 86, watch[1] - 10, watch[2] + 9)
+	wild(id, "WingedGuard", 90, watch[1] + 10, watch[2] + 7)
+	wild(id, "WingedGuard", 96, 34, -108)
+	wild(id, "MoonUnicorn", 90, moon[1], moon[2], { rare = true })
+	wild(id, "SkyDragon", 100, arena[1], arena[2] - 6, { guardian = true })
 end
 
 return Layout

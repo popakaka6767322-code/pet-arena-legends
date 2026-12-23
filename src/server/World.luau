@@ -35,7 +35,7 @@ end
 local function buildIsland(island)
 	local reach = math.ceil(island.radius * 1.3 / VOXEL) * VOXEL
 	local layers = ((island.top or TOP) - BOTTOM) / VOXEL
-	local sea = if island.lava then Enum.Material.CrackedLava else Enum.Material.Water
+	local sea = (Enum.Material :: any)[island.sea or "Water"]
 	local columns = 2 * reach / VOXEL
 	for start = 0, columns - 1, CHUNK do
 		local width = math.min(CHUNK, columns - start)
@@ -89,6 +89,9 @@ local function buildLand()
 		Slate = Color3.fromRGB(94, 80, 80),
 		Asphalt = Color3.fromRGB(134, 108, 94),
 		CrackedLava = Color3.fromRGB(255, 110, 36),
+		Snow = Color3.fromRGB(244, 247, 255),
+		Ice = Color3.fromRGB(150, 206, 250),
+		Pavement = Color3.fromRGB(232, 220, 196),
 	}
 	for name, color in colors do
 		terrain:SetMaterialColor((Enum.Material :: any)[name], color)
@@ -101,7 +104,7 @@ local function buildLand()
 		terrain:FillBlock(
 			CFrame.new(island.x, (BOTTOM + Land.water) / 2, island.z),
 			Vector3.new(1200, Land.water - BOTTOM, 1200),
-			if island.lava then Enum.Material.CrackedLava else Enum.Material.Water
+			(Enum.Material :: any)[(island :: any).sea or "Water"]
 		)
 	end
 	buildIsland(Land.islands.Square) -- сначала площадь: игроки уже могли появиться
@@ -242,7 +245,7 @@ function World.build(handlers)
 		end
 	end
 
-	-- кто уплыл в море, наступил в лаву или провалился, возвращается к порталу своего острова
+	-- кто уплыл в море, наступил в лаву или упал в облака, возвращается к порталу своего острова
 	task.spawn(function()
 		local last = {}
 		while true do

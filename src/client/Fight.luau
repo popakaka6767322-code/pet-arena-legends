@@ -43,6 +43,11 @@ local THEMES = {
 		Enum.Material.Basalt,
 		Color3.fromRGB(84, 70, 72),
 	},
+	SkyLimit = {
+		{ "SkyColumn", "CloudTree", "WingStatue", "SkyCrystal", "CloudTree", "SkyColumn" },
+		Enum.Material.Grass,
+		Color3.fromRGB(126, 178, 104),
+	},
 	Ruins = { { "Column", "Obelisk", "Palm", "Ruin", "Brazier", "Urns" }, Enum.Material.Sand, Color3.fromRGB(222, 192, 140) },
 }
 

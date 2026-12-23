@@ -431,6 +431,86 @@ Data.species = {
 			{ name = "Конец времён", power = 2, accuracy = 0.9, effect = "burn", drain = 0.5, cooldown = 3, fx = "slam" }
 		),
 	},
+	Harpy = {
+		name = "Гарпия",
+		family = "Air",
+		health = 54,
+		power = 12,
+		speed = 11,
+		about = "Кричит так, что облака сворачиваются. Блестящее лучше не показывать.",
+		abilities = kit(
+			{ name = "Когти с налёта", power = 1, fx = "slash" },
+			{ name = "Пронзительный крик", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Перья-лезвия", power = 1.2, fx = "bolt" },
+			{ name = "Воздушный кувырок", effect = "dodge", cooldown = 2, fx = "aura" },
+			{ name = "Вихрь перьев", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Глаз урагана", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "storm" }
+		),
+	},
+	FrostGiant = {
+		name = "Ледяной великан",
+		family = "Water",
+		health = 72,
+		power = 13.2,
+		speed = 7,
+		about = "Дубину отколол от ледника. Ледник до сих пор обижается.",
+		abilities = kit(
+			{ name = "Удар глыбой", power = 1, fx = "slam" },
+			{ name = "Ледяное дыхание", power = 0.7, effect = "slow", fx = "beam" },
+			{ name = "Снежный панцирь", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Осколки", power = 1.2, fx = "bolt" },
+			{ name = "Лавина", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Вечная зима", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
+		),
+	},
+	WingedGuard = {
+		name = "Крылатый страж",
+		family = "Light",
+		health = 63,
+		power = 12.6,
+		speed = 9,
+		about = "Стоит на посту триста лет и ни разу не присел.",
+		abilities = kit(
+			{ name = "Меч света", power = 1, fx = "slash" },
+			{ name = "Клятва", effect = "empower", cooldown = 3, fx = "aura" },
+			{ name = "Небесный луч", power = 1.2, fx = "beam" },
+			{ name = "Благословение", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Карающий удар", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Приговор небес", power = 2, accuracy = 0.9, effect = "weaken", cooldown = 3, fx = "rain" }
+		),
+	},
+	MoonUnicorn = {
+		name = "Лунный единорог",
+		family = "Water",
+		health = 57,
+		power = 12,
+		speed = 10.5,
+		about = "Редкий гость. Приходит на лунный лёд, когда думает, что никто не смотрит.",
+		abilities = kit(
+			{ name = "Удар рогом", power = 1, fx = "slash" },
+			{ name = "Лунный луч", power = 1.2, fx = "beam" },
+			{ name = "Прилив сил", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Лунная дорожка", effect = "haste", fx = "aura" },
+			{ name = "Звёздный град", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Полнолуние", power = 2, accuracy = 0.9, effect = "stun", heal = 1.5, cooldown = 3, fx = "storm" }
+		),
+	},
+	SkyDragon = {
+		name = "Небесный дракон",
+		family = "Air",
+		health = 69,
+		power = 13.2,
+		speed = 7.5,
+		about = "Хранитель Небесного предела. Держит небо, чтобы оно не упало. Пока получается.",
+		abilities = kit(
+			{ name = "Удар когтей", power = 1, fx = "slash" },
+			{ name = "Грозовое дыхание", power = 0.7, effect = "burn", fx = "beam" },
+			{ name = "Звёздная чешуя", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Буря крыльев", power = 1.2, effect = "slow", cooldown = 2, fx = "storm" },
+			{ name = "Падающие звёзды", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Падение неба", power = 2, accuracy = 0.9, effect = "stun", drain = 0.5, cooldown = 3, fx = "slam" }
+		),
+	},
 }
 Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
 
@@ -474,6 +554,16 @@ Data.locations = {
 		wild = { "Minotaur", "Salamander", "Cerberus" },
 		rare = "Phoenix",
 		guardian = { species = "FlameLord", level = 70, health = 2.7, abilities = { 1, 2, 3, 4, 5 } },
+	},
+	{
+		id = "SkyLimit",
+		name = "Небесный предел",
+		min = 70,
+		max = 100,
+		tint = "7FD4FF",
+		wild = { "Harpy", "FrostGiant", "WingedGuard" },
+		rare = "MoonUnicorn",
+		guardian = { species = "SkyDragon", level = 100, health = 2.5, abilities = { 1, 2, 3, 4, 5 } },
 	},
 }
 

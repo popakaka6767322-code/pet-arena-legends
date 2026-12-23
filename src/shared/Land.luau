@@ -42,12 +42,24 @@ Land.islands = {
 		z = 1300, -- дальше остальных: вместо воды вокруг лава
 		radius = 270,
 		top = 96, -- вулкан выше обычных холмов
-		lava = true,
+		sea = "CrackedLava",
 		path = { { 0, 194 }, { 8, 152 }, { -36, 122 }, { -88, 98 }, { -112, 44 }, { -84, -14 }, { -104, -66 }, { -62, -112 }, { -16, -130 }, { 0, -168 } },
 		arrival = { 0, 184 },
 		arena = { 0, -178, 46, 20 },
 		-- лабиринт минотавров, лавовое озеро, кладбище цербера, гнездо феникса, кузница
 		spots = { { 102, 122, 32 }, { -178, 52, 34 }, { -160, -92, 28 }, { 116, -132, 24 }, { -42, 72, 20 } },
+	},
+	SkyLimit = {
+		x = -1500,
+		z = 1300,
+		radius = 275,
+		top = 72,
+		sea = "Snow", -- остров парит над морем облаков
+		path = { { 0, 196 }, { -14, 156 }, { 34, 122 }, { 88, 92 }, { 78, 38 }, { 16, 20 }, { -56, 6 }, { -84, -46 }, { -44, -92 }, { 8, -118 }, { 0, -166 } },
+		arrival = { 0, 186 },
+		arena = { 0, -178, 48, 44 },
+		-- скалы гарпий, стоянка великанов, круглый храм, лунный лёд, дозор стражей
+		spots = { { -98, 98, 34 }, { 134, -28, 38 }, { 8, 72, 24 }, { -158, -58, 28 }, { 104, -122, 28 } },
 	},
 }
 
@@ -203,6 +215,22 @@ function shapes.FireMountains(x: number, z: number): (number, number)
 	return height + (ah - height) * arena, distance
 end
 
+function shapes.SkyLimit(x: number, z: number): (number, number)
+	local island = Land.islands.SkyLimit
+	local distance = alongPath(island.path, x, z)
+	local ground = 15 + 25 * smooth(150, -165, z)
+	local keep = 1
+	for _, spot in island.spots do
+		keep *= smooth(spot[3] * 0.8, spot[3] * 1.5, math.sqrt((x - spot[1]) ^ 2 + (z - spot[2]) ^ 2))
+	end
+	-- белые уступы: плоские сверху, с отвесными боками
+	local steps = 13 * smooth(0.06, 0.14, math.noise(x / 62, z / 62, 41)) + 11 * smooth(0.26, 0.33, math.noise(x / 62, z / 62, 41))
+	local height = ground + (steps * keep + 4 * math.noise(x / 48, z / 48, 42) * (0.3 + 0.7 * keep)) * smooth(7, 26, distance)
+	local ax, az, ar, ah = table.unpack(island.arena)
+	local arena = smooth(ar + 16, ar, math.sqrt((x - ax) ^ 2 + (z - az) ^ 2))
+	return height + (ah - height) * arena, distance
+end
+
 -- Высота, расстояние до дороги, насколько далеко от берега (1: середина, 0: край) и остров.
 function Land.at(x: number, z: number): (number, number, number, string?)
 	for id, island in Land.islands do
@@ -227,7 +255,7 @@ function Land.material(x: number, z: number): string
 	if id == "Square" and math.sqrt(x * x + z * z) < 54 + 2 * math.noise(x / 6, z / 6, 4) then
 		return "Cobblestone"
 	elseif height < 0.4 or inside < 0.86 then
-		return if id == "OldForest" then "Mud" elseif id == "FireMountains" then "Basalt" else "Sand"
+		return if id == "OldForest" then "Mud" elseif id == "FireMountains" then "Basalt" elseif id == "SkyLimit" then "Limestone" else "Sand"
 	end
 	if id == "Ruins" then
 		local oasis = Land.islands.Ruins.spots[2]
@@ -249,6 +277,21 @@ function Land.material(x: number, z: number): string
 		end
 		return if slope > 0.8 or math.noise(x / 34, z / 34, 9) > 0.12 then "Basalt" else "Slate"
 	end
+	if id == "SkyLimit" then
+		local island = Land.islands.SkyLimit
+		local function reach(spot)
+			return math.sqrt((x - island.x - spot[1]) ^ 2 + (z - island.z - spot[2]) ^ 2) + 7 * math.noise(x / 11, z / 11, 43)
+		end
+		if reach(island.spots[4]) < 17 then
+			return "Ice"
+		elseif slope > 0.95 then
+			return "Limestone"
+		elseif path < 5 + 2 * math.noise(x / 9, z / 9, 7) then
+			return "Pavement"
+		elseif reach(island.spots[2]) < 52 then
+			return "Snow"
+		end
+	end
 	if slope > 0.95 then
 		return if id == "Ruins" then "Sandstone" else "Rock"
 	elseif path < 5 + 2 * math.noise(x / 9, z / 9, 7) then
@@ -260,9 +303,9 @@ function Land.material(x: number, z: number): string
 	return if math.noise(x / 40, z / 40, 9) > (if id == "OldForest" then -0.35 else 0.18) then "LeafyGrass" else "Grass"
 end
 
--- Лава обжигает: море вокруг Огненных гор, озеро, потоки и кратер.
+-- Где стоять нельзя: лава обжигает, а сквозь облака вокруг Небесного предела проваливаешься.
 function Land.burns(id: string, x: number, z: number): boolean
-	return Land.islands[id].lava == true and (Land.height(x, z) < Land.water or Land.material(x, z) == "CrackedLava")
+	return Land.islands[id].sea ~= nil and (Land.height(x, z) < Land.water or Land.material(x, z) == "CrackedLava")
 end
 
 return Land

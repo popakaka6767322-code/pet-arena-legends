@@ -19,6 +19,7 @@ local FLORA = {
 	GreenHills = { count = 260, kinds = { "Flowers", "Fern", "Flowers", "Bush", "Fern", "Flowers", "Mushrooms" } },
 	OldForest = { count = 280, kinds = { "Fern", "Mushrooms", "Fern", "Bush", "Fern", "Flowers" } },
 	FireMountains = { count = 170, kinds = { "EmberGrass", "EmberGrass", "FireCrystal", "EmberGrass", "EmberGrass" } },
+	SkyLimit = { count = 230, kinds = { "StarGrass", "StarGrass", "Flowers", "StarGrass", "SkyCrystal", "Flowers" } },
 	Ruins = { count = 220, kinds = { "DryGrass", "DryGrass", "Urns", "DryGrass", "DryGrass", "Cactus" } },
 }
 
@@ -33,6 +34,9 @@ local LIGHTS = { -- высота, вынос, цвет, дальность
 	Forge = { 2, -1.5, Color3.fromRGB(255, 130, 50), 26 },
 	Nest = { 3, 0, Color3.fromRGB(255, 190, 80), 24 },
 	Temple = { 6, 0, Color3.fromRGB(255, 180, 90), 40 },
+	SkyColumn = { 10, 0, Color3.fromRGB(150, 220, 255), 18 },
+	SkyTemple = { 5, 0, Color3.fromRGB(150, 220, 255), 34 },
+	Astrolabe = { 9, 0, Color3.fromRGB(170, 230, 255), 40 },
 	Obelisk = { 8, 0, Color3.fromRGB(255, 200, 100), 14 },
 }
 
@@ -114,6 +118,16 @@ local MOODS = {
 		},
 		air = { Density = 0.42, Haze = 3, Color = Color3.fromRGB(200, 120, 90), Decay = Color3.fromRGB(150, 50, 40) },
 		motes = Color3.fromRGB(255, 120, 40),
+	},
+	SkyLimit = {
+		light = {
+			ClockTime = 9.2,
+			Brightness = 2.8,
+			Ambient = Color3.fromRGB(116, 122, 160),
+			OutdoorAmbient = Color3.fromRGB(146, 152, 190),
+		},
+		air = { Density = 0.28, Haze = 1.2, Color = Color3.fromRGB(214, 224, 255), Decay = Color3.fromRGB(255, 200, 190) },
+		motes = Color3.fromRGB(255, 240, 180),
 	},
 }
 local plain = { light = {}, air = {} }
