@@ -75,9 +75,20 @@ local function look(part: BasePart, color: string, glow: boolean)
 	part.CanTouch = false
 end
 
+-- Память под изменяемые сетки на телефоне очень мала, поэтому готовую сетку «запекаем», а рабочую копию удаляем.
+-- Если запечь не вышло, часть показывает саму рабочую копию.
+local function bake(mesh: EditableMesh): Content?
+	local ok, baked = pcall(function(): Content?
+		local result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(mesh))
+		return if result == (Enum :: any).CreateContentResult.Success then content else nil
+	end)
+	return if ok then baked else nil
+end
+
 local function buildMesh(data, info): MeshPart
 	local source = decode(info.data)
 	local mesh = AssetService:CreateEditableMesh()
+	assert(mesh, "кончилась память под сетки")
 	local center = Vector3.new(table.unpack(info.center))
 	local offsets, boneIds = {}, {}
 	local skinned = #data.bones > 1 -- у построек костей нет
@@ -140,10 +151,14 @@ local function buildMesh(data, info): MeshPart
 	end
 	mesh:RemoveUnused()
 
+	local baked = bake(mesh)
 	local part = AssetService:CreateMeshPartAsync(
-		Content.fromObject(mesh),
+		baked or Content.fromObject(mesh),
 		{ CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }
 	)
+	if baked then
+		mesh:Destroy()
+	end
 	look(part, if info.glow then info.color else "FFFFFF", info.glow)
 	part.Name = info.name
 	part.Size = Vector3.new(table.unpack(info.size))
@@ -179,6 +194,7 @@ local function buildShapes(data): Model
 	return model
 end
 
+local building = false -- сетки собираем по одной, чтобы не занять всю память разом
 local library = {} -- [имя] = заготовка, общая для всех одинаковых существ или предметов
 
 local function load(name: string)
@@ -199,11 +215,16 @@ local function load(name: string)
 		entry.clips[clip] = readClip(info, #data.bones, data.moving)
 	end
 	local template = Instance.new("Model")
+	while building do
+		task.wait()
+	end
+	building = true
 	local ok, problem = pcall(function()
 		for _, info in data.meshes do
 			buildMesh(data, info).Parent = template
 		end
 	end)
+	building = false
 	if not ok then
 		warn(`{name}: сетка не собралась, показываю простую фигуру.`, problem)
 		template = buildShapes(data)
