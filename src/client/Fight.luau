@@ -349,6 +349,7 @@ local function send(kind: string, index: number?)
 	timerLabel.Text = ""
 	tip.Visible = false
 	Ui.clear(actions)
+	message.Text = if state.duel then "Ждём, что решит соперник" else ""
 	BattleEvent:FireServer(state.turn, kind, index)
 end
 
@@ -380,13 +381,20 @@ local function strength(ability, family: string, foeFamily: string): string
 end
 
 local function drawActions()
-	if state.mustReplace then
+	if state.wait then
+		Ui.clear(actions)
+		message.Text = "Соперник выбирает, кого отправить в бой"
+		return
+	elseif state.mustReplace then
 		message.Text = "Боец повержен. Кого отправить в бой?"
 		drawSwitch()
 		return
 	end
 	Ui.clear(actions)
-	message.Text = if state.floor then `Башня испытаний, этаж {state.floor}. Ваш ход` else "Ваш ход"
+	message.Text = if state.floor
+		then `Башня испытаний, этаж {state.floor}. Ваш ход`
+		elseif state.duel then `Дуэль с игроком {state.duel}. Ваш ход`
+		else "Ваш ход"
 	local pet = state.sides[1].pets[state.sides[1].active]
 	local foe = state.sides[2].pets[state.sides[2].active]
 	if state.tutorial then
@@ -434,7 +442,7 @@ local function drawActions()
 			end
 			else nil
 	)
-	local trap = Ui.click(
+	local trap = not state.duel and Ui.click(
 		{
 			LayoutOrder = 5,
 			Size = UDim2.fromScale(0.11, 1),
@@ -449,10 +457,10 @@ local function drawActions()
 			end
 			else nil
 	)
-	if state.tutorial and state.trapChance > 0 then
+	if trap and state.tutorial and state.trapChance > 0 then
 		Ui.border(trap, nil, 4)
 	end
-	Ui.click({ LayoutOrder = 6, Size = UDim2.fromScale(0.11, 1), BackgroundColor3 = Ui.red, Text = "Уйти" }, 15, actions, function()
+	Ui.click({ LayoutOrder = 6, Size = UDim2.fromScale(0.11, 1), BackgroundColor3 = Ui.red, Text = if state.duel then "Сдаться" else "Уйти" }, 15, actions, function()
 		send("flee")
 	end)
 end
@@ -533,7 +541,7 @@ local function run()
 			local gone = foe.health <= 0 or shown[2].creature.hidden
 			if not gone then
 				settle()
-			elseif not state.tutorial and not state.floor then
+			elseif not (state.tutorial or state.floor or state.duel) then
 				Wild.leave(foe.species, foe.level, GONE_SECONDS)
 			end
 			task.spawn(Sfx.tune, state.won)

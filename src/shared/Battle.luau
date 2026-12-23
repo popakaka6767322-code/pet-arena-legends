@@ -1,5 +1,5 @@
 -- Расчёт боя. Выполняется только на сервере, клиент показывает готовые события. Без Roblox API.
--- Сторона 1: игрок, сторона 2: дикое существо.
+-- Сторона 1: игрок, сторона 2: дикое существо или, в дуэли, второй игрок.
 local Data = require("./Data")
 local Pets = require("./Pets")
 
@@ -43,6 +43,16 @@ function Battle.new(playerPets, wildPet, random: (() -> number)?, options)
 		sides = { team(playerPets), wild },
 		noTrap = options ~= nil and options.noTrap == true,
 		sureTrap = options ~= nil and options.sureTrap == true,
+		random = random or math.random,
+		caught = false,
+	}
+end
+
+function Battle.duel(firstPets, secondPets, random: (() -> number)?)
+	return {
+		sides = { team(firstPets), team(secondPets) },
+		noTrap = true,
+		sureTrap = false,
 		random = random or math.random,
 		caught = false,
 	}
@@ -194,9 +204,14 @@ function Battle.trapChance(battle): number
 	return Data.trapMaxChance * (1 - wild.health / wild.maxHealth)
 end
 
--- Существо игрока повержено, но в команде есть живые: нужно выбрать замену.
-function Battle.mustReplace(battle): boolean
-	return Battle.active(battle, 1).health <= 0 and Battle.winner(battle) == nil
+-- Существо повержено, но в команде есть живые: нужно выбрать замену.
+function Battle.mustReplace(battle, side: number?): boolean
+	return Battle.active(battle, side or 1).health <= 0 and Battle.winner(battle) == nil
+end
+
+-- Чьё решение нужно сейчас. Пока один выбирает замену, другой ждёт.
+function Battle.expects(battle, side: number): boolean
+	return Battle.mustReplace(battle, side) or not Battle.mustReplace(battle, 3 - side)
 end
 
 function Battle.winner(battle): number?
@@ -248,18 +263,25 @@ function Battle.wildAction(battle)
 	return { kind = "ability", index = ready[1 + math.floor(battle.random() * #ready)] }
 end
 
--- Один ход. Возвращает список событий для показа.
-function Battle.resolve(battle, action)
+-- Один ход. Возвращает список событий для показа. second: действие второго игрока, у дикого своё.
+function Battle.resolve(battle, action, second)
 	local events = {}
-	if Battle.mustReplace(battle) then
-		switchTo(battle, events, 1, action.index)
+	if Battle.mustReplace(battle, 1) or Battle.mustReplace(battle, 2) then
+		for side = 1, 2 do
+			if Battle.mustReplace(battle, side) then
+				switchTo(battle, events, side, (if side == 1 then action else second).index)
+			end
+		end
 		return events
 	end
 
-	local actions = { action, Battle.wildAction(battle) }
-	if action.kind == "switch" then
-		switchTo(battle, events, 1, action.index)
-	elseif action.kind == "trap" then
+	local actions = { action, second or Battle.wildAction(battle) }
+	for side = 1, 2 do
+		if actions[side].kind == "switch" then
+			switchTo(battle, events, side, actions[side].index)
+		end
+	end
+	if action.kind == "trap" then
 		battle.caught = battle.random() < Battle.trapChance(battle)
 		log(battle, events, if battle.caught then "Ловушка сработала!" else "Существо вырвалось из ловушки", { trap = battle.caught, seconds = 1.8 })
 		if battle.caught then

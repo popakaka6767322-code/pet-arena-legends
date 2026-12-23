@@ -4,6 +4,7 @@ end
 
 local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
@@ -22,6 +23,7 @@ local ProfileEvent = ReplicatedStorage.ProfileEvent
 
 local profile: any = nil
 local window: Frame? = nil -- открытое окно: коллекция или алтарь
+local invite: Frame? = nil -- вызов на дуэль
 local refreshHud
 
 -- Цель и короткие сообщения
@@ -479,14 +481,61 @@ end
 function Fight.changed()
 	if Fight.active then
 		toast.Visible = false
+		if invite then
+			invite:Destroy()
+		end
 		closeWindow()
 	else
 		refreshHud()
 	end
 end
 
-ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?)
-	if words then
+-- Вызов на дуэль: согласиться или отказаться
+
+local function drawInvite(ask)
+	local frame = Ui.make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 52),
+		Size = UDim2.fromOffset(360, 104),
+		BackgroundColor3 = Ui.panel,
+		ZIndex = 9,
+	}, Ui.gui)
+	Ui.corner(frame)
+	Ui.border(frame)
+	invite = frame
+	Ui.text({
+		Position = UDim2.fromOffset(10, 6),
+		Size = UDim2.new(1, -20, 0, 40),
+		Text = `{ask.name} вызывает вас на дуэль! Рейтинг {ask.rating}`,
+		TextWrapped = true,
+	}, 17, frame)
+	for index, agreed in { true, false } do
+		Ui.click({
+			Position = UDim2.new((index - 1) * 0.5, 10, 0, 52),
+			Size = UDim2.new(0.5, -20, 0, 44),
+			BackgroundColor3 = if agreed then Ui.green else Ui.button,
+			Text = if agreed then "Принять" else "Отказаться",
+		}, 18, frame, function()
+			frame:Destroy()
+			ProfileEvent:FireServer("duel", agreed)
+		end)
+	end
+	task.delay(ask.seconds, function()
+		frame:Destroy()
+	end)
+end
+
+local function hideOwnPrompt(prompt: Instance)
+	if prompt:GetAttribute("Owner") == Players.LocalPlayer.UserId then
+		prompt:Destroy()
+	end
+end
+
+ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, ask)
+	if ask then
+		drawInvite(ask)
+		return
+	elseif words then
 		say(words)
 		return
 	end
@@ -504,6 +553,10 @@ for _, part in CollectionService:GetTagged("Altar") do
 	task.spawn(watchAltar, part)
 end
 CollectionService:GetInstanceAddedSignal("Altar"):Connect(watchAltar)
+for _, prompt in CollectionService:GetTagged("Duel") do
+	hideOwnPrompt(prompt)
+end
+CollectionService:GetInstanceAddedSignal("Duel"):Connect(hideOwnPrompt)
 Scenery.build()
 if profile then
 	Scenery.setProfile(profile)

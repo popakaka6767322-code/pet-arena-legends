@@ -93,6 +93,37 @@ for _, bad in { { "ability", 9 }, { "ability", "x" }, { "ability", 0 / 0 }, { "s
 	eq(Battle.isValid(b, 1, bad[1], bad[2]), false, "мусор от клиента")
 end
 
+-- Дуэли: любые отряды доходят до победы, пока один меняет бойца, другой ждёт
+for index = 1, 1500 do
+	local function squad()
+		local pets = {}
+		for slot = 1, 3 do
+			local pet = Pets.new(Data.starters[math.random(#Data.starters)], math.random(4), 60 + math.random(20))
+			table.insert(pets, pet)
+		end
+		return pets
+	end
+	local duel = Battle.duel(squad(), squad())
+	local turns = 0
+	while not Battle.winner(duel) do
+		turns += 1
+		assert(turns < 500, "дуэль зациклилась")
+		local moves = {}
+		for side = 1, 2 do
+			if Battle.expects(duel, side) then
+				moves[side] = Battle.defaultAction(duel, side)
+				if index % 2 == 0 and turns % 3 == 0 and Battle.isValid(duel, side, "switch", 1 + turns % 3) then
+					moves[side] = { kind = "switch", index = 1 + turns % 3 }
+				end
+			end
+		end
+		assert(moves[1] or moves[2], "в дуэли никто не ходит")
+		Battle.resolve(duel, moves[1], moves[2])
+	end
+end
+eq(Pets.ratingStake(1000, 1000), 16, "равные соперники")
+eq(Pets.ratingStake(1400, 1000) < Pets.ratingStake(1000, 1400), true, "победа над сильным ценнее")
+
 -- Задания дня
 local days = Pets.newProfile()
 Daily.refresh(days, 4)

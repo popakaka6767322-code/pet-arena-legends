@@ -41,7 +41,8 @@ function Store.load(userId: number)
 				profile.known[pet.species] = true
 			end
 		end
-		profile.tower = profile.tower or 0 -- так же и с башней
+		profile.tower = profile.tower or 0 -- так же и с башней, и с рейтингом
+		profile.rating = profile.rating or 1000
 		return profile, true
 	end
 	warn("Коллекция не загрузилась:", result)

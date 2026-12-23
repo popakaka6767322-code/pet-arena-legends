@@ -159,6 +159,26 @@ function World.teleport(player: Player, id: string)
 	character:PivotTo(CFrame.lookAt(at, Vector3.new(island.x, at.Y, island.z)))
 end
 
+-- «Вызвать на дуэль» над каждым игроком. Свою надпись клиент прячет сам.
+function World.challenge(player: Player, onChallenge: (Player) -> ())
+	local function mark(character: Model)
+		local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
+		if root then
+			local prompt = promptOn(root, "Вызвать на дуэль", player.DisplayName, 10)
+			prompt.Name = "Duel"
+			prompt:SetAttribute("Owner", player.UserId)
+			prompt.KeyboardKeyCode = Enum.KeyCode.F
+			prompt.HoldDuration = 0.4
+			prompt.Triggered:Connect(onChallenge)
+			CollectionService:AddTag(prompt, "Duel")
+		end
+	end
+	player.CharacterAdded:Connect(mark)
+	if player.Character then
+		mark(player.Character)
+	end
+end
+
 local function whichIsland(position: Vector3): string?
 	for id, island in Land.islands do
 		if (Vector3.new(position.X, 0, position.Z) - Vector3.new(island.x, 0, island.z)).Magnitude < island.radius * 1.35 then

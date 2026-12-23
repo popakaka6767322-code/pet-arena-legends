@@ -70,13 +70,18 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0 }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000 }
 end
 
 -- Локация открыта, если побеждён хранитель предыдущей.
 function Pets.unlocked(profile, id: string): boolean
 	local location, index = Data.location(id)
 	return location ~= nil and profile.tutorial and (index == 1 or profile.guardians[Data.locations[index - 1].id] == true)
+end
+
+-- Сколько очков рейтинга переходит от проигравшего к победителю: за победу над сильным больше.
+function Pets.ratingStake(winner: number, loser: number): number
+	return math.max(1, math.round(32 / (1 + 10 ^ ((winner - loser) / 400))))
 end
 
 function Pets.find(profile, id)
