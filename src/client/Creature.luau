@@ -194,7 +194,8 @@ local function load(name: string)
 	local shared = ReplicatedStorage.Shared
 	local data = require(shared.Creatures:FindFirstChild(name) or shared.Props:FindFirstChild(name)) :: any
 	entry.data, entry.clips = data, {}
-	for clip, info in data.clips do
+	local moves = shared.Moves:FindFirstChild(name) -- у предметов движений нет
+	for clip, info in if moves then require(moves) :: any else {} do
 		entry.clips[clip] = readClip(info, #data.bones, data.moving)
 	end
 	local template = Instance.new("Model")

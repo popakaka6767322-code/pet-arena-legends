@@ -57,11 +57,21 @@ def bind(o,v,near,inv,names):
         elif c[1]>.4: r[m]=one(names,Q.paw(c))
         else: w=W[m]*lg; r[m]=w/w.sum(1,keepdims=True)
     return r
-def strike(t):   # взмыл, сложил крылья, упал на врага когтями вперёд, отлетел назад
+def strike(t,hi=.9):   # взмыл, сложил крылья, упал на врага когтями вперёд, отлетел назад
     k=lambda *v: key(t,(0,.28,.44,.52,.66,1),v); L,m,f=Q.hover(0); g=lambda n: A(*(*np.atleast_1d(L[n]),0,0)[:3]); a=lambda n,*v: tuple(g(n)+A(k(0,*v,0),0,0))
-    z=k(UP,UP+.9,1.5,1.25,1.7,UP); y=k(0,.7,-1.7,-2.0,-1.5,0); r=A(1,1,1)
+    z=k(UP,UP+hi,1.5,1.25,1.7,UP); y=k(0,.7,-1.7,-2.0,-1.5,0); r=A(1,1,1)
     P=dict(Hips=a('Hips',-10,6,-6,-4),Spine=a('Spine',-4,-2,2,0),Chest=a('Chest',-6,4,8,4),Neck=a('Neck',4,2,12,6),Head=a('Head',10,4,-10,-6),Tail1=a('Tail1',-12,26,20,8),Tail2=a('Tail2',-8,18,10,6),Tail3=a('Tail3',-6,12,4,4))
     e=st(.12,0,t)+st(.88,1,t); W=Q.wings(k(-22,-34,-14,46,72,-22),k(4,-10,34,-4,-8,4),k(4,-14,34,-10,-12,4),k(0,0,30,0,-4,0)); P.update({n:tuple(A(*W[n])*(1-e)+A(*L[n])*e) for n in W})
     F=lambda v,s: (v[0]+k(0,-.2,-1.5,-1.7,-.9,0)*s+y,v[1]-UP+z+k(0,.2,.15,-.5,-.2,0),v[2]+k(0,0,-75,-60,-20,0),v[3]+k(0,-10,-95,-20,10,0)); B=lambda v,s: (v[0]+k(0,.1,-.7,-1.0,-.4,0)*s+y,v[1]-UP+z+k(0,.1,.3,.35,.2,0),v[2]+k(0,0,-20,-25,-10,0),v[3]+k(0,0,-35,-20,0,0))
     return Q.solve(P,A(0,y,z),{'FL':F(f['FL'],1),'FR':F(f['FR'],.85),'BL':B(f['BL'],1),'BR':B(f['BR'],.8)})
-ANIMS=dict(Idle=(3.0,Q.idle),Walk=(1.0,Q.walk),Run=(1.7,Q.run),Attack=(1.3,strike),Hit=(.6,Q.hit),Faint=(1.6,Q.faint)); SPEED={'Walk':5.,'Run':16.}; CAM=(5.0,35)
+def beside(t,W,P,dy,dz,lg):   # стойка в воздухе плюс добавки; W: крылья, P: повороты, lg: насколько подобраны лапы
+    L,m,f=Q.hover(0,2); e=st(.14,0,t)+st(.86,1,t); g=lambda n: A(*(*np.atleast_1d(L[n]),0,0)[:3])
+    for n,d in P.items(): L[n]=tuple(g(n)+A(*(*np.atleast_1d(d),0,0)[:3]))
+    L.update({n:tuple(A(*W[n])*(1-e)+g(n)*e) for n in W}); return Q.solve(L,m+A(0,dy,dz),{n:(v[0]+dy,v[1]+dz+.25*lg,v[2]+22*lg,v[3]+30*lg) for n,v in f.items()})
+def wind(t):   # занёс крылья и дважды хлестнул ветром
+    k=lambda *v: key(t,(0,.22,.4,.54,.7,1),v); a=k(-22,-46,54,-34,60,-22)
+    return beside(t,Q.wings(a,k(4,-12,-14,-10,-16,4),k(4,-20,-18,-18,-20,4),k(0,24,-30,20,-34,0)),dict(Hips=k(0,-12,8,-8,8,0),Chest=k(0,-8,6,-4,8,0),Neck=k(0,-10,8,-4,10,0),Head=k(0,8,-10,0,-12,0),Tail1=k(0,-10,14,-4,16,0),Tail2=k(0,-8,10,0,12,0)),k(0,.6,-.3,.1,-.4,0),k(0,.3,.1,.35,.05,0),k(0,0,.6,.2,.6,0))
+def cry(t):   # раскинул крылья и закричал в небо
+    k=lambda *v: key(t,(0,.3,.72,1),v); w=S_(t*8)*st(.25,.35,t)*st(.85,.7,t)
+    return beside(t,Q.wings(k(-22,-30,-28,-22)+3*w,k(4,-10,-10,4),k(4,-16,-16,4)+3*w,k(0,12,12,0)),dict(Hips=k(0,-8,-8,0),Chest=k(0,-10,-10,0),Neck=(k(0,-20,-22,0),2*w,0),Head=(k(0,-26,-28,0),3*w,3*w),Tail1=k(0,-14,-14,0),Tail2=(k(0,-8,-8,0),0,6*w)),0,k(0,.5,.55,0),k(0,.5,.5,0))
+ANIMS=dict(Idle=(3.0,Q.idle),Walk=(1.0,Q.walk),Run=(1.7,Q.run),Attack=(1.3,strike),Hit=(.6,Q.hit),Faint=(1.6,Q.faint),Cast=(1.2,wind),Buff=(1.2,cry),Ultimate=(1.7,lambda t: strike(t,3.))); SPEED={'Walk':5.,'Run':16.}; CAM=(5.0,35)

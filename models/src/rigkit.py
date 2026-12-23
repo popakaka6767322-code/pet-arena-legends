@@ -115,8 +115,21 @@ class Quad:
         return s.solve(dict(Hips=(k(0,-3,6,2,f.get('pitch',0),f.get('pitch',0)),k(0,2,7,f.get('roll',4),f.get('roll',4),f.get('roll',4)),0),Spine=k(0,4,-4,0,0,0),Chest=k(0,6,2,2,2,2),Neck=(n,0,k(0,-6,4,9,9,9)),Head=(k(0,14,-10,-f['neck']*.35,f['head'],f['head']),k(0,0,8,14,16,16),0),Jaw=k(0,14,18,10,12,12),
             Tail1=k(0,-8,14,f['tail'],f['tail'],f['tail']),Tail2=(k(0,-6,10,f['tail']*.5,f['tail']*.5,f['tail']*.5),0,k(0,0,8,14,14,14)),Tail3=(f.get('tip',0)*r,0,k(0,0,8,16,16,16)),Tail4=(k(0,0,10,0,-14,-14),0,12*r),Tail5=(k(0,0,10,0,-22,-22),0,12*r),
             **s.ears(k(0,-20,-26,-30,-26,-26)),**s.extra('faint',t)),A(0,k(0,.1,0,-.1,-.1,-.1),k(0,-.15,-f['drop']*.8,-f['drop']-.04,-f['drop'],-f['drop'])),{'FL':fe(f['fy'],'F'),'FR':fe(f['fy']*.72,'F'),'BL':fe(f['by'],'B'),'BR':fe(f['by']*.6,'B')})
+    def cast(s,t):   # набрал воздуха, выбросил вперёд и держит
+        k=lambda *v: key(t,(0,.3,.44,.72,1),v); o=s.o; n=o['neck']; w=S_(t*9)*2*st(.42,.5,t)*st(.78,.68,t); b=(0,0,k(0,0,8,8,0),k(0,0,6,6,0))
+        return s.solve(dict(Hips=k(0,7,-3,-3,0),Spine=k(0,-6,3,3,0),Chest=k(0,-9,5,4,0),Neck=(k(0,-26,12,10,0)*n,0,w),Head=(k(0,8,-14,-12,0),0,w),Jaw=k(0,4,34,30,0),Tail1=k(0,12,-10,-8,0),Tail2=(k(0,8,-8,-6,0),0,6*S_(t,2)*t*(1-t)*4),Tail3=k(0,8,-10,-6,0),Tail4=k(0,8,-6,-4,0),Tail5=k(0,8,-6,-4,0),
+            **s.ears(k(0,-10,-30,-26,0)),**s.extra('cast',t)),A(0,k(0,.42,-.4,-.36,0),k(0,-.22,-.1,-.12,0)),{'BL':b,'BR':b})
+    def buff(s,t):   # выпрямился, задрал голову, встряхнулся
+        k=lambda *v: key(t,(0,.28,.66,1),v); n=s.o['neck']; w=S_(t*8)*st(.5,.6,t)*st(.95,.8,t)
+        return s.solve(dict(Hips=(k(0,-5,-5,0),5*w,0),Spine=(k(0,-4,-4,0),4*w,0),Chest=(k(0,-9,-9,0),-6*w,0),Neck=(k(0,-24,-26,0)*n,-7*w,0),Head=(k(0,-20,-24,0),-9*w,4*w),Jaw=k(0,20,26,0),Tail1=k(0,-14,-14,0),Tail2=(k(0,-8,-8,0),0,9*w),Tail3=(k(0,-6,-6,0),0,12*w),Tail4=(-6*st(0,.3,t)*st(1,.7,t),0,12*w),Tail5=(0,0,12*w),
+            **s.ears(k(0,-22,-24,0)+6*w),**s.extra('buff',t)),A(.04*w,k(0,.08,.08,0),k(0,.05,.05,0)),{})
+    def ult(s,t):    # поднялся на дыбы и обрушился
+        T=(0,.2,.44,.54,.6,.74,1); k=lambda *v: key(t,T,v); o=s.o; n=o['neck']; q=o.get('rear',1); u=o.get('duck',1); up=k(0,0,1,.35,0,0,0)*q; w=S_(t*10)*2*st(.58,.62,t)*st(.8,.7,t)
+        f=lambda e: (-.35*up*e,2.3*up*e,58*up*e,46*up*e); b=(0,0,k(0,6,0,10,12,8,0),k(0,0,0,8,10,6,0))
+        return s.solve(dict(Hips=k(0,8*u,-40*q,-14*q,6,4,0),Spine=k(0,5*u,-7,-3,4,2,0),Chest=k(0,6*u,-6,0,7*u,5*u,0),Neck=(k(0,10*u,-8,8,24*u,16*u,0)*n,0,w),Head=(k(0,-6,10,-12,-20,-12,0),0,w),Jaw=k(0,4,34,36,14,10,0),Tail1=k(0,10,14,-16,-14,-6,0),Tail2=k(0,6,12,-10,-12,-4,0),Tail3=(k(0,6,12,-10,-10,0,0),0,8*S_(t,2)*t*(1-t)*4),Tail4=k(0,6,8,-10,-6,0,0),Tail5=k(0,6,8,-10,-6,0,0),
+            **s.ears(k(0,-26,-34,-34,-30,-18,0)),**s.extra('ult',t)),A(0,k(0,.35,.25,-.35,-.5,-.35,0),k(0,-.42*u,.12,-.05,-.4*u,-.25*u,0)),{'FL':f(1),'FR':f(.86),'BL':b,'BR':b})
     def anims(s,attack,at=1.1):
         o=s.o; s.SPEED={'Walk':o['S']/(o['D']*o['T']),'Run':o['RS']/(o['RD']*o['RT'])}
-        return {'Idle':(2.4,s.idle),'Walk':(o['T'],s.walk),'Run':(o['RT'],s.run),'Attack':(at,attack),'Hit':(.5,s.hit),'Faint':(1.4,s.faint)}
+        return {'Idle':(2.4,s.idle),'Walk':(o['T'],s.walk),'Run':(o['RT'],s.run),'Attack':(at,attack),'Hit':(.5,s.hit),'Faint':(1.4,s.faint),'Cast':(1.1,s.cast),'Buff':(1.2,s.buff),'Ultimate':(1.5,s.ult)}
 def ear(V,p,x,b):   # b: клинок, которым вылеплено ухо
     u=A(*b[1])-A(*b[0]); return st(.08,.42,(p-A(*b[0]))@u/(u@u))*(V[:,0]*x>0)*(blade(p,*b)<.05)

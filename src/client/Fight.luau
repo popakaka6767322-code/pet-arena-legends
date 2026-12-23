@@ -121,7 +121,9 @@ local shown: any = {} -- [сторона] = { index, creature, marks, down }
 local zoom, zoomTo = 1, 1
 
 local function placeOf(side: number): CFrame
-	local x = if side == 1 then -GAP else GAP
+	-- крупные стоят дальше, чтобы морды не сходились
+	local pet = state.sides[side].pets[state.sides[side].active]
+	local x = math.max(GAP, Creature.data(pet.species).front + 3.5) * (if side == 1 then -1 else 1)
 	-- повёрнуты друг к другу и немного к камере
 	return CFrame.lookAt(ARENA + Vector3.new(x, 0, 0), ARENA + Vector3.new(0, 0, 3))
 end
@@ -206,7 +208,7 @@ local function play(event)
 			Effects.enter(actor, pet.family)
 		end
 		if melee then
-			local reach = 2.6 + (actor:height() + target:height()) * 0.22
+			local reach = Creature.data(target.species).front + Creature.data(actor.species).front * 0.7
 			local toward = (placeOf(3 - show.actor).Position - home.Position).Unit
 			local spot = placeOf(3 - show.actor).Position - toward * reach
 			actor:play("Run", 1.5)
