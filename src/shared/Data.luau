@@ -4,12 +4,12 @@ local Data = {}
 Data.maxLevel = 100
 Data.teamSize = 3
 Data.loadoutSize = 3
--- shortcut: жёсткий предел коллекции без кнопки «Отпустить», добавить её вместе с платными слотами
 Data.maxPets = 200
-Data.winCatchChance = 0.5
 Data.trapMaxChance = 0.8
 -- дикие бьют слабее: иначе новичок с одним питомцем проигрывает половину боёв на равных
 Data.wildPower = 0.8
+-- в обучении соперник слабый и нейтральный ко всем стартовым, а ловушка срабатывает всегда, когда он ранен
+Data.tutorial = { species = "ShadowPanther", level = 1, health = 0.7 }
 
 Data.families = {
 	Fire = { name = "Огонь", beats = "Air", color = "E8603C" },
@@ -22,22 +22,199 @@ Data.families = {
 
 -- weight: относительный шанс встретить, mul: множитель характеристик
 Data.rarities = {
-	{ name = "Обычный", weight = 60, mul = 0.95, color = "C9D1DC" },
-	{ name = "Редкий", weight = 26, mul = 1, color = "5AA9FF" },
-	{ name = "Эпический", weight = 11, mul = 1.05, color = "C07BFF" },
-	{ name = "Легендарный", weight = 3, mul = 1.1, color = "FFB02E" },
+	{ name = "обычная", weight = 60, mul = 0.95, color = "C9D1DC" },
+	{ name = "редкая", weight = 26, mul = 1, color = "5AA9FF" },
+	{ name = "эпическая", weight = 11, mul = 1.05, color = "C07BFF" },
+	{ name = "легендарная", weight = 3, mul = 1.1, color = "FFB02E" },
 }
+
+-- power: коэффициент урона, heal: лечение в долях Силы, drain: доля урона, которая лечит.
+-- fx: как способность выглядит. slash: удар вблизи, slam: прыжок с ударом, bolt: снаряд, beam: луч, burst: взрыв,
+-- rain: падает сверху, storm: вихрь, aura, heal и shield: на себя.
+local function kit(first, second, third, fourth, fifth, sixth)
+	local levels = { 1, 1, 10, 25, 50, 75 }
+	local list = { first, second, third, fourth, fifth, sixth }
+	for slot, ability in list do
+		ability.level = levels[slot]
+	end
+	return list
+end
 
 -- Сумма health/60 + power/12 + speed/10 у всех равна 3, это проверяет тест.
 Data.species = {
-	Ember = { name = "Уголёк", family = "Fire", health = 54, power = 13.2, speed = 10, starter = true },
-	Droplet = { name = "Капелька", family = "Water", health = 66, power = 12, speed = 9, starter = true },
-	Whirl = { name = "Вихрик", family = "Air", health = 54, power = 12, speed = 11, starter = true },
-	Boulder = { name = "Булыжник", family = "Earth", health = 72, power = 12, speed = 8, starter = true },
-	Ray = { name = "Лучик", family = "Light", health = 60, power = 12, speed = 10 },
-	Dusk = { name = "Сумрак", family = "Shadow", health = 48, power = 13.2, speed = 11 },
+	AshWolf = {
+		name = "Пепельный волк",
+		family = "Fire",
+		health = 54,
+		power = 13.2,
+		speed = 10,
+		starter = true,
+		about = "Быстрый и злой. Поджигает врагов и усиливает себя воем.",
+		abilities = kit(
+			{ name = "Огненный укус", power = 1, fx = "slash" },
+			{ name = "Дыхание углей", power = 0.7, effect = "burn", fx = "bolt" },
+			{ name = "Раскалённые когти", power = 1.2, fx = "slash" },
+			{ name = "Вой вожака", effect = "empower", fx = "aura" },
+			{ name = "Прыжок вулкана", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Пепельная буря", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "storm" }
+		),
+	},
+	SeaSerpent = {
+		name = "Морской змей",
+		family = "Water",
+		health = 66,
+		power = 12,
+		speed = 9,
+		starter = true,
+		about = "Живучий. Замедляет врагов и лечит себя.",
+		abilities = kit(
+			{ name = "Укус глубин", power = 1, fx = "slash" },
+			{ name = "Холодное течение", power = 0.7, effect = "slow", fx = "bolt" },
+			{ name = "Удар хвостом", power = 1.2, fx = "slam" },
+			{ name = "Живая вода", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Водяной столб", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Цунами", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "storm" }
+		),
+	},
+	StormGriffin = {
+		name = "Грозовой грифон",
+		family = "Air",
+		health = 54,
+		power = 12,
+		speed = 11,
+		starter = true,
+		about = "Самый быстрый. Уклоняется и бьёт первым.",
+		abilities = kit(
+			{ name = "Удар клювом", power = 1, fx = "slash" },
+			{ name = "Попутный ветер", effect = "haste", fx = "aura" },
+			{ name = "Пикирование", power = 1.2, fx = "slam" },
+			{ name = "Лёгкость пера", effect = "dodge", cooldown = 3, fx = "aura" },
+			{ name = "Вихрь крыльев", power = 1.6, cooldown = 2, fx = "storm" },
+			{ name = "Гроза", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "rain" }
+		),
+	},
+	StoneGolem = {
+		name = "Каменный голем",
+		family = "Earth",
+		health = 72,
+		power = 12,
+		speed = 8,
+		starter = true,
+		about = "Медленный, но очень крепкий. Закрывается каменным щитом.",
+		abilities = kit(
+			{ name = "Каменный кулак", power = 1, fx = "slash" },
+			{ name = "Каменная кожа", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Бросок валуна", power = 1.2, fx = "bolt" },
+			{ name = "Дрожь земли", power = 0.7, effect = "weaken", fx = "burst" },
+			{ name = "Обвал", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Землетрясение", power = 2, accuracy = 0.9, effect = "shield", cooldown = 3, fx = "slam" }
+		),
+	},
+	CelestialStag = {
+		name = "Небесный олень",
+		family = "Light",
+		health = 60,
+		power = 12,
+		speed = 10,
+		about = "Редкий гость холмов. Лечит себя светом звёзд.",
+		abilities = kit(
+			{ name = "Луч", power = 1, fx = "beam" },
+			-- без перезарядки лечение гасило бы обычную атаку каждый ход и бой не кончался бы
+			{ name = "Тёплый свет", heal = 1, cooldown = 2, fx = "heal" },
+			{ name = "Звёздные рога", power = 1.2, fx = "slash" },
+			{ name = "Благословение", effect = "empower", fx = "aura" },
+			{ name = "Падающая звезда", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Рассвет", power = 2, accuracy = 0.9, heal = 1.5, cooldown = 3, fx = "burst" }
+		),
+	},
+	ShadowPanther = {
+		name = "Теневая пантера",
+		family = "Shadow",
+		health = 48,
+		power = 13.2,
+		speed = 11,
+		about = "Бьёт больно и крадёт здоровье, но сама хрупкая.",
+		abilities = kit(
+			{ name = "Укус тени", power = 1, fx = "slash" },
+			{ name = "Дымная завеса", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Теневой коготь", power = 1.2, drain = 0.5, fx = "slash" },
+			{ name = "Ядовитый дым", power = 0.6, effect = "poison", fx = "bolt" },
+			{ name = "Прыжок из мрака", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Затмение", power = 2, accuracy = 0.9, effect = "weaken", drain = 0.5, cooldown = 3, fx = "burst" }
+		),
+	},
+	GoblinRaider = {
+		name = "Гоблин-налётчик",
+		family = "Fire",
+		health = 54,
+		power = 12,
+		speed = 11,
+		about = "Хитрый и ловкий. Кидается фонарём с углями.",
+		abilities = kit(
+			{ name = "Рубящий удар", power = 1, fx = "slash" },
+			{ name = "Фонарь с углями", power = 0.7, effect = "burn", fx = "bolt" },
+			{ name = "Подлый удар", power = 1.2, fx = "slash" },
+			{ name = "Боевой клич", effect = "empower", fx = "aura" },
+			{ name = "Прыжок с тесаком", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Огненный налёт", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "rain" }
+		),
+	},
+	ForestSpirit = {
+		name = "Лесной дух",
+		family = "Air",
+		health = 60,
+		power = 10.8,
+		speed = 11,
+		about = "Управляет ветром и листьями, лечит себя сердцем леса.",
+		abilities = kit(
+			{ name = "Порыв ветра", power = 1, fx = "bolt" },
+			{ name = "Сердце леса", heal = 1, cooldown = 2, fx = "heal" },
+			{ name = "Вихрь листьев", power = 1.2, fx = "storm" },
+			{ name = "Цепкие корни", power = 0.7, effect = "slow", fx = "burst" },
+			{ name = "Дыхание бури", power = 1.6, cooldown = 2, fx = "beam" },
+			{ name = "Гнев чащи", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "storm" }
+		),
+	},
+	MossBoar = {
+		name = "Древний вепрь",
+		family = "Earth",
+		health = 78,
+		power = 13.2,
+		speed = 6,
+		about = "Хранитель Зелёных холмов. Старше самих холмов.",
+		abilities = kit(
+			{ name = "Удар клыками", power = 1, fx = "slash" },
+			{ name = "Моховая броня", effect = "shield", cooldown = 2, fx = "shield" },
+			{ name = "Таран", power = 1.2, fx = "slam" },
+			{ name = "Рёв холмов", power = 0.7, effect = "weaken", fx = "burst" },
+			{ name = "Каменный град", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Гнев холмов", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "slam" }
+		),
+	},
 }
-Data.speciesOrder = { "Ember", "Droplet", "Whirl", "Boulder", "Ray", "Dusk" }
+Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
+
+-- Дикие существа водятся только в своей локации. Хранителя поймать нельзя, победа над ним открывает следующую локацию.
+Data.locations = {
+	{
+		id = "GreenHills",
+		name = "Зелёные холмы",
+		min = 1,
+		max = 10,
+		wild = { "GoblinRaider", "ForestSpirit", "ShadowPanther" },
+		rare = "CelestialStag",
+		guardian = { species = "MossBoar", level = 10, health = 2.3, abilities = { 1, 2, 3, 4 } },
+	},
+}
+
+function Data.location(id: string)
+	for index, location in Data.locations do
+		if location.id == id then
+			return location, index
+		end
+	end
+	return nil, 0
+end
 
 -- own: ложится на своего питомца, иначе на соперника
 Data.effects = {
@@ -50,59 +227,6 @@ Data.effects = {
 	shield = { name = "Щит", turns = 2, absorb = 1.2, own = true },
 	dodge = { name = "Уклонение", own = true },
 	stun = { name = "Оглушение" },
-}
-
--- power: коэффициент урона, heal: лечение в долях Силы, drain: доля урона, которая лечит
-Data.abilities = {
-	Fire = {
-		{ name = "Искра", level = 1, power = 1 },
-		{ name = "Жар", level = 1, power = 0.7, effect = "burn" },
-		{ name = "Пламенный хвост", level = 10, power = 1.2 },
-		{ name = "Разгон пламени", level = 25, effect = "empower" },
-		{ name = "Лавовый удар", level = 50, power = 1.6, cooldown = 2 },
-		{ name = "Извержение", level = 75, power = 2, accuracy = 0.9, effect = "burn", cooldown = 3 },
-	},
-	Water = {
-		{ name = "Брызги", level = 1, power = 1 },
-		{ name = "Течение", level = 1, power = 0.7, effect = "slow" },
-		{ name = "Волна", level = 10, power = 1.2 },
-		{ name = "Живая вода", level = 25, heal = 1.5, cooldown = 2 },
-		{ name = "Прилив", level = 50, power = 1.6, cooldown = 2 },
-		{ name = "Цунами", level = 75, power = 2, accuracy = 0.9, effect = "slow", cooldown = 3 },
-	},
-	Air = {
-		{ name = "Порыв", level = 1, power = 1 },
-		{ name = "Ветряной шаг", level = 1, effect = "haste" },
-		{ name = "Шквал", level = 10, power = 1.2 },
-		{ name = "Лёгкость пера", level = 25, effect = "dodge", cooldown = 3 },
-		{ name = "Буря", level = 50, power = 1.6, cooldown = 2 },
-		{ name = "Небесный удар", level = 75, power = 2, accuracy = 0.9, effect = "stun", cooldown = 3 },
-	},
-	Earth = {
-		{ name = "Камешек", level = 1, power = 1 },
-		{ name = "Каменная кожа", level = 1, effect = "shield", cooldown = 2 },
-		{ name = "Удар валуна", level = 10, power = 1.2 },
-		{ name = "Оползень", level = 25, power = 0.7, effect = "weaken" },
-		{ name = "Обвал", level = 50, power = 1.6, cooldown = 2 },
-		{ name = "Землетрясение", level = 75, power = 2, accuracy = 0.9, effect = "shield", cooldown = 3 },
-	},
-	Light = {
-		{ name = "Луч", level = 1, power = 1 },
-		-- без перезарядки лечение гасило бы обычную атаку каждый ход и бой не кончался бы
-		{ name = "Тёплый свет", level = 1, heal = 1, cooldown = 2 },
-		{ name = "Вспышка", level = 10, power = 1.2 },
-		{ name = "Благословение", level = 25, effect = "empower" },
-		{ name = "Лучистый удар", level = 50, power = 1.6, cooldown = 2 },
-		{ name = "Рассвет", level = 75, power = 2, accuracy = 0.9, heal = 1.5, cooldown = 3 },
-	},
-	Shadow = {
-		{ name = "Укус тени", level = 1, power = 1 },
-		{ name = "Дымка", level = 1, power = 0.7, effect = "weaken" },
-		{ name = "Теневой коготь", level = 10, power = 1.2, drain = 0.5 },
-		{ name = "Яд", level = 25, power = 0.6, effect = "poison" },
-		{ name = "Тёмный рывок", level = 50, power = 1.6, cooldown = 2 },
-		{ name = "Затмение", level = 75, power = 2, accuracy = 0.9, effect = "weaken", drain = 0.5, cooldown = 3 },
-	},
 }
 
 function Data.familyMultiplier(attacker: string, defender: string): number

@@ -1,5 +1,5 @@
 -- Расчёт боя. Выполняется только на сервере, клиент показывает готовые события. Без Roblox API.
--- Сторона 1: игрок, сторона 2: дикий питомец.
+-- Сторона 1: игрок, сторона 2: дикое существо.
 local Data = require("./Data")
 local Pets = require("./Pets")
 
@@ -32,11 +32,17 @@ local function team(pets)
 	return side
 end
 
-function Battle.new(playerPets, wildPet, random: (() -> number)?)
+-- options: health (множитель здоровья соперника), noTrap (хранителя не поймать), sureTrap (обучение)
+function Battle.new(playerPets, wildPet, random: (() -> number)?, options)
 	local wild = team({ wildPet })
-	wild.pets[1].power = math.round(wild.pets[1].power * Data.wildPower)
+	local foe = wild.pets[1]
+	foe.power = math.round(foe.power * Data.wildPower)
+	foe.maxHealth = math.round(foe.maxHealth * (options and options.health or 1))
+	foe.health = foe.maxHealth
 	return {
 		sides = { team(playerPets), wild },
+		noTrap = options ~= nil and options.noTrap == true,
+		sureTrap = options ~= nil and options.sureTrap == true,
 		random = random or math.random,
 		caught = false,
 	}
@@ -46,11 +52,14 @@ function Battle.active(battle, side: number)
 	return battle.sides[side].pets[battle.sides[side].active]
 end
 
-local function log(battle, events, text: string, actor: number?)
+-- show: что показать клиенту. actor: кто действует, fx: вид способности, dealt, healed и missed: итог,
+-- effect и on: какой эффект на кого лёг, seconds: сколько длится показ.
+local function log(battle, events, text: string, show)
 	local a, b = battle.sides[1], battle.sides[2]
 	table.insert(events, {
 		text = text,
-		actor = actor,
+		show = show or {},
+		seconds = show and show.seconds or 0.9,
 		active = { a.active, b.active },
 		health = { a.pets[a.active].health, b.pets[b.active].health },
 	})
@@ -88,7 +97,7 @@ local function heal(battle, events, side: number, amount: number)
 	local healed = math.min(pet.maxHealth - pet.health, math.round(amount))
 	if healed > 0 then
 		pet.health += healed
-		log(battle, events, `{pet.name}: +{healed} здоровья`)
+		log(battle, events, `{pet.name}: +{healed} здоровья`, { on = side, healed = healed })
 	end
 end
 
@@ -108,30 +117,35 @@ local function applyEffect(battle, events, side: number, key: string)
 		left = effect.turns and effect.turns + (if effect.damage then 0 else 1),
 		amount = ratio and math.max(1, math.round(stat(source, "power") * ratio)),
 	}
-	log(battle, events, `{target.name}: {effect.name}`)
+	log(battle, events, `{target.name}: {effect.name}`, { on = if effect.own then side else 3 - side, effect = key })
 end
 
 local function useAbility(battle, events, side: number, slot: number)
 	local pet, foe = Battle.active(battle, side), Battle.active(battle, 3 - side)
-	local ability = Data.abilities[pet.family][pet.abilities[slot]]
+	local index = pet.abilities[slot]
+	local ability = Data.species[pet.species].abilities[index]
 	pet.cooldowns[slot] = if ability.cooldown then ability.cooldown + 1 else 0
+	local show: any = { actor = side, fx = ability.fx, best = index == 6, seconds = if index == 6 then 2.8 else 2 }
 
 	if ability.power then
 		if foe.effects.dodge or battle.random() >= (ability.accuracy or 1) then
 			foe.effects.dodge = nil
-			log(battle, events, `{pet.name}: {ability.name}. Промах!`, side)
+			show.missed = true
+			log(battle, events, `{pet.name}: {ability.name}. Промах!`, show)
 			return
 		end
 		local mul = Data.familyMultiplier(pet.family, foe.family)
 		local damage = stat(pet, "power") * ability.power * mul * (0.95 + 0.1 * battle.random())
 		local dealt = hurt(foe, math.max(1, math.round(damage)))
+		show.dealt = dealt
+		show.strong = mul > 1
 		local note = if mul > 1 then " Сильный удар!" elseif mul < 1 then " Слабый удар." else ""
-		log(battle, events, `{pet.name}: {ability.name}, урон {dealt}.{note}`, side)
+		log(battle, events, `{pet.name}: {ability.name}, урон {dealt}.{note}`, show)
 		if ability.drain then
 			heal(battle, events, side, dealt * ability.drain)
 		end
 	else
-		log(battle, events, `{pet.name}: {ability.name}`, side)
+		log(battle, events, `{pet.name}: {ability.name}`, show)
 	end
 	if ability.heal then
 		heal(battle, events, side, stat(pet, "power") * ability.heal)
@@ -144,7 +158,7 @@ end
 local function switchTo(battle, events, side: number, index: number)
 	Battle.active(battle, side).effects = {}
 	battle.sides[side].active = index
-	log(battle, events, `В бой идёт {Battle.active(battle, side).name}`)
+	log(battle, events, `В бой идёт {Battle.active(battle, side).name}`, { enters = side })
 end
 
 local function endRound(battle, events)
@@ -153,7 +167,7 @@ local function endRound(battle, events)
 		for key, effect in table.clone(pet.effects) do
 			if Data.effects[key].damage and pet.health > 0 then
 				local dealt = hurt(pet, effect.amount)
-				log(battle, events, `{pet.name}: {Data.effects[key].name}, урон {dealt}`)
+				log(battle, events, `{pet.name}: {Data.effects[key].name}, урон {dealt}`, { on = side, effect = key, dealt = dealt })
 			end
 			if effect.left then
 				effect.left -= 1
@@ -172,10 +186,15 @@ end
 
 function Battle.trapChance(battle): number
 	local wild = Battle.active(battle, 2)
+	if battle.noTrap then
+		return 0
+	elseif battle.sureTrap then
+		return if wild.health < wild.maxHealth then 1 else 0
+	end
 	return Data.trapMaxChance * (1 - wild.health / wild.maxHealth)
 end
 
--- Питомец игрока повержен, но в команде есть живые: нужно выбрать замену.
+-- Существо игрока повержено, но в команде есть живые: нужно выбрать замену.
 function Battle.mustReplace(battle): boolean
 	return Battle.active(battle, 1).health <= 0 and Battle.winner(battle) == nil
 end
@@ -204,10 +223,10 @@ function Battle.isValid(battle, side: number, kind, index): boolean
 	elseif kind == "ability" then
 		return Battle.active(battle, side).cooldowns[index] == 0
 	end
-	return kind == "trap" and side == 1
+	return kind == "trap" and side == 1 and not battle.noTrap
 end
 
--- Действие, когда время вышло: первая готовая способность или первый живой питомец.
+-- Действие, когда время вышло: первая готовая способность или первое живое существо.
 function Battle.defaultAction(battle, side: number)
 	for _, kind in { "ability", "switch" } do
 		for index = 1, 3 do
@@ -242,7 +261,7 @@ function Battle.resolve(battle, action)
 		switchTo(battle, events, 1, action.index)
 	elseif action.kind == "trap" then
 		battle.caught = battle.random() < Battle.trapChance(battle)
-		log(battle, events, if battle.caught then "Ловушка сработала!" else "Питомец вырвался из ловушки")
+		log(battle, events, if battle.caught then "Ловушка сработала!" else "Существо вырвалось из ловушки", { trap = battle.caught, seconds = 1.8 })
 		if battle.caught then
 			return events
 		end

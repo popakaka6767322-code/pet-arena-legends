@@ -1,118 +1,257 @@
--- Остров и дикие питомцы. Карта собирается кодом при запуске сервера.
+-- Острова, преграды, порталы и дикие существа. Карта собирается кодом при запуске сервера.
+-- Сервер ставит только невидимые преграды и точки, красивую часть рисует клиент по той же раскладке.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
-local PetModel = require(ReplicatedStorage.Shared.PetModel)
+local Land = require(ReplicatedStorage.Shared.Land)
+local Layout = require(ReplicatedStorage.Shared.Layout)
 
-local ISLAND, SHORE, WALL = 110, 130, 200
-local WILD_PER_SPECIES = 2
+local VOXEL = 4
+local BOTTOM, TOP = -28, 48
+local CHUNK = 32 -- столбцов рельефа за один раз
+local FIGHT_REACH = 60 -- клиент водит существ вокруг их места, поэтому проверяем с запасом
+local RARE_SECONDS = { stay = { 150, 240 }, away = { 60, 150 } }
 
 local World = {}
 
-local function block(props)
+local function invisible(name: string, size: Vector3, cframe: CFrame, collide: boolean): Part
 	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.CFrame = cframe
 	part.Anchored = true
-	part.TopSurface = Enum.SurfaceType.Smooth
-	for key, value in props do
-		(part :: any)[key] = value
-	end
+	part.Transparency = 1
+	part.CanCollide = collide
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
 	part.Parent = Workspace
 	return part
 end
 
-local function onGround(x: number, z: number): Vector3
-	local hit = Workspace:Raycast(Vector3.new(x, 100, z), Vector3.new(0, -200, 0))
-	return if hit then hit.Position else Vector3.new(x, 0, z)
+local function buildIsland(island)
+	local reach = math.ceil(island.radius * 1.3 / VOXEL) * VOXEL
+	local layers = (TOP - BOTTOM) / VOXEL
+	local columns = 2 * reach / VOXEL
+	for start = 0, columns - 1, CHUNK do
+		local width = math.min(CHUNK, columns - start)
+		local corner = Vector3.new(island.x - reach + start * VOXEL, BOTTOM, island.z - reach)
+		local materials, occupancy = table.create(width), table.create(width)
+		for x = 1, width do
+			materials[x], occupancy[x] = table.create(layers), table.create(layers)
+			for y = 1, layers do
+				materials[x][y], occupancy[x][y] = table.create(columns), table.create(columns)
+			end
+			for z = 1, columns do
+				local px, pz = corner.X + (x - 0.5) * VOXEL, corner.Z + (z - 0.5) * VOXEL
+				local height, surface = Land.height(px, pz), (Enum.Material :: any)[Land.material(px, pz)]
+				for y = 1, layers do
+					local floor = BOTTOM + (y - 1) * VOXEL
+					local solid = math.clamp((height - floor) / VOXEL, 0, 1)
+					local water = math.clamp((Land.water - floor) / VOXEL, 0, 1)
+					if solid > 0 then
+						materials[x][y][z], occupancy[x][y][z] = surface, solid
+					elseif water > 0 then
+						materials[x][y][z], occupancy[x][y][z] = Enum.Material.Water, water
+					else
+						materials[x][y][z], occupancy[x][y][z] = Enum.Material.Air, 0
+					end
+				end
+			end
+		end
+		Workspace.Terrain:WriteVoxels(
+			Region3.new(corner, corner + Vector3.new(width * VOXEL, layers * VOXEL, columns * VOXEL)),
+			VOXEL,
+			materials,
+			occupancy
+		)
+		task.wait()
+	end
 end
 
-local function randomSpot(random: Random, minRadius: number): Vector3
-	local angle, radius = random:NextNumber(0, 2 * math.pi), random:NextNumber(minRadius, ISLAND - 12)
-	return onGround(math.cos(angle) * radius, math.sin(angle) * radius)
-end
-
-function World.build(onFight: (Player, string) -> ())
+local function buildLand()
 	local terrain = Workspace.Terrain
-	terrain:FillBlock(CFrame.new(0, -26, 0), Vector3.new(1000, 8, 1000), Enum.Material.Sand)
-	terrain:FillBlock(CFrame.new(0, -12, 0), Vector3.new(1000, 20, 1000), Enum.Material.Water)
-	terrain:FillCylinder(CFrame.new(0, -12, 0), 22, SHORE, Enum.Material.Sand)
-	terrain:FillCylinder(CFrame.new(0, -10, 0), 20, ISLAND, Enum.Material.Grass)
+	local colors = {
+		Grass = Color3.fromRGB(104, 158, 74),
+		LeafyGrass = Color3.fromRGB(82, 138, 66),
+		Ground = Color3.fromRGB(146, 112, 78),
+		Sand = Color3.fromRGB(222, 204, 158),
+		Rock = Color3.fromRGB(122, 122, 130),
+		Cobblestone = Color3.fromRGB(168, 162, 154),
+	}
+	for name, color in colors do
+		terrain:SetMaterialColor((Enum.Material :: any)[name], color)
+	end
+	terrain.WaterColor = Color3.fromRGB(48, 132, 176)
+	terrain.WaterTransparency = 0.6
+	terrain.WaterWaveSize = 0.12
+	for _, island in Land.islands do
+		-- море вокруг острова до самого горизонта
+		terrain:FillBlock(
+			CFrame.new(island.x, (BOTTOM + Land.water) / 2, island.z),
+			Vector3.new(1200, Land.water - BOTTOM, 1200),
+			Enum.Material.Water
+		)
+	end
+	buildIsland(Land.islands.Square) -- сначала площадь: игроки уже могли появиться
+	for id, island in Land.islands do
+		if id ~= "Square" then
+			buildIsland(island)
+		end
+	end
+end
 
-	for _, side in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
-		block({
-			Name = "Wall",
-			CFrame = CFrame.lookAt(side * WALL, Vector3.zero),
-			Size = Vector3.new(WALL * 2, 300, 4),
-			Transparency = 1,
-		})
+local function buildObstacles()
+	for _, prop in Layout.props do
+		local base = CFrame.new(prop.x, prop.y, prop.z) * CFrame.Angles(0, prop.yaw, 0)
+		for _, solid in Layout.solid[prop.kind] or {} do
+			local size = Vector3.new(solid[1], solid[2], solid[3]) * prop.scale
+			local cframe = base * CFrame.new(Vector3.new(solid[4], solid[5], solid[6]) * prop.scale)
+			if solid[7] then
+				local part = invisible(
+					prop.kind,
+					Vector3.new(size.Y, size.X, size.Z),
+					cframe * CFrame.Angles(0, 0, math.rad(90)),
+					true
+				)
+				part.Shape = Enum.PartType.Cylinder
+			else
+				invisible(prop.kind, size, cframe, true)
+			end
+		end
+	end
+end
+
+local function promptOn(part: BasePart, action: string, object: string, reach: number): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = action
+	prompt.ObjectText = object
+	prompt.MaxActivationDistance = reach
+	prompt.RequiresLineOfSight = false
+	prompt.HoldDuration = 0
+	prompt.Parent = part
+	return prompt
+end
+
+function World.teleport(player: Player, id: string)
+	local island = Land.islands[id]
+	local character = player.Character
+	if not island or not character then
+		return
+	end
+	local x, z = island.x + island.arrival[1], island.z + island.arrival[2]
+	local spread = Vector3.new(math.random(-4, 4), 0, math.random(-3, 3))
+	local at = Vector3.new(x, Land.height(x, z) + 4, z) + spread
+	character:PivotTo(CFrame.lookAt(at, Vector3.new(island.x, at.Y, island.z)))
+end
+
+local function whichIsland(position: Vector3): string?
+	for id, island in Land.islands do
+		if (Vector3.new(position.X, 0, position.Z) - Vector3.new(island.x, 0, island.z)).Magnitude < island.radius * 1.35 then
+			return id
+		end
+	end
+	return nil
+end
+
+-- handlers: fight(player, spawn), portal(player, portal), mentor(player)
+function World.build(handlers)
+	local square = Land.islands.Square
+	local spawnAt = Vector3.new(square.arrival[1], Land.height(square.arrival[1], square.arrival[2]) + 0.1, square.arrival[2])
+	local pad = Instance.new("SpawnLocation")
+	pad.Anchored = true
+	pad.Size = Vector3.new(12, 0.4, 8)
+	pad.CFrame = CFrame.lookAt(spawnAt, spawnAt - Vector3.zAxis)
+	pad.Transparency = 1
+	pad.Neutral = true
+	pad.Duration = 0
+	pad.Parent = Workspace -- раньше рельефа: на ней можно стоять, пока острова строятся
+
+	buildLand()
+	buildObstacles()
+
+	for _, altar in Layout.altars do
+		local part = invisible("Altar", Vector3.one, CFrame.new(altar.x, altar.y + 2, altar.z), false)
+		part:SetAttribute("Species", altar.species)
+		promptOn(part, "Осмотреть", Data.species[altar.species].name, 13)
+		CollectionService:AddTag(part, "Altar") -- выбор показывает клиент
 	end
 
-	local spawnPad = Instance.new("SpawnLocation")
-	spawnPad.Anchored = true
-	spawnPad.Size = Vector3.new(14, 1, 14)
-	spawnPad.Position = onGround(0, 0) + Vector3.new(0, 0.5, 0)
-	spawnPad.Color = Color3.fromRGB(235, 225, 200)
-	spawnPad.Material = Enum.Material.Marble
-	spawnPad.Parent = Workspace
+	local mentor = Layout.mentor
+	local mentorPart = invisible("Mentor", Vector3.one, CFrame.new(mentor.x, mentor.y + 3, mentor.z), false)
+	promptOn(mentorPart, "Поговорить", "Наставник Альдер", 12).Triggered:Connect(handlers.mentor)
 
-	local random = Random.new(7) -- одинаковый остров на всех серверах
-	-- питомцы раньше деревьев: иначе луч вниз поставит их на крону
-	for _, species in Data.speciesOrder do
-		for _ = 1, WILD_PER_SPECIES do
-			local model = PetModel.build(species)
-			model:PivotTo(
-				CFrame.new(randomSpot(random, 30) + Vector3.new(0, PetModel.standHeight, 0))
-					* CFrame.Angles(0, random:NextNumber(0, 2 * math.pi), 0)
-			)
+	for _, portal in Layout.portals do
+		local gate = invisible(
+			"Portal",
+			Vector3.new(8, 9, 2),
+			CFrame.new(portal.x, portal.y + 6, portal.z) * CFrame.Angles(0, portal.yaw, 0),
+			false
+		)
+		gate.CanTouch = true
+		local busy = {}
+		gate.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if player and not busy[player] then
+				busy[player] = true
+				handlers.portal(player, portal)
+				task.wait(1.5)
+				busy[player] = nil
+			end
+		end)
+	end
 
-			local family = Data.families[Data.species[species].family]
-			local tag = Instance.new("BillboardGui")
-			tag.Size = UDim2.fromOffset(160, 44)
-			tag.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
-			tag.MaxDistance = 90
-			local label = Instance.new("TextLabel")
-			label.Size = UDim2.fromScale(1, 1)
-			label.BackgroundTransparency = 1
-			label.Text = `{Data.species[species].name}\n{family.name}`
-			label.TextColor3 = Color3.fromHex(family.color):Lerp(Color3.new(1, 1, 1), 0.4)
-			label.TextStrokeTransparency = 0.3
-			label.Font = Enum.Font.GothamBold
-			label.TextSize = 18
-			label.Parent = tag
-			tag.Parent = model.PrimaryPart
-
-			local prompt = Instance.new("ProximityPrompt")
-			prompt.ActionText = "Сразиться"
-			prompt.ObjectText = Data.species[species].name
-			prompt.MaxActivationDistance = 12
-			prompt.RequiresLineOfSight = false
-			prompt.Triggered:Connect(function(player)
-				onFight(player, species)
+	for _, spawn in Layout.spawns do
+		local part = invisible("Wild", Vector3.one, CFrame.new(spawn.x, spawn.y + 2, spawn.z), false)
+		part.Parent = nil
+		part:SetAttribute("Species", spawn.species)
+		part:SetAttribute("Level", spawn.level)
+		part:SetAttribute("Guardian", spawn.guardian == true)
+		part:SetAttribute("Rare", spawn.rare == true)
+		local prompt =
+			promptOn(part, "Сразиться", `{Data.species[spawn.species].name}, ур. {spawn.level}`, if spawn.guardian then 18 else 13)
+		prompt.Triggered:Connect(function(player)
+			local character = player.Character
+			if character and (character:GetPivot().Position - Vector3.new(spawn.x, spawn.y, spawn.z)).Magnitude < FIGHT_REACH then
+				handlers.fight(player, spawn)
+			end
+		end)
+		CollectionService:AddTag(part, "Wild")
+		if spawn.rare then
+			task.spawn(function()
+				while true do
+					task.wait(math.random(table.unpack(RARE_SECONDS.away)))
+					part.Parent = Workspace
+					task.wait(math.random(table.unpack(RARE_SECONDS.stay)))
+					part.Parent = nil
+				end
 			end)
-			prompt.Parent = model.PrimaryPart
-			model.Parent = Workspace
+		else
+			part.Parent = Workspace
 		end
 	end
 
-	for _ = 1, 40 do
-		local spot, height = randomSpot(random, 25), random:NextNumber(8, 13)
-		block({
-			Name = "Trunk",
-			Size = Vector3.new(1.6, height, 1.6),
-			Position = spot + Vector3.new(0, height / 2, 0),
-			Color = Color3.fromRGB(110, 78, 52),
-			Material = Enum.Material.Wood,
-		})
-		block({
-			Name = "Leaves",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.one * random:NextNumber(8, 11),
-			Position = spot + Vector3.new(0, height + 2, 0),
-			Color = Color3.fromRGB(86, 150, 78):Lerp(Color3.fromRGB(150, 190, 90), random:NextNumber()),
-			Material = Enum.Material.Grass,
-			CanCollide = false,
-		})
-	end
+	-- кто уплыл в море или провалился, возвращается на свой остров
+	task.spawn(function()
+		local last = {}
+		while true do
+			task.wait(1)
+			for _, player in Players:GetPlayers() do
+				local character = player.Character
+				local position = character and character:GetPivot().Position
+				local id = position and whichIsland(position)
+				if id then
+					last[player.UserId] = id
+				end
+				if position and (not id or position.Y < BOTTOM + 6) then
+					World.teleport(player, last[player.UserId] or "Square")
+				end
+			end
+		end
+	end)
 end
 
 return World

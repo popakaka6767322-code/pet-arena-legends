@@ -1,0 +1,222 @@
+-- Дикие существа, стартовые на алтарях и спутники игроков. Ходят только на экране: сервер знает лишь место.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Creature = require(script.Parent.Creature)
+local Data = require(ReplicatedStorage.Shared.Data)
+local Land = require(ReplicatedStorage.Shared.Land)
+local Layout = require(ReplicatedStorage.Shared.Layout)
+
+local Wild = {}
+
+local SHOW, FORGET = 240, 300 -- ближе показываем, дальше убираем
+local ROAM = 6
+local NOTICE = 16 -- с этого расстояния существо смотрит на игрока
+
+local folder = Instance.new("Folder")
+folder.Name = "Creatures"
+folder.Parent = Workspace
+
+local onGround = RaycastParams.new()
+onGround.FilterType = Enum.RaycastFilterType.Include
+onGround.FilterDescendantsInstances = { Workspace.Terrain }
+
+local function ground(x: number, z: number, near: number): number
+	local hit = Workspace:Raycast(Vector3.new(x, near + 12, z), Vector3.new(0, -40, 0), onGround)
+	return if hit then hit.Position.Y else Land.height(x, z)
+end
+
+-- Двигает существо к точке и подбирает шаг или бег под скорость. Возвращает true, когда дошло.
+local function walkTo(creature, target: Vector3, speed: number, dt: number): boolean
+	local position = creature.cframe.Position
+	local offset = Vector3.new(target.X - position.X, 0, target.Z - position.Z)
+	if offset.Magnitude < 0.3 then
+		creature:play("Idle")
+		return true
+	end
+	local data = creature.entry and creature.entry.data
+	local walk, run = data and data.walk or 4, data and data.run or 14
+	local fast = speed > (walk + run) / 2
+	creature:play(if fast then "Run" else "Walk")
+	creature.speed = math.clamp(speed / (if fast then run else walk), 0.6, 1.9)
+
+	local step = offset.Unit * math.min(offset.Magnitude, speed * dt)
+	local spot = position + step
+	local height = ground(spot.X, spot.Z, position.Y)
+	local facing = CFrame.lookAt(Vector3.zero, offset.Unit)
+	local turned = creature.cframe.Rotation:Lerp(facing, math.min(1, dt * 7))
+	creature.cframe = CFrame.new(spot.X, height, spot.Z) * turned
+	return false
+end
+
+local function turnTo(creature, target: Vector3, dt: number)
+	local position = creature.cframe.Position
+	local offset = Vector3.new(target.X - position.X, 0, target.Z - position.Z)
+	if offset.Magnitude > 0.5 then
+		local facing = CFrame.lookAt(Vector3.zero, offset.Unit)
+		creature.cframe = CFrame.new(position) * creature.cframe.Rotation:Lerp(facing, math.min(1, dt * 4))
+	end
+end
+
+local function nameplate(part: BasePart)
+	local species = Data.species[part:GetAttribute("Species")]
+	local guardian, rare = part:GetAttribute("Guardian"), part:GetAttribute("Rare")
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(220, 46)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, if guardian then 9 else 6.4, 0)
+	gui.MaxDistance = if guardian then 160 else 80
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.RichText = true
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = if guardian then 20 else 16
+	label.TextStrokeTransparency = 0.35
+	label.TextColor3 = Color3.new(1, 1, 1)
+	local note = if guardian then "Хранитель, " elseif rare then "Редкая встреча, " else ""
+	local color = if guardian or rare then "FFD76A" else Data.families[species.family].color
+	label.Text = `{species.name}\n<font color="#{color}">{note}ур. {part:GetAttribute("Level")}</font>`
+	label.Parent = gui
+	gui.Parent = part
+	return gui
+end
+
+local wild = {} -- [точка сервера] = { part, home, creature?, target?, wait, hiddenUntil, plate }
+
+local function addWild(part)
+	wild[part] = {
+		part = part,
+		home = part.CFrame.Position - Vector3.yAxis * 2,
+		wait = math.random() * 5,
+		hiddenUntil = 0,
+		plate = nameplate(part),
+	}
+end
+
+local function removeWild(part)
+	local entry = wild[part]
+	wild[part] = nil
+	if entry then
+		entry.plate:Destroy()
+		if entry.creature then
+			entry.creature:destroy()
+		end
+	end
+end
+
+-- Побеждённое существо ненадолго уходит, но только у этого игрока.
+function Wild.leave(species: string, level: number, seconds: number)
+	for part, entry in wild do
+		if part:GetAttribute("Species") == species and part:GetAttribute("Level") == level then
+			entry.hiddenUntil = os.clock() + seconds
+		end
+	end
+end
+
+local function stepWild(entry, dt: number, hero: Vector3?, camera: Vector3)
+	local part = entry.part
+	local hidden = os.clock() < entry.hiddenUntil
+	local distance = (entry.home - camera).Magnitude
+	if hidden or distance > FORGET then
+		if entry.creature then
+			entry.creature:destroy()
+			entry.creature = nil
+		end
+	elseif not entry.creature and distance < SHOW then
+		local yaw = CFrame.Angles(0, math.random() * 2 * math.pi, 0)
+		entry.creature = Creature.new(part:GetAttribute("Species"), CFrame.new(entry.home) * yaw, folder)
+	end
+	entry.plate.Enabled = not hidden
+	local prompt = part:FindFirstChildWhichIsA("ProximityPrompt")
+	if prompt then
+		prompt.Enabled = not hidden
+	end
+	local creature = entry.creature
+	if not creature then
+		return
+	end
+
+	entry.wait -= dt
+	if hero and (hero - creature.cframe.Position).Magnitude < NOTICE then
+		entry.target = nil
+		creature:play("Idle")
+		creature.speed = 1
+		turnTo(creature, hero, dt)
+	elseif entry.target then
+		if walkTo(creature, entry.target, creature.entry and creature.entry.data.walk or 4, dt) then
+			entry.target = nil
+			creature.speed = 1
+			entry.wait = 2 + math.random() * 5
+		end
+	elseif entry.wait < 0 and not part:GetAttribute("Guardian") then
+		local angle = math.random() * 2 * math.pi
+		entry.target = entry.home + Vector3.new(math.cos(angle), 0, math.sin(angle)) * ROAM * math.random()
+	end
+	part.CFrame = CFrame.new(creature.cframe.Position + Vector3.yAxis * 2) -- подсказка идёт за существом
+end
+
+local companions = {} -- [Player] = { species, creature }
+
+local function stepCompanion(player: Player, dt: number)
+	local species = player:GetAttribute("Companion")
+	local entry = companions[player]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if entry and (entry.species ~= species or not root) then
+		entry.creature:destroy()
+		companions[player], entry = nil, nil
+	end
+	if not species or not root then
+		return
+	end
+	local side = root.CFrame * CFrame.new(4.5, 0, 3.5)
+	if not entry then
+		local at = CFrame.new(side.X, ground(side.X, side.Z, root.Position.Y), side.Z)
+		entry = { species = species, creature = Creature.new(species, at * root.CFrame.Rotation, folder) }
+		companions[player] = entry
+	end
+	local creature = entry.creature
+	local position = creature.cframe.Position
+	local away = Vector3.new(side.X - position.X, 0, side.Z - position.Z).Magnitude
+	if away > 45 then -- портал или большой прыжок
+		creature.cframe = CFrame.new(side.X, ground(side.X, side.Z, root.Position.Y), side.Z) * root.CFrame.Rotation
+	elseif away > 3.5 or entry.moving then
+		entry.moving = not walkTo(creature, side.Position, math.clamp(away * 2.6, 3, 30), dt) and away > 0.8
+	else
+		creature:play("Idle")
+		creature.speed = 1
+	end
+end
+
+function Wild.start()
+	for _, altar in Layout.altars do
+		Creature.new(altar.species, CFrame.new(altar.x, altar.y - 0.25, altar.z) * CFrame.Angles(0, altar.yaw, 0), folder)
+	end
+	for _, part in CollectionService:GetTagged("Wild") do
+		addWild(part)
+	end
+	CollectionService:GetInstanceAddedSignal("Wild"):Connect(addWild)
+	CollectionService:GetInstanceRemovedSignal("Wild"):Connect(removeWild)
+	Players.PlayerRemoving:Connect(function(player)
+		if companions[player] then
+			companions[player].creature:destroy()
+			companions[player] = nil
+		end
+	end)
+
+	RunService.Heartbeat:Connect(function(dt)
+		local character = Players.LocalPlayer.Character
+		local hero = character and character:GetPivot().Position
+		local camera = Workspace.CurrentCamera.CFrame.Position
+		for _, entry in wild do
+			stepWild(entry, dt, hero, camera)
+		end
+		for _, player in Players:GetPlayers() do
+			stepCompanion(player, dt)
+		end
+	end)
+end
+
+return Wild

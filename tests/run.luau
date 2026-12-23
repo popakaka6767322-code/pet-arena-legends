@@ -25,10 +25,13 @@ end
 -- Данные
 for name, s in Data.species do
 	assert(math.abs(s.health / 60 + s.power / 12 + s.speed / 10 - 3) < 1e-9, name .. ": сумма очков")
-	eq(#Data.abilities[s.family], 6, name .. ": способности")
+	eq(#s.abilities, 6, name .. ": способности")
+	for _, ability in s.abilities do
+		assert(ability.fx, name .. ": у способности нет вида")
+	end
 end
 for level, row in { [1] = { 60, 12, 10 }, [10] = { 87, 17, 15 }, [25] = { 132, 26, 22 }, [50] = { 207, 41, 35 }, [100] = { 357, 71, 60 } } do
-	local s = Pets.stats({ species = "Ray", rarity = 2, level = level })
+	local s = Pets.stats({ species = "CelestialStag", rarity = 2, level = level })
 	eq(s.health, row[1], `здоровье {level}`)
 	eq(s.power, row[2], `сила {level}`)
 	eq(s.speed, row[3], `скорость {level}`)
@@ -40,9 +43,9 @@ eq(Data.familyMultiplier("Shadow", "Light"), 1.5, "тень по свету")
 eq(Data.familyMultiplier("Fire", "Earth"), 1, "нейтрально")
 
 -- Урон, порядок по скорости, горение: 3 тика
-local b = duel(Pets.new("Ember", 2, 1), Pets.new("Droplet", 2, 1))
+local b = duel(Pets.new("AshWolf", 2, 1), Pets.new("SeaSerpent", 2, 1))
 local fire, water = Battle.active(b, 1), Battle.active(b, 2)
-eq(act(b, 2, 1)[1].actor, 1, "быстрый ходит первым")
+eq(act(b, 2, 1)[1].show.actor, 1, "быстрый ходит первым")
 eq(water.health, 66 - math.round(13 * 0.7 * 0.67) - 4, "Жар и первый тик")
 eq(fire.health, 54 - 15, "Брызги с преимуществом")
 fire.health = 54
@@ -51,7 +54,7 @@ act(b, 1, 1)
 eq(water.effects.burn, nil, "горение кончилось после трёх тиков")
 
 -- Перезарядка 2: два хода недоступна, щит впитывает урон
-b = duel(Pets.new("Boulder", 2, 1), Pets.new("Ray", 2, 1))
+b = duel(Pets.new("StoneGolem", 2, 1), Pets.new("CelestialStag", 2, 1))
 act(b, 2, 1)
 eq(Battle.isValid(b, 1, "ability", 2), false, "перезарядка, ход 1")
 act(b, 1, 1)
@@ -61,9 +64,9 @@ act(b, 1, 1)
 eq(Battle.isValid(b, 1, "ability", 2), true, "перезарядка прошла")
 
 -- Уклонение, оглушение без повторов
-local whirl = Pets.new("Whirl", 2, 75)
+local whirl = Pets.new("StormGriffin", 2, 75)
 whirl.abilities = { 1, 4, 6 }
-b = duel(whirl, Pets.new("Ray", 2, 75))
+b = duel(whirl, Pets.new("CelestialStag", 2, 75))
 act(b, 2, 1)
 eq(Battle.active(b, 1).health, Battle.active(b, 1).maxHealth, "уклонился")
 eq(Battle.active(b, 1).effects.dodge, nil, "уклонение потрачено")
@@ -72,7 +75,7 @@ eq(Battle.active(b, 1).health, Battle.active(b, 1).maxHealth, "оглушённ�
 eq(Battle.active(b, 2).stunImmune, true, "второй раз подряд нельзя")
 
 -- Ловушка и замена
-b = Battle.new({ Pets.new("Ember", 2, 1), Pets.new("Droplet", 2, 1) }, Pets.new("Ray", 2, 1), half)
+b = Battle.new({ Pets.new("AshWolf", 2, 1), Pets.new("SeaSerpent", 2, 1) }, Pets.new("CelestialStag", 2, 1), half)
 eq(Battle.trapChance(b), 0, "здоровый не ловится")
 Battle.active(b, 2).health = 6
 assert(math.abs(Battle.trapChance(b) - 0.72) < 1e-9, "шанс при 10% здоровья")
@@ -90,15 +93,15 @@ end
 
 -- Коллекция
 local profile = Pets.newProfile()
-Pets.chooseStarter(profile, "Ray")
-eq(#profile.pets, 0, "Лучик не стартовый")
-Pets.chooseStarter(profile, "Ember")
-Pets.chooseStarter(profile, "Droplet")
+Pets.chooseStarter(profile, "CelestialStag")
+eq(#profile.pets, 0, "олень не стартовый")
+Pets.chooseStarter(profile, "AshWolf")
+Pets.chooseStarter(profile, "SeaSerpent")
 eq(#profile.pets, 1, "стартовый один")
 Pets.toggleTeam(profile, 1)
 eq(#profile.team, 1, "последнего из команды не убрать")
 for _ = 1, 3 do
-	Pets.add(profile, Pets.new("Ray", 1, 1))
+	Pets.add(profile, Pets.new("CelestialStag", 1, 1))
 end
 eq(#profile.team, 3, "команда заполняется до трёх")
 Pets.toggleTeam(profile, 4)
@@ -112,19 +115,59 @@ eq(#ember.abilities, 1, "последнюю атаку не убрать")
 Pets.gainXp(ember, 1e9)
 eq(ember.level, 100, "предел уровня")
 eq(#ember.abilities, 3, "набор дополнился")
-while Pets.add(profile, Pets.new("Ray", 1, 1)) do
+while Pets.add(profile, Pets.new("CelestialStag", 1, 1)) do
 end
 eq(#profile.pets, Data.maxPets, "предел коллекции")
 
+-- Отпустить можно только того, кто не в отряде
+local before = #profile.pets
+Pets.release(profile, profile.team[1])
+Pets.release(profile, "x")
+eq(#profile.pets, before, "из отряда не отпустить")
+Pets.release(profile, profile.pets[#profile.pets].id)
+eq(#profile.pets, before - 1, "отпустили")
+
+-- Локации и хранитель
+eq(Pets.unlocked(profile, "GreenHills"), false, "до обучения закрыто")
+profile.tutorial = true
+eq(Pets.unlocked(profile, "GreenHills"), true, "первая локация")
+eq(Pets.unlocked(profile, "Нет такой"), false, "неизвестная локация")
+local homes = {}
+for index, location in Data.locations do
+	if index > 1 then
+		eq(Pets.unlocked(profile, location.id), false, location.id .. ": закрыта до хранителя")
+		eq(location.min, Data.locations[index - 1].max, location.id .. ": уровни идут подряд")
+	end
+	profile.guardians[location.id] = true
+	for _, name in { location.rare, location.guardian.species, table.unpack(location.wild) } do
+		assert(Data.species[name], `{location.id}: нет вида {name}`)
+		assert(not homes[name] and not Data.species[name].starter, name .. ": живёт в двух местах")
+		homes[name] = location.id
+	end
+end
+b = Battle.new({ Pets.new("AshWolf", 2, 9) }, Pets.new("MossBoar", 2, 10), half, { health = 2, noTrap = true })
+eq(Battle.active(b, 2).health, Battle.active(b, 2).maxHealth, "хранитель начинает здоровым")
+eq(Battle.active(b, 2).maxHealth, 2 * Pets.stats(Pets.new("MossBoar", 2, 10)).health, "здоровье хранителя")
+eq(Battle.isValid(b, 1, "trap"), false, "хранителя не поймать")
+b = Battle.new({ Pets.new("AshWolf", 2, 1) }, Pets.new("GoblinRaider", 1, 1), half, { sureTrap = true })
+eq(Battle.trapChance(b), 0, "целого не поймать и в обучении")
+Battle.active(b, 2).health -= 1
+eq(Battle.trapChance(b), 1, "в обучении ловушка срабатывает всегда")
+
 -- Случайные бои до конца: не зависают, здоровье в границах
 math.randomseed(1)
+local order = {}
+for name in Data.species do
+	table.insert(order, name)
+end
+table.sort(order)
 local rounds, wins, count = 0, 0, 6000
 for i = 1, count do
 	local level = math.random(1, 100)
 	local function pet()
-		local p = Pets.new(Data.speciesOrder[math.random(6)], Pets.rollRarity(math.random), level)
+		local p = Pets.new(order[math.random(#order)], Pets.rollRarity(math.random), level)
 		local open = {}
-		for index, ability in Data.abilities[Data.species[p.species].family] do
+		for index, ability in Data.species[p.species].abilities do
 			if index > 1 and ability.level <= level then
 				table.insert(open, index)
 			end

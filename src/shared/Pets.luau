@@ -23,7 +23,7 @@ function Pets.xpToNext(level: number): number
 end
 
 local function fillLoadout(pet)
-	for index, ability in Data.abilities[Data.species[pet.species].family] do
+	for index, ability in Data.species[pet.species].abilities do
 		if #pet.abilities >= Data.loadoutSize then
 			return
 		end
@@ -70,7 +70,13 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {} }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {} }
+end
+
+-- Локация открыта, если побеждён хранитель предыдущей.
+function Pets.unlocked(profile, id: string): boolean
+	local location, index = Data.location(id)
+	return location ~= nil and profile.tutorial and (index == 1 or profile.guardians[Data.locations[index - 1].id] == true)
 end
 
 function Pets.find(profile, id)
@@ -115,12 +121,20 @@ function Pets.toggleTeam(profile, id)
 	end
 end
 
+-- Последнее существо и существ из отряда отпустить нельзя.
+function Pets.release(profile, id)
+	local pet = Pets.find(profile, id)
+	if pet and not table.find(profile.team, id) then
+		table.remove(profile.pets, table.find(profile.pets, pet))
+	end
+end
+
 function Pets.toggleAbility(profile, id, index)
 	local pet = Pets.find(profile, id)
 	if not pet then
 		return
 	end
-	local abilities = Data.abilities[Data.species[pet.species].family]
+	local abilities = Data.species[pet.species].abilities
 	local slot = table.find(pet.abilities, index)
 	if slot then
 		-- в наборе всегда остаётся атака без перезарядки, иначе в бою может быть нечем ходить

@@ -10,7 +10,7 @@ local Store = {}
 
 -- В неопубликованном плейсе GetDataStore бросает ошибку.
 local ok, store = pcall(function()
-	return DataStoreService:GetDataStore("Profiles_v1")
+	return DataStoreService:GetDataStore("Profiles_v2")
 end)
 
 local function retry(call)

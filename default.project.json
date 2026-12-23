@@ -3,23 +3,90 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" },
-      "BattleEvent": { "$className": "RemoteEvent" },
-      "ProfileEvent": { "$className": "RemoteEvent" }
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "BattleEvent": {
+        "$className": "RemoteEvent"
+      },
+      "ProfileEvent": {
+        "$className": "RemoteEvent"
+      }
     },
     "ServerScriptService": {
-      "Server": { "$path": "src/server" }
+      "Server": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Client": { "$path": "src/client" }
+        "Client": {
+          "$path": "src/client"
+        }
       }
     },
     "StarterGui": {
-      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
+      }
     },
     "Lighting": {
-      "$properties": { "ClockTime": 14, "Brightness": 2.5 }
+      "$properties": {
+        "ClockTime": 15.2,
+        "Brightness": 2.6,
+        "Ambient": [
+          0.36,
+          0.38,
+          0.5
+        ],
+        "OutdoorAmbient": [
+          0.5,
+          0.52,
+          0.62
+        ],
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.4,
+        "ShadowSoftness": 0.25
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.28,
+          "Offset": 0.2,
+          "Color": [
+            0.78,
+            0.86,
+            1
+          ],
+          "Decay": [
+            0.55,
+            0.62,
+            0.8
+          ],
+          "Glare": 0.2,
+          "Haze": 1.4
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.6,
+          "Size": 20,
+          "Threshold": 1.4
+        }
+      },
+      "Color": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": 0.12,
+          "Contrast": 0.06
+        }
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      }
     }
   }
 }
