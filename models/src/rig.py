@@ -25,7 +25,7 @@ def fix(V,W,names):
     return W
 up=lambda n: [n]+(up(a.BONES[n][0]) if a.BONES[n][0] else [])
 def hop(p,q): x,y=up(p),up(q); k=next(i for i in x if i in y); return x.index(k)+y.index(k)
-FAR=np.array([[hop(p,q)>=5 for q in names] for p in names])      # кости, между которыми пять и больше суставов: их части тела просто соприкоснулись
+APART=getattr(a,'APART',lambda p,q: False); FAR=np.array([[hop(p,q)>=5 or APART(p,q) or APART(q,p) for q in names] for p in names])      # кости, между которыми пять и больше суставов: их части тела просто соприкоснулись
 def split(o,L):                # разрезаем слипшееся: кулак и бедро, пальцы двух лап
     import bmesh
     b=bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table(); f=[f for f in b.faces if any(FAR[L[p.index],L[q.index]] for p in f.verts for q in f.verts)]
