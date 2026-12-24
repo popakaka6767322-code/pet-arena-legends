@@ -10,7 +10,7 @@ Q=Bo(B,[(.72,-.85,2.4),(.86,-.45,1.6),(.86,-.72,.9),(.85,-.84,.42),(.85,-1.35,.1
  T=1.3,S=1.5,D=.66,lf=.34,lb=.28,drop=.08,toe=16,fold=.85,neck=.55,RT=.58,RS=2.1,RD=.27,rf=.7,rb=.6,flex=.6,hop=.15,rdrop=.16,rear=.72,duck=.45,fall=dict(drop=.62,neck=20,head=4,ff=-58,bf=-50,fy=-.7,by=-.35,tail=-6,roll=7))
 BONES,weights,SMOOTH=Q.BONES,Q.weights,7
 def fix(V,W,names):   # пасть и уши: граница точная
-    p=sym(V); m=st(-2.75,-3.0,p[:,1])*(p[:,2]<2.16-.23*np.clip((-2.75-p[:,1])/1.75,0,1)+.02)*(p[:,2]>1.55)*(p[:,0]<.5); W=W*(1-m)[:,None]; W[:,names.index('Jaw')]+=m
+    p=sym(V); m=st(-2.75,-3.0,p[:,1])*(p[:,2]<2.15-.131*(-2.75-p[:,1]))*(p[:,2]>1.55)*(p[:,0]<.5); W=W*(1-m)[:,None]; W[:,names.index('Jaw')]+=m
     for s,x in (('L',1),('R',-1)): m=ear(V,p,x,EAR); W=W*(1-m)[:,None]; W[:,names.index('Ear'+s)]+=m
     return W
 def bind(o,v,near,inv,names):

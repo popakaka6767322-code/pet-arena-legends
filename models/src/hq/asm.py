@@ -3,7 +3,7 @@ import bpy,sys,json,math,os,numpy as np; from mathutils import Vector
 D,out,az,n=sys.argv[1:5]; J=json.load(open(D+'/data.json')); bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; P=[]; IM={}
 for k,z in J['images'].items(): a=np.fromfile(f'{D}/{k}','u1').reshape(z,z,4)[::-1].astype('f4')/255; im=bpy.data.images.new(k,z,z,is_data=k!='ColorMap'); im.pixels.foreach_set(a.ravel()); im.update(); IM[k]=im
 def mat(d):
-    m=bpy.data.materials.new('m'); nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); L=nt.links.new; b.inputs['Roughness'].default_value=.5; h=[int(d['color'][i:i+2],16)/255 for i in (0,2,4)]; h=[c**2.2 for c in h]+[1]
+    m=bpy.data.materials.new('m'); m.cycles.emission_sampling='NONE'; nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); L=nt.links.new; b.inputs['Roughness'].default_value=.5; h=[int(d['color'][i:i+2],16)/255 for i in (0,2,4)]; h=[c**2.2 for c in h]+[1]
     if d['neon']: b.inputs['Emission Color'].default_value=h; b.inputs['Emission Strength'].default_value=1.4; b.inputs['Base Color'].default_value=h
     elif d['fc']: a=nt.nodes.new('ShaderNodeVertexColor'); a.layer_name='c'; L(a.outputs[0],b.inputs['Base Color'])
     elif IM:
@@ -19,7 +19,7 @@ for d in J['meshes']:
     if d['fc']: c=np.array(d['col'])[np.array(d['fc'])-1].reshape(-1,3)**2.2; a=me.color_attributes.new('c','FLOAT_COLOR','CORNER'); a.data.foreach_set('color',np.c_[c,np.ones(len(c))].astype('f4').ravel())
     me.materials.append(mat(d)); bpy.context.collection.objects.link(bpy.data.objects.new('m',me))
 C=json.load(open(D+'/centers.json')) if os.path.exists(D+'/centers.json') else None
-V=np.concatenate(P); LO,HI=V.min(0),V.max(0); t=Vector((LO+HI)/2); d=1.6*float(np.linalg.norm(HI-LO))
+V=np.concatenate(P); LO,HI=V.min(0),V.max(0); t=Vector((LO+HI)/2); d=max(1.75*float(np.linalg.norm(HI-LO)),2.35*float(HI[2]-LO[2]))
 if len(sys.argv)>5: q=[float(x) for x in sys.argv[5].split(',')]; t=Vector(q[:3]); d=q[3]
 bpy.ops.mesh.primitive_plane_add(size=400,location=(0,0,LO[2])); g=bpy.data.materials.new('g'); b=next(x for x in g.node_tree.nodes if x.type=='BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value=(.16,.155,.17,1); b.inputs['Roughness'].default_value=.9; bpy.context.object.data.materials.append(g)
 w=bpy.data.worlds.new('w'); sc.world=w; bg=next(x for x in w.node_tree.nodes if x.type=='BACKGROUND'); bg.inputs[0].default_value=(.42,.5,.68,1); bg.inputs[1].default_value=.7

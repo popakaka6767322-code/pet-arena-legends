@@ -2,6 +2,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
@@ -25,6 +26,8 @@ local SEEK_SECONDS = 2 -- как часто подбираем пары
 local REST_SECONDS = 8 -- после боя: прочитать итог, прежде чем найдётся соперник
 local AUTOSAVE_SECONDS = 120
 local DAY_SECONDS = 24 * 60 * 60
+
+local SKIN_LIMIT = 500 -- столько раз за игру можно попросить текстуры: каждое существо в каждом окрасе с запасом
 
 local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, rest, paidTrade?, seek?, duel?, side?, trade? }
 local asks = {} -- [кого позвали] = { from, at, kind }
@@ -757,8 +760,29 @@ local function welcome(player)
 	join(player)
 end
 
+-- Сетки и текстуры существ весят больше всей остальной игры, поэтому игрок получает их по одной, когда существо понадобилось.
+local skins, served = {}, {}
+ReplicatedStorage.SkinFunction.OnServerInvoke = function(player, name)
+	local folder = if type(name) == "string" then ServerStorage.Skins:FindFirstChild(name) else nil
+	served[player] = (served[player] or 0) + 1
+	if not folder or served[player] > SKIN_LIMIT then
+		return nil
+	end
+	if not skins[name] then
+		local text = {}
+		for index = 1, #folder:GetChildren() do
+			text[index] = require(folder:FindFirstChild(tostring(index))) :: any
+		end
+		skins[name] = table.concat(text)
+	end
+	return skins[name]
+end
+
 Players.PlayerAdded:Connect(welcome)
 Players.PlayerRemoving:Connect(leave)
+Players.PlayerRemoving:Connect(function(player)
+	served[player] = nil
+end)
 for _, player in Players:GetPlayers() do
 	task.spawn(welcome, player)
 end

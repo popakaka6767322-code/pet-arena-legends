@@ -17,7 +17,7 @@ class Sk(Bip):
 Q=Sk(B,[(-.62,-.3),(.24,-.3)],RAD,pose=dict(Hips=3,Spine=2,Chest=2,Neck=0,Head=-5),al=(14,10,34,0,0),ar=(16,8,46,0,0),T=.9,S=1.35,D=.58,lift=.42,RT=.56,RS=2.1,RD=.34,rlift=.55,drop=.08,swing=20,rswing=36,lean=14,lie=.42,jaw=1.1,fist=.2,tip=.12,at=(1.1,1.1,1.3,1.6))
 solve=Q.base
 def weights(V,names,H,T):
-    W=Q.weights(V,names,H,T); arm=(cone(sym(V),SH,EL,.2,.2)<0)|(cone(sym(V),EL,HA,.24,.24)<0); a=np.array([n[:-1] in('Arm','Fore','Hand') for n in names]); W=W*np.where(arm[:,None],a,~a)+1e-12; return W/W.sum(1,keepdims=True)
+    W=Q.weights(V,names,H,T); arm=(cone(sym(V),SH,EL,.2,.2)<0)|(cone(sym(V),EL,HA,.24,.24)<0)|(np.abs(V[:,0])>.86)&(cone(sym(V),WR,(1.12,-.5,2.3),.36,.36)<0); a=np.array([n[:-1] in('Arm','Fore','Hand') for n in names]); W=W*np.where(arm[:,None],a,~a)+1e-12; return W/W.sum(1,keepdims=True)
 def fix(V,W,names):
     k=st(4.32,4.42,V[:,2])[:,None]; return W*(1-k)+one(names,'Head')*k
 def bind(o,v,near,inv,names):

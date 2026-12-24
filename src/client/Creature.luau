@@ -162,6 +162,7 @@ local function buildMesh(data, info, paint, form): MeshPart
 	end
 	local vertices, colors, corners = table.create(info.verts), {}, {}
 	for index, place in places do
+		Skin.rest()
 		vertices[index] = mesh:AddVertex(place)
 		if skinned then
 			local ids, weights = {}, {}
@@ -188,6 +189,7 @@ local function buildMesh(data, info, paint, form): MeshPart
 		corners[index] = mesh:AddUV(place)
 	end
 	for index = 1, info.tris do
+		Skin.rest()
 		local a, b, c, slope = triangle(index)
 		local face = mesh:AddTriangle(vertices[a], vertices[b], vertices[c])
 		local slots = form.corners
@@ -263,6 +265,17 @@ local function buildShapes(data, paint): Model
 	return model
 end
 
+-- Пока настоящее существо собирается, на его месте двигается светящийся силуэт из тех же шаров и блоков.
+local function buildGhost(data): Model
+	local model = buildShapes(data)
+	for _, part in model:GetChildren() do
+		look(part, "8FC8FF", true)
+		part.Transparency = 0.7
+		part.CastShadow = false
+	end
+	return model
+end
+
 local building = false -- сетки собираем по одной, чтобы не занять всю память разом
 -- [имя и окрас] = заготовка, общая для всех одинаковых существ или предметов
 -- shortcut: заготовки живут до выхода из игры. Если на слабых телефонах не хватит памяти, удалять давно не виденные.
@@ -274,31 +287,36 @@ function Creature.data(name: string)
 	return require(shared.Creatures:FindFirstChild(name) or shared.Props:FindFirstChild(name)) :: any
 end
 
-local function load(name: string, paintId: string?)
-	local key = name .. (paintId or "")
-	local entry = library[key]
-	if entry then
-		while not entry.ready do
-			task.wait()
+-- Очередь на сборку: сперва предметы карты, потом существа рядом с игроком, картинки для меню в конце.
+local ITEM, NEAR, MENU = 1, 2, 3
+
+local function mustWait(entry): boolean
+	if building then
+		return true
+	end
+	for _, other in library do
+		if not other.ready and other.rank < entry.rank then
+			return true
 		end
-		return entry
 	end
-	entry = { ready = false } :: any
-	library[key] = entry
-	local data = Creature.data(name)
-	local paint = if paintId == "Snow" then SNOW else paintId and Shop.find(Data.paints, paintId)
-	entry.data, entry.clips = data, {}
-	local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(name) -- у предметов движений нет
-	for clip, info in if moves then require(moves) :: any else {} do
-		entry.clips[clip] = readClip(info, #data.bones, data.moving)
+	return false
+end
+
+-- Меняет силуэт в заготовке на настоящую сетку.
+local function finish(entry, name: string, paint)
+	local data = entry.data
+	local got, text = true, nil
+	if data.skin then
+		got, text = pcall(Skin.fetch, name)
 	end
-	local template = Instance.new("Model")
-	while building do
+	while mustWait(entry) do
 		task.wait()
 	end
 	building = true
+	local template = Instance.new("Model")
 	local ok, problem = pcall(function()
-		local forms = if data.skin then Skin.open(name, data, paint, decode) else nil
+		assert(got, text)
+		local forms = if data.skin then Skin.open(text, data, paint, decode) else nil
 		for index, info in data.meshes do
 			buildMesh(data, info, paint, if forms then forms[index] else readPlain(info)).Parent = template
 		end
@@ -310,13 +328,40 @@ local function load(name: string, paintId: string?)
 	end
 	template.Name = name
 	entry.template, entry.skinned, entry.ready = template, ok, true
+end
+
+-- Заготовка. Пока ready ещё false, в ней силуэт.
+local function load(name: string, paintId: string?, rank: number)
+	local key = name .. (paintId or "")
+	local entry = library[key]
+	if not entry then
+		local data = Creature.data(name)
+		entry = {
+			ready = false,
+			rank = if data.skin then rank else ITEM,
+			data = data,
+			clips = {},
+			template = buildGhost(data),
+			skinned = false,
+		} :: any
+		library[key] = entry
+		local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(name) -- у предметов движений нет
+		for clip, info in if moves then require(moves) :: any else {} do
+			entry.clips[clip] = readClip(info, #data.bones, data.moving)
+		end
+		task.spawn(finish, entry, name, if paintId == "Snow" then SNOW else paintId and Shop.find(Data.paints, paintId))
+	end
+	entry.rank = math.min(entry.rank, rank)
 	return entry
 end
 
--- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
--- paint: окрас из магазина или "Snow", снег сверху.
-function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?): Model
-	local entry = load(name, paint)
+local function wait(entry)
+	while not entry.ready do
+		task.wait()
+	end
+end
+
+local function pose(entry, at: CFrame, tint: Color3?): Model
 	local model = entry.template:Clone()
 	for _, part in model:GetChildren() do
 		if entry.skinned then
@@ -340,7 +385,42 @@ function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?)
 	return model
 end
 
+-- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
+-- paint: окрас из магазина или "Snow", снег сверху. early получает силуэт, если настоящее ещё не собрано.
+function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?, early: ((Model) -> ())?): Model
+	local entry = load(name, paint, MENU)
+	if early and not entry.ready then
+		early(pose(entry, at))
+	end
+	wait(entry)
+	return pose(entry, at, tint)
+end
+
 local all = {}
+
+-- Показывает то, что сейчас в заготовке: силуэт или готовое существо.
+local function dress(self, entry)
+	if self.model then
+		self.model:Destroy()
+	end
+	local model = entry.template:Clone()
+	self.entry, self.model, self.skinned = entry, model, entry.skinned
+	self.parts, self.bones = {}, {}
+	for _, part in model:GetChildren() do
+		if entry.skinned then
+			table.insert(self.parts, part)
+			local bones = {}
+			for index, bone in entry.data.bones do
+				bones[index] = part:FindFirstChild(bone[1], true)
+			end
+			table.insert(self.bones, bones)
+		else
+			self.parts[tonumber(part.Name) :: number] = part
+		end
+	end
+	self:step(0)
+	model.Parent = if self.hidden then nil else self.parent
+end
 
 function Creature.new(species: string, at: CFrame, parent: Instance, paint: string?)
 	local self = setmetatable({
@@ -359,29 +439,16 @@ function Creature.new(species: string, at: CFrame, parent: Instance, paint: stri
 		hidden = false,
 		parent = parent,
 	}, Creature)
-	task.spawn(function()
-		local entry = load(species, paint)
-		if self.dead then
-			return
-		end
-		local model = entry.template:Clone()
-		self.parts, self.bones = {}, {}
-		for _, part in model:GetChildren() do
-			if entry.skinned then
-				table.insert(self.parts, part)
-				local bones = {}
-				for index, bone in entry.data.bones do
-					bones[index] = part:FindFirstChild(bone[1], true)
-				end
-				table.insert(self.bones, bones)
-			else
-				self.parts[tonumber(part.Name) :: number] = part
+	local entry = load(species, paint, NEAR)
+	dress(self, entry)
+	if not entry.ready then
+		task.spawn(function()
+			wait(entry)
+			if not self.dead then
+				dress(self, entry)
 			end
-		end
-		self.entry, self.model = entry, model
-		self:step(0)
-		model.Parent = if self.hidden then nil else parent
-	end)
+		end)
+	end
 	all[self] = true
 	return self
 end
@@ -460,16 +527,13 @@ local function sample(self)
 end
 
 function Creature.step(self, dt: number)
-	if not self.entry then
-		return
-	end
 	self.time += dt * self.speed
 	self.fade = math.min(1, self.fade + dt / FADE)
 	sample(self)
 	if self.aura then
 		self.aura.CFrame = CFrame.new(self:middle())
 	end
-	if self.entry.skinned then
+	if self.skinned then
 		for index, part in self.parts do
 			part:PivotTo(self.cframe)
 			for bone, instance in self.bones[index] do

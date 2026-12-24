@@ -16,11 +16,13 @@ for diagonal = 0, 14 do
 	end
 end
 
-local WAVES = {} -- [частота * 8 + точка + 1] = вес
-for frequency = 0, 7 do
-	for point = 0, 7 do
-		WAVES[frequency * 8 + point + 1] = (if frequency == 0 then math.sqrt(1 / 8) else 0.5)
-			* math.cos((2 * point + 1) * frequency * math.pi / 16)
+local WAVES = { [8] = {}, [4] = {} } -- [точек на блок][частота * 8 + точка + 1] = вес
+for size, waves in WAVES do
+	for frequency = 0, 7 do
+		for point = 0, 7 do
+			waves[frequency * 8 + point + 1] = (if frequency == 0 then math.sqrt(1 / 8) else 0.5)
+				* math.cos((2 * point + 1) * frequency * math.pi / size / 2)
+		end
 	end
 end
 
@@ -31,17 +33,18 @@ local function steps(quality: number): { number }
 		local u, v = place % 8, place // 8
 		result[index] = 8 * quality * (1 + 0.28 * (u + v) + 0.045 * (u * u + v * v))
 	end
-	result[1] = 8 * math.max(0.5 * quality, 8)
+	result[1] = 4 * quality -- общий цвет блока точнее всего, иначе видны квадратики
 	return result
 end
 
 -- Квадратная картинка со стороной side в буфере RGBA. Каналов до трёх, все одного размера.
+-- size: сколько точек делать из блока 8×8. При 4 картинка выходит вдвое меньше и собирается вчетверо быстрее.
 -- channels: у каждого шаг округления quality и axis, как он складывается в красный, зелёный и синий.
 -- Три цвета считаются разом одним вектором: так в несколько раз быстрее, чем по каналам.
 -- rest() зовётся между рядами, чтобы игра не замирала. Возвращает место в data сразу после картинки.
-function Picture.decode(data: buffer, at: number, side: number, channels, rest: () -> ()): (buffer, number)
-	local pixels = buffer.create(side * side * 4)
-	local columns, blocks, line = side // 8, side * side // 64, side * 4
+function Picture.decode(data: buffer, at: number, side: number, size: number, channels, rest: () -> ()): (buffer, number)
+	local columns, blocks, line = side // 8, side * side // 64, side // 8 * size * 4
+	local pixels, waves = buffer.create(line * line // 4), WAVES[size]
 	local sources = {}
 	for index, channel in channels do
 		local longest = 0
@@ -67,42 +70,42 @@ function Picture.decode(data: buffer, at: number, side: number, channels, rest: 
 			for index = 1, buffer.readu8(data, source.counts + block) do
 				local level = buffer.readi8(data, from)
 				from += blocks
-				if level ~= 0 then
-					local place = ZIGZAG[index]
+				local place = ZIGZAG[index]
+				if level ~= 0 and place // 8 < size and place % 8 < size then
 					local row, wave, value = place // 8, place % 8 * 8, scale[index] * level
 					local base, bit = row * 8, bit32.lshift(1, row)
 					if bit32.btest(used, bit) then
-						for point = 1, 8 do
-							half[base + point] += value * WAVES[wave + point]
+						for point = 1, size do
+							half[base + point] += value * waves[wave + point]
 						end
 					else
 						used += bit
-						for point = 1, 8 do
-							half[base + point] = value * WAVES[wave + point]
+						for point = 1, size do
+							half[base + point] = value * waves[wave + point]
 						end
 					end
 				end
 			end
 		end
-		local place = block // columns * 8 * line + block % columns * 32
+		local place = block // columns * size * line + block % columns * size * 4
 		if used <= 1 then -- блок меняется только по горизонтали или весь одного цвета
-			for x = 1, 8 do
-				local color = middle + (if used == 1 then half[x] * WAVES[1] else low)
+			for x = 1, size do
+				local color = middle + (if used == 1 then half[x] * waves[1] else low)
 				color = vector.clamp(color, low, high)
 				local whole = color.x // 1 + color.y // 1 * 256 + color.z // 1 * 65536 + 4278190080
-				for y = 0, 7 do
+				for y = 0, size - 1 do
 					buffer.writeu32(pixels, place + y * line, whole)
 				end
 				place += 4
 			end
 		else
-			for y = 1, 8 do
-				for x = 1, 8 do
+			for y = 1, size do
+				for x = 1, size do
 					local color, rows, wave = middle, used, x
 					local row = y
 					while rows > 0 do
 						if rows % 2 == 1 then
-							color += half[wave] * WAVES[row]
+							color += half[wave] * waves[row]
 						end
 						rows //= 2
 						wave += 8

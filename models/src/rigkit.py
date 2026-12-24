@@ -140,7 +140,7 @@ class Quad:
         o=s.o; s.SPEED={'Walk':o['S']/(o['D']*o['T']),'Run':o['RS']/(o['RD']*o['RT'])}
         return {'Idle':(2.4,s.idle),'Walk':(o['T'],s.walk),'Run':(o['RT'],s.run),'Attack':(at,attack),'Hit':(.5,s.hit),'Faint':(1.4,s.faint),'Cast':(1.1,s.cast),'Buff':(1.2,s.buff),'Ultimate':(1.5,s.ult)}
 def ear(V,p,x,b):   # b: клинок, которым вылеплено ухо
-    u=A(*b[1])-A(*b[0]); return st(.08,.42,(p-A(*b[0]))@u/(u@u))*(V[:,0]*x>0)*(blade(p,*b)<.05)
+    u=A(*b[1])-A(*b[0]); return st(.08,.42,(p-A(*b[0]))@u/(u@u))*(V[:,0]*x>0)*(blade(p,*b)<.14)
 
 class Bip:
     """Двуногий с общими движениями. B: кости с именами Hips, Spine, Chest, Neck, Head, Clav/Arm/Fore/Hand, Leg/Shin/Foot + L или R; остальное (плащ, оружие) добавляет extra.

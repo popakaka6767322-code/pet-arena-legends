@@ -13,8 +13,17 @@ def top4(W):
     k=np.argsort(-W,1)[:,4:]; W=W.copy(); np.put_along_axis(W,k,0,1); return W/W.sum(1,keepdims=True)
 def verts(o): return np.array([v.co for v in o.data.vertices])
 body=bpy.data.objects['Body']; V=verts(body)
-E=np.array([e.vertices for e in body.data.edges]); deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
+E=np.array([e.vertices for e in body.data.edges])
 W=a.weights(V,names,H,T)
+up=lambda n: [n]+(up(a.BONES[n][0]) if a.BONES[n][0] else [])
+def hop(p,q): x,y=up(p),up(q); k=next(i for i in x if i in y); return x.index(k)+y.index(k)
+FAR=np.array([[hop(p,q)>=5 for q in names] for p in names])      # кости, между которыми пять и больше суставов: их части тела просто соприкоснулись
+def split(o,L):                # разрезаем слипшееся: кулак и бедро, пальцы двух лап
+    import bmesh
+    b=bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table(); f=[f for f in b.faces if any(FAR[L[p.index],L[q.index]] for p in f.verts for q in f.verts)]
+    if f: bmesh.ops.delete(b,geom=f,context='FACES'); b.to_mesh(o.data); print('CUT',o.name,len(f))
+    b.free()
+L=a.fix(V,W,names).argmax(1); E=E[~FAR[L[E[:,0]],L[E[:,1]]]]; deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
 for _ in range(a.SMOOTH):      # сглаживаем веса по сетке, чтобы сгибы не ломались
     S=np.zeros_like(W); np.add.at(S,E[:,0],W[E[:,1]]); np.add.at(S,E[:,1],W[E[:,0]]); W=.5*W+.5*S/deg
 W=a.fix(V,W,names); W=top4(W)
@@ -34,6 +43,7 @@ for o in [o for o in bpy.data.objects if o.type=='MESH']:
     for i,n in enumerate(names):
         g=o.vertex_groups.new(name=n)
         for j in np.nonzero(w[:,i]>1e-4)[0]: g.add([int(j)],float(w[j,i]),'REPLACE')
+    split(o,w.argmax(1))
     m=o.modifiers.new('rig','ARMATURE'); m.object=rig; o.parent=rig
 # движения: функция даёт поворот каждой кости относительно спокойной позы и сдвиг корня
 sc.render.fps=a.FPS; rig.animation_data_create(); R={n:np.array(arm.bones[n].matrix_local.to_3x3()) for n in names}

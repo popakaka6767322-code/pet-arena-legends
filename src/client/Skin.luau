@@ -1,15 +1,19 @@
 --!native
 --!optimize 2
--- Текстуры существ: цвет, рельеф, блеск, металл и свечение. Лежат сжатыми в Shared/Skins, картинки собираются на устройстве игрока.
+-- Текстуры существ: цвет, рельеф, блеск, металл и свечение. Лежат сжатыми на сервере в Skins, картинки собираются на устройстве игрока.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Picture = require(ReplicatedStorage.Shared.Picture)
 
 local Skin = {}
 
-local SIDE = 1024 -- сторона картинки с цветом; рельеф вдвое меньше, остальное вчетверо
+local STORED = 1024 -- сторона записанной картинки с цветом; рельеф вдвое меньше, остальное вчетверо
+-- На телефоне памяти и скорости меньше, а экран мал: картинки вдвое мельче.
+local POINTS = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 4 else 8
+local SIDE = STORED // 8 * POINTS
 local GLOW = 2 -- во сколько раз раскалённые места ярче обычных
 local BRIGHTNESS = vector.create(0.3, 0.59, 0.11)
 
@@ -28,12 +32,13 @@ local COLOR = { -- яркость, синева, краснота
 local PAUSE = 0.01 -- столько секунд подряд считаем, потом даём игре показать кадр
 
 local since = 0
-local function rest()
+function Skin.rest()
 	if os.clock() - since > PAUSE then
 		task.wait()
 		since = os.clock()
 	end
 end
+local rest = Skin.rest
 
 local function image(pixels: buffer, side: number): Content
 	local size = Vector2.new(side, side)
@@ -113,11 +118,11 @@ local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer
 	since = os.clock()
 	local layers, at = {}, 0
 	for _, map in { "EmissiveMask", "RoughnessMap", if info.metal then "MetalnessMap" else nil } do
-		layers[map], at = Picture.decode(data, at, SIDE // 4, GRAY, rest)
+		layers[map], at = Picture.decode(data, at, STORED // 4, POINTS, GRAY, rest)
 	end
-	layers.NormalMap, at = Picture.decode(data, at, SIDE // 2, RELIEF, rest)
+	layers.NormalMap, at = Picture.decode(data, at, STORED // 2, POINTS, RELIEF, rest)
 	deepen(layers.NormalMap)
-	layers.ColorMap = Picture.decode(data, at, SIDE, COLOR, rest)
+	layers.ColorMap = Picture.decode(data, at, STORED, POINTS, COLOR, rest)
 	if paint then
 		dye(layers.ColorMap, layers.EmissiveMask, paint, info.middle)
 	end
@@ -136,14 +141,14 @@ local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer
 	return if ok then result else nil, layers.ColorMap
 end
 
--- Всё для сборки существа с текстурами, по порядку data.meshes. decode: перевод текста в байты.
-function Skin.open(name: string, data, paint, decode: (string) -> buffer)
-	local folder = ReplicatedStorage.Shared.Skins:FindFirstChild(name)
-	local text = {}
-	for index = 1, #folder:GetChildren() do
-		text[index] = require(folder:FindFirstChild(tostring(index))) :: any
-	end
-	local pieces = string.split(table.concat(text), "|") -- сетки по порядку, последними картинки
+-- Просит у сервера сетки и картинки существа. Ждёт, пока придут.
+function Skin.fetch(name: string): string
+	return assert(ReplicatedStorage.SkinFunction:InvokeServer(name), "сервер не дал текстуры")
+end
+
+-- Всё для сборки существа с текстурами, по порядку data.meshes. text: ответ Skin.fetch, decode: перевод текста в байты.
+function Skin.open(text: string, data, paint, decode: (string) -> buffer)
+	local pieces = string.split(text, "|") -- сетки по порядку, последними картинки
 	local function open(index: number): buffer
 		return EncodingService:DecompressBuffer(decode(pieces[index]), Enum.CompressionAlgorithm.Zstd)
 	end

@@ -26,7 +26,7 @@ def bind(o,v,near,inv,names):
     if o=='Tuft': return np.tile(O('Tail4'),(n,1))
     if o=='Nemes': a=(st(4.0,3.3,z)*.6)[:,None]; return O('Head')*(1-a)+O('Neck')*a
     if o=='Gold': return islands(v,inv,lambda q,i: O('Head') if q[:,2].mean()>3 else O(('F' if q[:,1].mean()<.3 else 'B')+('Paw' if q[:,2].mean()<.32 else 'Foot')+('L' if q[:,0].mean()>0 else 'R')))
-    if o=='Wings':
+    if o[:4]=='Wing':
         a=st(.3,1.8,np.linalg.norm((sym(v)-WR_)*A(.6,1,1),axis=1)-1.2)[:,None]; c=st(.0,.45,np.linalg.norm(sym(v)-WR_,axis=1))[:,None]; return O('Chest')*(1-c)+c*(L('Wing')*(1-a)+L('Fan')*a)
     return near(v)
 def paw_hit(t):   # привстал и ударил правой лапой

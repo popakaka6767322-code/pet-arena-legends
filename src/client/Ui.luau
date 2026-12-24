@@ -128,17 +128,24 @@ function Ui.portrait(species: string, props, parent, paint: string?): ViewportFr
 	end
 	view.Parent = parent
 	task.spawn(function()
-		local model = Creature.still(species, CFrame.new(), nil, paint)
-		if not view.Parent then
-			return
-		end
 		local world = Ui.make("WorldModel", {}, view)
-		model.Parent = world
 		local height = Creature.data(species).height
 		local camera = Ui.make("Camera", { FieldOfView = 30 }, view)
 		local look = Vector3.new(0, height * 0.52, 0)
 		camera.CFrame = CFrame.lookAt(look + Vector3.new(-0.55, 0.18, -0.85).Unit * height * 2.5, look)
 		view.CurrentCamera = camera
+		local draft: Model?
+		local model = Creature.still(species, CFrame.new(), nil, paint, function(ghost)
+			draft = ghost
+			ghost.Parent = world
+		end)
+		if not view.Parent then
+			return -- окно уже закрыли
+		end
+		if draft then
+			draft:Destroy()
+		end
+		model.Parent = world
 	end)
 	return view
 end

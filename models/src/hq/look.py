@@ -17,9 +17,9 @@ for f in [] if LOW else sorted(glob.glob(f'hi/{N}_*.npz')):
     d=np.load(f); V,F=d['V'],d['F']; P.append(V); me=bpy.data.meshes.new('m'); me.vertices.add(len(V)); me.vertices.foreach_set('co',V.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index',F.ravel().astype('i4')); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start',np.arange(0,F.size,3,dtype='i4')); me.update(calc_edges=True); me.polygons.foreach_set('use_smooth',np.ones(len(F),bool))
     for k,v in (('c',lin(d['c'])),('m',d['m'])): a=me.color_attributes.new(k,'FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[v,np.ones(len(V))].astype('f4').ravel())
     me.materials.append(M); bpy.context.collection.objects.link(bpy.data.objects.new('m',me))
-V=np.concatenate(P); LO,HI=V.min(0),V.max(0); t=Vector((LO+HI)/2); d=1.6*float(np.linalg.norm(HI-LO))
+V=np.concatenate(P); LO,HI=V.min(0),V.max(0); t=Vector((LO+HI)/2); d=2.05*float(np.linalg.norm(HI-LO))
 if z: t=Vector(z[:3]); d=z[3]
-bpy.ops.mesh.primitive_plane_add(size=400); g=bpy.data.materials.new('g'); b=next(x for x in g.node_tree.nodes if x.type=='BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value=(.16,.155,.17,1); b.inputs['Roughness'].default_value=.9; bpy.context.object.data.materials.append(g)
+bpy.ops.mesh.primitive_plane_add(size=400,location=(0,0,min(0,LO[2]))); g=bpy.data.materials.new('g'); b=next(x for x in g.node_tree.nodes if x.type=='BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value=(.16,.155,.17,1); b.inputs['Roughness'].default_value=.9; bpy.context.object.data.materials.append(g)
 w=bpy.data.worlds.new('w'); sc.world=w; bg=next(x for x in w.node_tree.nodes if x.type=='BACKGROUND'); bg.inputs[0].default_value=(.42,.5,.68,1); bg.inputs[1].default_value=.7
 def sun(rot,e,col): l=bpy.data.lights.new('s','SUN'); l.energy=e; l.color=col; l.angle=.08; o=bpy.data.objects.new('s',l); o.rotation_euler=[math.radians(a) for a in rot]; sc.collection.objects.link(o)
 sun((50,0,-30),3.4,(1,.93,.82)); sun((62,0,160),1.6,(.7,.85,1))

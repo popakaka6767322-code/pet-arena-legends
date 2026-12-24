@@ -44,7 +44,7 @@ for name in Data.species do
 	if model.skin then
 		local text, index = "", 1
 		while true do
-			local ok, piece = pcall(require, `../src/shared/Skins/{name}/{index}`)
+			local ok, piece = pcall(require, `../src/skins/{name}/{index}`)
 			if not ok then
 				break
 			end
@@ -62,21 +62,25 @@ end
 do -- один блок 8×8: общая яркость и две самые плавные волны, вниз и вправо
 	local packed = buffer.create(4)
 	buffer.writeu8(packed, 0, 3) -- записаны три частоты
-	buffer.writei8(packed, 1, 4)
-	local function draw(down: number, across: number)
+	buffer.writei8(packed, 1, 32)
+	local function draw(down: number, across: number, size: number)
 		buffer.writei8(packed, 2, down)
 		buffer.writei8(packed, 3, across)
-		local pixels, after = Picture.decode(packed, 0, 8, { { quality = 2, axis = vector.one } }, function() end)
+		local pixels, after = Picture.decode(packed, 0, 8, size, { { quality = 2, axis = vector.one } }, function() end)
 		eq(after, 4, "картинка: конец данных")
 		return function(x: number, y: number): number
-			local color = buffer.readu32(pixels, (y * 8 + x) * 4)
+			local color = buffer.readu32(pixels, (y * size + x) * 4)
 			eq(color // 65536, 0xFF00 + color % 256, "картинка: серый без прозрачности")
 			return color % 256
 		end
 	end
-	local flat, down, across = draw(0, 0), draw(9, 0), draw(0, 9)
+	local flat, down, across = draw(0, 0, 8), draw(9, 0, 8), draw(0, 9, 8)
+	local small = draw(9, 0, 4) -- для телефона: вдвое меньше точек, цвет средний между соседними
+	for y = 0, 3 do
+		assert(math.abs(small(1, y) - (down(1, y * 2) + down(1, y * 2 + 1)) / 2) < 2, "картинка: мелкая похожа на большую")
+	end
 	for point = 0, 63 do
-		eq(flat(point % 8, point // 8), 160, "картинка: ровный серый") -- 128 + 4 * 8 * 8 / 8
+		eq(flat(point % 8, point // 8), 160, "картинка: ровный серый") -- 128 + 32 * 4 * 2 / 8
 		eq(down(point % 8, point // 8), across(point // 8, point % 8), "картинка: волны одинаковы")
 	end
 	assert(down(0, 0) > 185 and down(7, 7) < 135, "картинка: волна сверху вниз")

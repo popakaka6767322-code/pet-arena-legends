@@ -21,7 +21,8 @@ Q=Sa(B,F_,B_,{'F':[(-1.05,-.3),(.36,-.3)],'B':[(-1.02,-.3),(.36,-.3)]},
  T=.95,S=1.25,D=.62,lf=.3,lb=.28,drop=.06,toe=14,neck=.5,RT=.5,RS=1.7,RD=.27,rf=.55,rb=.5,flex=.45,hop=.16,rdrop=.08,rear=.5,duck=.3,tailz=.36,fall=dict(drop=.72,neck=10,head=4,ff=-50,bf=-46,fy=-.45,by=-.25,tail=-3,roll=4))
 BONES,SMOOTH=Q.BONES,5
 def weights(V,names,H,T): return Q.weights(V,names,H,T)
-def fix(V,W,names): k=st(-1.75,-2.1,V[:,1])[:,None]; return W*(1-k)+one(names,'Head')*k
+def fix(V,W,names):
+    W=W*np.where(((V[:,2]<.45)&(np.abs(V[:,0])>.42))[:,None]&~np.array([n[1:4] in('Paw','Foo','Low') for n in names]),0,1)+1e-9; W=W/W.sum(1,keepdims=True); k=st(-1.75,-2.1,V[:,1])[:,None]; return W*(1-k)+one(names,'Head')*k
 def bind(o,v,near,inv,names):
     n=len(v); O=lambda q: one(names,q); T_=lambda q: np.tile(O(q),(n,1))
     if o=='Eyes': return T_('Head')

@@ -24,7 +24,7 @@ solve=Q.base
 def weights(V,names,H,T):
     W=Q.weights(V,names,H,T); p=sym(V); arm=(cone(p,(1.62,.26,4.2),EL,.5,.38)<0)|(cone(p,EL,WR,.52,.42)<0)|((p[:,0]>1.62)&(p[:,2]<3.4)&(V[:,1]<1.0)); a=np.array([n[:-1] in('Arm','Fore','Hand') for n in names]); W=W*np.where(arm[:,None],a,~a|(V[:,2:]>3.9))+1e-12; return W/W.sum(1,keepdims=True)
 def fix(V,W,names):
-    p=sym(V); k=st(5.3,5.5,V[:,2]+.35*(-V[:,1]-.5))*(p[:,0]<1.15)*st(.35,.1,V[:,1]-.6*(V[:,2]>5.7)); W=W*(1-k[:,None])+one(names,'Head')*k[:,None]
+    p=sym(V); k=st(3.5,3.8,V[:,1])[:,None]; W=W*(1-k)+one(names,'Tail4')*k; k=st(5.3,5.5,V[:,2]+.35*(-V[:,1]-.5))*(p[:,0]<1.15)*st(.35,.1,V[:,1]-.6*(V[:,2]>5.7)); W=W*(1-k[:,None])+one(names,'Head')*k[:,None]
     k=(st(.75,.5,V[:,2])*(V[:,1]<.8)*(p[:,0]>.3))[:,None]; W=W*(1-k)+np.where((V[:,0]>0)[:,None],one(names,'FootL'),one(names,'FootR'))*k; return W/W.sum(1,keepdims=True)
 def bind(o,v,near,inv,names):
     n=len(v); x,y,z=v.T; O=lambda q: one(names,q); T_=lambda q: np.tile(O(q),(n,1)); s=(x>0)[:,None]

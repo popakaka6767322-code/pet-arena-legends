@@ -4,6 +4,12 @@ import anim_bdragon as D
 from anim_bdragon import Q,BONES,wing,bite,ANIMS,SPEED
 from drake import F_,B_,HO,WS,WE,WW
 SMOOTH=4; CAM=(3.6,38)
+LIE=dict(drop=1.78,neck=30,head=16,ff=-66,bf=-56,fy=-1.0,by=-.45,tail=-8,roll=6)
+def faint(t):   # живой дракон ложится на брюхо: до земли ему дальше, чем рёбрам костяного
+    o=Q.o['fall']; Q.o['fall']=LIE
+    try: return Q.faint(t)
+    finally: Q.o['fall']=o
+ANIMS={**ANIMS,'Faint':(ANIMS['Faint'][0],faint)}
 legs=lambda p: np.minimum.reduce([cone(p,J[i],J[i+1],r,r2) for J in (F_,B_) for i,(r,r2) in enumerate(((.42,.46),(.46,.4),(.4,.4),(.6,.75)))])<0
 def weights(V,names,H,T):
     W=Q.weights(V,names,H,T); leg=np.array([Q.leg(n) for n in names]); p=sym(V); m=legs(p)&(p[:,0]>.3); W=W*np.where(m[:,None],leg|(V[:,2:]>2.3),~leg)+1e-12; k=((V[:,2]<.5)&(V[:,1]<2.7)&(p[:,0]>.4)); W[k]*=np.array([n[1:4]=='Paw' for n in names]); return W/W.sum(1,keepdims=True)

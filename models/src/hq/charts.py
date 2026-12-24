@@ -32,7 +32,9 @@ def charts(V,F,limit=.7,most=220,rounds=5,weld=None):
         for _ in range(rounds):
             own=grow(seeds,N); N=[]; S=[]
             for i in range(len(seeds)):
-                q=np.nonzero(own==i)[0]; v=(n[q]*a[q,None]).sum(0); v=v/max(np.linalg.norm(v),1e-9); N.append(v); S.append(int(q[np.argmin((1-n[q]@v)+.6*np.linalg.norm(c[q]-np.average(c[q],axis=0,weights=a[q]+1e-9),axis=1)/size)]))
+                q=np.nonzero(own==i)[0]
+                if a[q].sum()<=0: N.append(n[seeds[i]]); S.append(seeds[i]); continue
+                v=(n[q]*a[q,None]).sum(0); v=v/max(np.linalg.norm(v),1e-9); N.append(v); S.append(int(q[np.argmin((1-n[q]@v)+.6*np.linalg.norm(c[q]-np.average(c[q],axis=0,weights=a[q]+1e-9),axis=1)/size)]))
             seeds=S
         bad=1-(n*np.array(N)[own]).sum(1); new=[]
         for i in range(len(seeds)):   # кусок загибается: добавляем ещё один там, где хуже всего

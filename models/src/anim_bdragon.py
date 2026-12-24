@@ -15,15 +15,15 @@ class Dr(Quad):
         return r
 Q=Dr(B,F_,B_,{'F':[(-1.02,-.41),(.5,-.41)],'B':[(-1.02,-.41),(.5,-.41)]},
  dict(Hips=.5,Spine=.6,Chest=.6,Neck=.35,Neck2=.35,Head=.5,Tail1=.35,Tail2=.3,Tail3=.25,Tail4=.2,Tail5=.2,FUp=.3,FLow=.3,FFoot=.24,FPaw=.34,BUp=.32,BLow=.3,BFoot=.23,BPaw=.34),(3.3,2.75),(.3,-.1),(.45,.8),1.1,
- T=1.35,S=1.7,D=.66,lf=.45,lb=.38,drop=.12,toe=16,neck=.55,RT=.66,RS=2.8,RD=.29,rf=.85,rb=.7,flex=.6,hop=.24,rdrop=.18,rear=.8,duck=.5,tailz=.42,fall=dict(drop=.55,neck=34,head=-6,ff=-40,bf=-36,fy=-.6,by=-.3,tail=-2,roll=5))
+ T=1.35,S=1.7,D=.66,lf=.45,lb=.38,drop=.12,toe=16,neck=.55,RT=.66,RS=2.8,RD=.29,rf=.85,rb=.7,flex=.6,hop=.24,rdrop=.18,rear=.8,duck=.5,tailz=.42,fall=dict(drop=.55,neck=62,head=-4,ff=-40,bf=-36,fy=-.6,by=-.3,tail=-2,roll=5))
 BONES,SMOOTH=Q.BONES,1
 legs=lambda p,c=.0: np.minimum.reduce([cone(p,J[i],J[i+1],r+c,r2+c) for J in (F_,B_) for i,(r,r2) in enumerate(((.28,.3),(.32,.28),(.3,.3),(.5,.6)))])<0
 def wing(v,names):
     O=lambda q: one(names,q); L=lambda q: np.where((v[:,0]>0)[:,None],O(q+'L'),O(q+'R')); a=st(2.1,4.2,abs(v[:,0]))[:,None]; return L('Wing')*(1-a)+L('Fan')*a
 def weights(V,names,H,T):
-    W=Q.weights(V,names,H,T); leg=np.array([Q.leg(n) for n in names]); m=legs(sym(V)); W=W*np.where(m[:,None],leg|(V[:,2:]>2.6),~leg)+1e-12; k=((V[:,2]<.5)&(V[:,1]<2.6)); W[k]*=np.array([n[1:4]=='Paw' for n in names]); return W/W.sum(1,keepdims=True)
+    W=Q.weights(V,names,H,T); leg=np.array([Q.leg(n) for n in names]); m=legs(sym(V))|(V[:,2]<.5)&(V[:,1]<2.6); W=W*np.where(m[:,None],leg|(V[:,2:]>2.6),~leg)+1e-12; k=((V[:,2]<.5)&(V[:,1]<2.6)); W[k]*=np.array([n[1:4]=='Paw' for n in names]); return W/W.sum(1,keepdims=True)
 def fix(V,W,names):
-    p=sym(V); k=((p[:,1]<-2.3)&(p[:,2]>5.0)|(p[:,1]<-2.9)&(p[:,2]>4.4))*st(5.15,5.45,p[:,2]+.6*(p[:,1]<-2.95))[:]; W=W*(1-k[:,None])+one(names,'Head')*k[:,None]
+    p=sym(V); W=W*np.where(((p[:,0]>.88)&(p[:,2]<2.5)&(p[:,1]<1.2))[:,None]&np.isin(names,('Hips','Spine','Chest')),0,1)+1e-9; W=W/W.sum(1,keepdims=True); k=((p[:,1]<-2.3)&(p[:,2]>5.0)|(p[:,1]<-2.9)&(p[:,2]>4.4))*st(5.15,5.45,p[:,2]+.6*(p[:,1]<-2.95))[:]; W=W*(1-k[:,None])+one(names,'Head')*k[:,None]
     m=(np.minimum(cone(p,WS,WE,.3,.3),cone(p,WE,WW,.3,.45))<0)&(p[:,0]>.42)|((p[:,0]>1.0)&(p[:,2]>2.7)&(np.linalg.norm(p-A(*WW),axis=1)<4.8)); return np.where(m[:,None],wing(V,names),W)
 def bind(o,v,near,inv,names):
     n=len(v); T_=lambda q: np.tile(one(names,q),(n,1))

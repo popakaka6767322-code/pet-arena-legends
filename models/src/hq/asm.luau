@@ -31,6 +31,7 @@ local services = {
 		CreateSurfaceAppearanceAsync = function(_, maps) for k, c in maps do images[k] = c.object end local s = I.new("Folder") s.Name = "Surface" return setmetatable({}, { __index = function(_, k) if k == "Clone" then return function() return I.new("Folder") end end return s[k] end, __newindex = function(_, k, v) env.print(k, v) end }) end,
 	},
 	EncodingService = { DecompressBuffer = function(_, b, a) assert(a == "zstd") return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end },
+	UserInputService = { TouchEnabled = process.env.PHONE == "1", KeyboardEnabled = false },
 	RunService = { PreRender = { Connect = function() end }, Heartbeat = { Connect = function() end } },
 }
 env.Instance = { new = I.new }
@@ -39,6 +40,11 @@ env.Enum = setmetatable({ CreateContentResult = { Success = Success }, Compressi
 env.game = setmetatable({}, { __index = function(_, k) if k == "GetService" then return function(_, n) return services[n] or game:GetService(n) end end return game[k] end })
 env.task = { wait = function() waits += 1 end, spawn = task.spawn, defer = task.defer, delay = task.delay }
 env.warn = function(...) print("WARN", ...) end env.print = print
+roblox.implementMethod("RemoteFunction", "InvokeServer", function(_, species)
+	local folder, text = game:GetService("ServerStorage").Skins:FindFirstChild(species), {}
+	for i = 1, #folder:GetChildren() do text[i] = luau.load(folder:FindFirstChild(tostring(i)).Source)() end
+	return table.concat(text)
+end)
 for _, c in { "MeshPart", "Part" } do roblox.implementMethod(c, "PivotTo", function() end) end
 local function run(s)
 	local key = s:GetFullName()
