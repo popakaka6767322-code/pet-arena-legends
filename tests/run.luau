@@ -5,6 +5,7 @@ local Pets = require("../src/shared/Pets")
 local Battle = require("../src/shared/Battle")
 local Tower = require("../src/shared/Tower")
 local Daily = require("../src/shared/Daily")
+local Season = require("../src/shared/Season")
 local Shop = require("../src/shared/Shop")
 local Trade = require("../src/shared/Trade")
 local Lock = require("../src/server/Lock")
@@ -345,6 +346,54 @@ for index, location in Data.locations do
 		homes[name] = location.id
 	end
 end
+for _, name in Data.starters do
+	homes[name] = "Square"
+end
+for _, event in Data.events do
+	assert(Data.species[event.species] and not homes[event.species], `{event.id}: существо события живёт только в нём`)
+	homes[event.species] = event.id
+end
+for name in Data.species do
+	assert(homes[name], name .. ": негде встретить")
+end
+
+-- Сезонное событие
+local function on(year: number, month: number, day: number): number
+	return os.time({ year = year, month = month, day = day, hour = 12 })
+end
+local function dates(year: number, month: number, day: number): string
+	local event, start = Season.now(on(year, month, day))
+	return if event then `{event.id} {start}` else "нет"
+end
+eq(dates(2026, 12, 14), "нет", "накануне праздника")
+eq(dates(2026, 12, 15), "Winter 2026", "первый день")
+eq(dates(2027, 1, 1), "Winter 2026", "новый год, тот же праздник")
+eq(dates(2027, 2, 28), "Winter 2026", "последний день")
+eq(dates(2027, 3, 1), "нет", "праздник кончился")
+local guest = owner(1, "AshWolf")
+eq(Season.win(guest, on(2026, 11, 1)), nil, "вне праздника ничего")
+eq(guest.season, nil, "вне праздника счёта нет")
+guest.pets[1].level = 37
+local need = Data.events[1].need
+for _ = 1, need - 1 do
+	eq(Season.win(guest, on(2026, 12, 31)), nil, "рано")
+end
+local present = Season.win(guest, on(2027, 1, 2))
+eq(`{present.species} {present.level} {present.rarity}`, "Moroz 37 4", "подарок праздника по уровню отряда")
+for _ = 1, need + 1 do
+	eq(Season.win(guest, on(2027, 1, 3)), nil, "второго за сезон нет")
+end
+Season.refresh(guest, on(2027, 5, 1))
+eq(guest.season.given, true, "после праздника ничего не сбрасывается")
+Season.refresh(guest, on(2027, 12, 20))
+eq(`{guest.season.wins} {guest.season.given}`, "0 false", "через год заново")
+local crowded = owner(Pets.limit(guest), "AshWolf")
+crowded.season = { id = "Winter", year = 2026, wins = need - 1, given = false }
+local nothing, full = Season.win(crowded, on(2027, 2, 28))
+eq(nothing == nil and full, true, "коллекция полна, подарок ждёт")
+table.remove(crowded.pets)
+eq(Season.win(crowded, on(2027, 3, 5)).species, "Moroz", "место появилось, подарок пришёл и после праздника")
+
 b = Battle.new({ Pets.new("AshWolf", 2, 9) }, Pets.new("MossBoar", 2, 10), half, { health = 2, noTrap = true })
 eq(Battle.active(b, 2).health, Battle.active(b, 2).maxHealth, "хранитель начинает здоровым")
 eq(Battle.active(b, 2).maxHealth, 2 * Pets.stats(Pets.new("MossBoar", 2, 10)).health, "здоровье хранителя")

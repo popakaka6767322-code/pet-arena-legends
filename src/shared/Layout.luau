@@ -9,6 +9,7 @@ local Layout = {}
 Layout.solid = {
 	Oak = { { 2.2, 8, 2.2, 0, 4, 0, true } },
 	Pine = { { 1.4, 8, 1.4, 0, 4, 0, true } },
+	FestiveTree = { { 6.6, 12, 6.6, 0, 6, 0, true } },
 	DeadTree = { { 2, 6, 2, 0, 3, 0, true } },
 	Rocks = { { 4, 2.6, 3.2, 0, 1.2, 0 } },
 	Crag = { { 5, 7, 4, 0, 3.4, 0 } },
@@ -98,6 +99,11 @@ local function add(list, id: string, kind: string, x: number, z: number, yaw: nu
 	})
 end
 
+-- Праздничные предметы стоят, только пока идёт их событие.
+function Layout.stands(prop, event: string?): boolean
+	return prop.event == nil or prop.event == event
+end
+
 -- Кольцо предметов лицом к центру.
 local function ring(list, id: string, kind: string, x: number, z: number, radius: number, count: number, from: number?, scale: number?)
 	for index = 1, count do
@@ -184,6 +190,9 @@ do -- площадь
 	Layout.mentor = props[#props]
 	add(props, "Square", "Stall", -20, 27, -1.33)
 	Layout.stall = props[#props]
+	add(props, "Square", "FestiveTree", 25, 0, 0.8, 1.2)
+	props[#props].event = "Winter"
+	Layout.guest = { x = 17, y = Land.height(17, 5), z = 5, yaw = math.pi - 0.6 } -- существо идущего праздника
 	add(props, "Square", "TrialTower", 25, -78, math.pi - 0.31, 1.6)
 	Layout.tower = props[#props]
 	portal("Square", 0, -64, 0, Data.locations[1].id, "7CFF8A")

@@ -8,6 +8,7 @@ local Pets = require(ReplicatedStorage.Shared.Pets)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Battle = require(ReplicatedStorage.Shared.Battle)
 local Match = require(ReplicatedStorage.Shared.Match)
+local Season = require(ReplicatedStorage.Shared.Season)
 local Shop = require(ReplicatedStorage.Shared.Shop)
 local Tower = require(ReplicatedStorage.Shared.Tower)
 local Trade = require(ReplicatedStorage.Shared.Trade)
@@ -48,6 +49,7 @@ local function sendProfile(player, session)
 	board["Существа"].Value = #session.profile.pets
 	local first = Pets.find(session.profile, session.profile.team[1])
 	Daily.refresh(session.profile, os.time() // DAY_SECONDS)
+	Season.refresh(session.profile, os.time())
 	player:SetAttribute("Companion", first and first.species) -- кто идёт рядом, видят все
 	player:SetAttribute("Paint", first and first.paint)
 	player:SetAttribute("Aura", session.profile.aura)
@@ -218,6 +220,13 @@ local function train(session, xp: number, coins: number, lines: { string })
 	if gift then
 		Pets.add(profile, gift)
 		table.insert(lines, `Все задания дня! Подарок: {Data.species[gift.species].name}, ур. {gift.level}`)
+	end
+	local guest, full = Season.win(profile, os.time())
+	if guest then
+		Pets.add(profile, guest)
+		table.insert(lines, `Подарок праздника: {Data.species[guest.species].name}, ур. {guest.level}, редкость {Data.rarities[guest.rarity].name}!`)
+	elseif full then
+		table.insert(lines, "Подарок праздника ждёт: освободите место в коллекции")
 	end
 end
 

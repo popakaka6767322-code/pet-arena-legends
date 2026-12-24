@@ -197,6 +197,18 @@ function Wild.start()
 	for _, altar in Layout.altars do
 		Creature.new(altar.species, CFrame.new(altar.x, altar.y - 0.25, altar.z) * CFrame.Angles(0, altar.yaw, 0), folder)
 	end
+	local function addGuest(part) -- существо идущего праздника
+		local guest = Layout.guest
+		Creature.new(
+			part:GetAttribute("Species") :: string,
+			CFrame.new(guest.x, guest.y, guest.z) * CFrame.Angles(0, guest.yaw, 0),
+			folder
+		)
+	end
+	for _, part in CollectionService:GetTagged("Guest") do
+		addGuest(part)
+	end
+	CollectionService:GetInstanceAddedSignal("Guest"):Connect(addGuest)
 	for _, part in CollectionService:GetTagged("Wild") do
 		addWild(part)
 	end

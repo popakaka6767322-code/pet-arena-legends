@@ -15,6 +15,7 @@ local Daily = require(ReplicatedStorage.Shared.Daily)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Match = require(ReplicatedStorage.Shared.Match)
 local Pets = require(ReplicatedStorage.Shared.Pets)
+local Season = require(ReplicatedStorage.Shared.Season)
 local Exchange = require(script.Exchange)
 local Fight = require(script.Fight)
 local Market = require(script.Market)
@@ -233,8 +234,33 @@ end
 
 -- Коллекция
 
+-- Праздник: гость на площади и строка в заданиях показывают, сколько побед уже есть
+
+local function openGuest()
+	local event = Season.now(Workspace:GetServerTimeNow())
+	if not event or not profile then
+		say("Праздник закончился. До встречи в следующем году!")
+		return
+	end
+	local season = profile.season
+	openSpecies(
+		event.species,
+		if season and season.given
+			then "Уже ваш боец"
+			else `Победы: {if season then season.wins else 0} из {event.need}. Праздник до {event.last}`,
+		closeWindow
+	)
+end
+
+local function watchGuest(part: Instance)
+	(part:WaitForChild("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(openGuest)
+end
+
+local FAMILIES = { "Fire", "Water", "Air", "Earth", "Light", "Shadow" }
 local list: ScrollingFrame? = nil
 local title: TextLabel? = nil
+local chips: Frame? = nil
+local filter: { family: string?, rarity: number? } = {} -- что показывать в коллекции, пусто: всё
 
 local function drawPet(pet, order: number, parent)
 	local species = Data.species[pet.species]
@@ -328,13 +354,52 @@ local function drawPet(pet, order: number, parent)
 end
 
 local function drawPets()
-	if not list or not title or not list.Parent then
+	if not list or not title or not chips or not list.Parent then
 		return
 	end
-	title.Text = `Существа: {#profile.pets} из {Pets.limit(profile)}. Отряд {#profile.team} из {Data.teamSize}, способностей в бой до {Data.loadoutSize}`
 	Ui.clear(list)
+	local shown = 0
 	for index, pet in profile.pets do
-		drawPet(pet, if table.find(profile.team, pet.id) then index - 1000 else -index, list)
+		local family = Data.species[pet.species].family
+		if (not filter.family or filter.family == family) and (not filter.rarity or filter.rarity == pet.rarity) then
+			shown += 1
+			drawPet(pet, if table.find(profile.team, pet.id) then index - 1000 else -index, list)
+		end
+	end
+	local filtered = filter.family ~= nil or filter.rarity ~= nil
+	title.Text = `Существа: {#profile.pets} из {Pets.limit(profile)}. `
+		.. if filtered
+			then `Показано: {shown}`
+			else `Отряд {#profile.team} из {Data.teamSize}, способностей в бой до {Data.loadoutSize}`
+	if shown == 0 then
+		Ui.text({ Size = UDim2.new(1, -10, 0, 60), Text = "Таких существ у вас пока нет", TextColor3 = Ui.muted }, 18, list)
+	end
+
+	Ui.clear(chips)
+	local function chip(order: number, name: string, color: string, on: boolean, onClick: () -> ())
+		Ui.click({
+			LayoutOrder = order,
+			Size = UDim2.fromScale(((utf8.len(name) :: number) + 2) / 87, 1), -- вместе десять кнопок занимают всю ширину
+			BackgroundColor3 = if on then Color3.fromHex(color):Lerp(Color3.new(), 0.4) else Ui.button,
+			TextColor3 = if on then Ui.white else Color3.fromHex(color):Lerp(Ui.white, 0.3),
+			Text = name,
+		}, 14, chips, function()
+			onClick()
+			list.CanvasPosition = Vector2.zero
+			drawPets()
+		end)
+	end
+	for index, id in FAMILIES do
+		local on = filter.family == id
+		chip(index, Data.families[id].name, Data.families[id].color, on, function()
+			filter.family = if on then nil else id
+		end)
+	end
+	for index, rarity in Data.rarities do
+		local on = filter.rarity == index
+		chip(10 + index, rarity.name, rarity.color, on, function()
+			filter.rarity = if on then nil else index
+		end)
 	end
 end
 
@@ -364,9 +429,20 @@ local petsButton = menuButton(1, "Существа", function()
 		Size = UDim2.new(1, -90, 0, 32),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 18, frame)
-	list = Ui.make("ScrollingFrame", {
+	filter = {}
+	chips = Ui.make("Frame", {
 		Position = UDim2.fromOffset(10, 50),
-		Size = UDim2.new(1, -20, 1, -60),
+		Size = UDim2.new(1, -20, 0, 36),
+		BackgroundTransparency = 1,
+	}, frame)
+	Ui.make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0.007, 0),
+	}, chips)
+	list = Ui.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(10, 94),
+		Size = UDim2.new(1, -20, 1, -104),
 		BackgroundTransparency = 1,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -438,6 +514,9 @@ function openBook()
 		page(location.rare, `{location.name}\nредкое`, profile.known[location.rare])
 		page(location.guardian.species, `{location.name}\nхранитель`, profile.guardians[location.id])
 	end
+	for _, event in Data.events do
+		page(event.species, `{event.name}\n{event.dates}`, profile.known[event.species])
+	end
 	head.Text = `Книга существ: открыто {found} из {total}`
 end
 
@@ -456,23 +535,34 @@ menuButton(3, "Задания", function()
 		TextColor3 = Ui.gold,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 24, frame)
-	local daily = profile.daily
-	for index, task in if daily then daily.tasks else {} do
+	local daily, season = profile.daily, profile.season
+	local rows = {}
+	for _, task in if daily then daily.tasks else {} do
+		table.insert(rows, { text = Daily.describe(task), have = task.have, need = task.need })
+	end
+	local event = Season.now(Workspace:GetServerTimeNow())
+	if event and season then
+		local text = `Праздник до {event.last}: {Data.species[event.species].name}`
+		table.insert(rows, { text = text, have = season.wins, need = event.need, onClick = openGuest } :: any)
+	end
+	for index, task in rows :: { any } do
 		local done = task.have >= task.need
-		local row = Ui.make("Frame", {
-			Position = UDim2.fromScale(0.03, 0.2 + (index - 1) * 0.2),
-			Size = UDim2.fromScale(0.94, 0.17),
+		local row = Ui.click({
+			Position = UDim2.fromScale(0.03, 0.18 + (index - 1) * 0.16),
+			Size = UDim2.fromScale(0.94, 0.14),
 			BackgroundColor3 = Ui.card,
-		}, frame)
-		Ui.corner(row)
-		if done then
-			Ui.border(row, Ui.green)
+			Text = "",
+		}, 18, frame, task.onClick)
+		row.BackgroundTransparency = 0
+		if done or task.onClick then
+			Ui.border(row, if done then Ui.green else Ui.gold)
 		end
 		Ui.text({
 			Position = UDim2.fromScale(0.03, 0.1),
 			Size = UDim2.fromScale(0.72, 0.8),
-			Text = Daily.describe(task),
+			Text = task.text,
 			TextXAlignment = Enum.TextXAlignment.Left,
+			TextWrapped = true,
 		}, 18, row)
 		Ui.text({
 			Position = UDim2.fromScale(0.77, 0.1),
@@ -482,8 +572,8 @@ menuButton(3, "Задания", function()
 		}, 18, row)
 	end
 	Ui.text({
-		Position = UDim2.fromScale(0.03, 0.8),
-		Size = UDim2.fromScale(0.94, 0.16),
+		Position = UDim2.fromScale(0.03, 0.82),
+		Size = UDim2.fromScale(0.94, 0.15),
 		Text = if not daily
 			then "Задания появятся после боя с наставником"
 			elseif daily.gift then "Всё выполнено! Новые задания завтра"
@@ -724,6 +814,10 @@ for _, part in CollectionService:GetTagged("Shop") do
 	task.spawn(watchShop, part)
 end
 CollectionService:GetInstanceAddedSignal("Shop"):Connect(watchShop)
+for _, part in CollectionService:GetTagged("Guest") do
+	task.spawn(watchGuest, part)
+end
+CollectionService:GetInstanceAddedSignal("Guest"):Connect(watchGuest)
 for _, prompt in CollectionService:GetTagged("PlayerPrompt") do
 	hideOwnPrompt(prompt)
 end

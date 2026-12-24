@@ -102,6 +102,14 @@ local function repaint(color: Color3, paint, middle: number): Color3
 	return shade:Lerp(color, paint.keep)
 end
 
+-- Снег на предметах: чем ровнее место смотрит вверх, тем оно белее.
+local SNOW = { white = Color3.fromRGB(240, 246, 255) }
+
+local function snowed(color: Color3, normal: Vector3): Color3
+	local up = if normal.Magnitude > 0 then normal.Unit.Y else 0
+	return color:Lerp(SNOW.white, math.clamp((up - 0.35) / 0.4, 0, 1) * 0.92)
+end
+
 local function buildMesh(data, info, paint): MeshPart
 	local source = decode(info.data)
 	local mesh = AssetService:CreateEditableMesh()
@@ -131,18 +139,33 @@ local function buildMesh(data, info, paint): MeshPart
 			Color3.fromRGB(buffer.readu8(source, at), buffer.readu8(source, at + 1), buffer.readu8(source, at + 2))
 		middle += brightness(shades[index]) / info.verts
 	end
+	local places, normals = table.create(info.verts), table.create(info.verts)
+	for index = 0, info.verts - 1 do
+		local x, y = buffer.readi16(source, index * 6), buffer.readi16(source, index * 6 + 2)
+		places[index] = Vector3.new(x, y, buffer.readi16(source, index * 6 + 4)) / 2000
+		normals[index] = Vector3.zero
+	end
+	local function triangle(index: number)
+		local at = facesAt + index * 6
+		local a, b, c = buffer.readu16(source, at), buffer.readu16(source, at + 2), buffer.readu16(source, at + 4)
+		return a, b, c, (places[b] - places[a]):Cross(places[c] - places[a])
+	end
+	for index = 0, if paint == SNOW then info.tris - 1 else -1 do
+		local a, b, c, normal = triangle(index)
+		normals[a] += normal
+		normals[b] += normal
+		normals[c] += normal
+	end
 	local vertices, colors = table.create(info.verts), table.create(info.verts)
 	for index = 0, info.verts - 1 do
-		local vertex = mesh:AddVertex(
-			Vector3.new(
-				buffer.readi16(source, index * 6),
-				buffer.readi16(source, index * 6 + 2),
-				buffer.readi16(source, index * 6 + 4)
-			) / 2000
-		)
+		local vertex = mesh:AddVertex(places[index])
 		vertices[index] = vertex
 		if not info.glow then
-			colors[index] = mesh:AddColor(if paint then repaint(shades[index], paint, middle) else shades[index], 1)
+			local shade = shades[index]
+			colors[index] = mesh:AddColor(
+				if paint == SNOW then snowed(shade, normals[index]) elseif paint then repaint(shade, paint, middle) else shade,
+				1
+			)
 		end
 		local ids, weights = {}, {}
 		for slot = 0, 3 do
@@ -158,12 +181,16 @@ local function buildMesh(data, info, paint): MeshPart
 		end
 	end
 	for index = 0, info.tris - 1 do
-		local a = buffer.readu16(source, facesAt + index * 6)
-		local b = buffer.readu16(source, facesAt + index * 6 + 2)
-		local c = buffer.readu16(source, facesAt + index * 6 + 4)
+		local a, b, c, slope = triangle(index)
 		local face = mesh:AddTriangle(vertices[a], vertices[b], vertices[c])
 		if not info.glow then
-			mesh:SetFaceColors(face, { colors[a], colors[b], colors[c] })
+			local shown = { colors[a], colors[b], colors[c] }
+			if paint == SNOW and index >= info.flat then -- у гранёных предметов снег лежит по граням
+				for corner, vertex in { a, b, c } do
+					shown[corner] = mesh:AddColor(snowed(shades[vertex], slope), 1)
+				end
+			end
+			mesh:SetFaceColors(face, shown)
 		end
 		if index >= info.flat then
 			local normal = mesh:AddNormal()
@@ -180,7 +207,7 @@ local function buildMesh(data, info, paint): MeshPart
 	if baked then
 		mesh:Destroy()
 	end
-	look(part, if not info.glow then "FFFFFF" elseif paint then paint.glow else info.color, info.glow)
+	look(part, if not info.glow then "FFFFFF" elseif paint and paint.glow then paint.glow else info.color, info.glow)
 	part.Name = info.name
 	part.Size = Vector3.new(table.unpack(info.size))
 	part.PivotOffset = CFrame.new(-center) -- позиция части задаётся от точки между лапами
@@ -205,7 +232,9 @@ local function buildShapes(data, paint): Model
 		part.Name = tostring(index)
 		part.Size = Vector3.new(shape[12], shape[13], shape[14])
 		look(part, shape[4], shape[2])
-		if paint then
+		if paint == SNOW then
+			part.Color = part.Color:Lerp(SNOW.white, if shape[2] then 0 else 0.4)
+		elseif paint then
 			part.Color = if shape[2] then Color3.fromHex(paint.glow) else repaint(part.Color, paint, 0.4)
 		end
 		if not shape[3] then
@@ -240,7 +269,8 @@ local function load(name: string, paintId: string?)
 	end
 	entry = { ready = false } :: any
 	library[key] = entry
-	local data, paint = Creature.data(name), paintId and Shop.find(Data.paints, paintId)
+	local data = Creature.data(name)
+	local paint = if paintId == "Snow" then SNOW else paintId and Shop.find(Data.paints, paintId)
 	entry.data, entry.clips = data, {}
 	local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(name) -- у предметов движений нет
 	for clip, info in if moves then require(moves) :: any else {} do
@@ -267,6 +297,7 @@ local function load(name: string, paintId: string?)
 end
 
 -- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
+-- paint: окрас из магазина или "Snow", снег сверху.
 function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?): Model
 	local entry = load(name, paint)
 	local model = entry.template:Clone()

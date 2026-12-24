@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Data = require(ReplicatedStorage.Shared.Data)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
+local Season = require(ReplicatedStorage.Shared.Season)
 
 local VOXEL = 4
 local BOTTOM, TOP = -28, 48 -- у острова может быть своя вершина: island.top
@@ -117,6 +118,9 @@ end
 
 local function buildObstacles()
 	for _, prop in Layout.props do
+		if not Layout.stands(prop, Workspace:GetAttribute("Event")) then
+			continue
+		end
 		local base = CFrame.new(prop.x, prop.y, prop.z) * CFrame.Angles(0, prop.yaw, 0)
 		for _, solid in Layout.solid[prop.kind] or {} do
 			local size = Vector3.new(solid[1], solid[2], solid[3]) * prop.scale
@@ -210,8 +214,20 @@ function World.build(handlers)
 	pad.Duration = 0
 	pad.Parent = Workspace -- раньше рельефа: на ней можно стоять, пока острова строятся
 
+	-- shortcut: украшения ставим при запуске сервера, в уже идущей игре они не появятся и не исчезнут
+	local event = Season.now(os.time())
+	Workspace:SetAttribute("Event", event and event.id)
+
 	buildLand()
 	buildObstacles()
+
+	if event then
+		local guest = Layout.guest
+		local part = invisible("Guest", Vector3.one, CFrame.new(guest.x, guest.y + 3, guest.z), false)
+		part:SetAttribute("Species", event.species)
+		promptOn(part, "Узнать о празднике", Data.species[event.species].name, 12)
+		CollectionService:AddTag(part, "Guest") -- существо и рассказ о празднике показывает клиент
+	end
 
 	for _, altar in Layout.altars do
 		local part = invisible("Altar", Vector3.one, CFrame.new(altar.x, altar.y + 2, altar.z), false)

@@ -455,3 +455,29 @@ def win(a,r,z,h=1.0): return (r*cos(a),r*sin(a),z),h
 WIN=[win(a,5.75,8.2,1.1) for a in (-2.45,-.7,.2,1.57,2.9)]+[win(a,4.3,20,1.0) for a in (-1.57,-.5,1,2.2)]+[win(a,3.25,31,.9) for a in (-1.57,0,1.57,3.14)]
 def small(q,k): f,c,a,b,h,*z=q; return ((f[0]*k,f[1]) if isinstance(f,tuple) else (lambda p: f(p/k)*k),lambda p: c(p/k),A(*a)*k if a else 0,A(*b)*k if b else 0,h*k,*z)   # сетка хранит не больше 32 в высоту, рост даёт раскладка
 prop('TrialTower',[small(q,.6) for q in [(TW,paint(twb,(186,182,196),(232,226,220),(120,114,144),(250,246,240),(80,76,104),(2.4,2.4,2.4),k=2.),0,0,0,0,True,0),(RFS,crfs,0,0,0,0,False,0),(TRG,crg,0,0,0,0,False,0),(lambda p: mins(box(p,(0,-6.5,3.6),(1.5,.5,2.6),r=.05),crystal(p,(0,0,35.2),(0,0,38.6),.85,.5),*[ell(p,c,(.5,.5,h)) for c,h in WIN]),lambda p: mix(np.broadcast_to(C(255,206,110),p.shape).copy(),C(120,226,255),st(34,35,p[...,2])),(-7,-7.2,.8),(7,7,39),.13,900,True,1)]],area=9.,most=40)
+# новогодняя ель: заснеженная, со стеклянными шарами, гирляндой и ледяной звездой, под ней подарки
+def firsnow(p):
+    q=p.reshape(-1,3); base=leafy(((20,62,64),(44,112,84),(120,180,120)),5,1.4)(pinel,2.5,15)(q); e=.16; N=np.stack([pinel(q+e*np.eye(3)[i])-pinel(q-e*np.eye(3)[i]) for i in range(3)],-1); N/=np.maximum(np.linalg.norm(N,axis=-1,keepdims=True),1e-6)
+    return mix(base,C(240,246,255),st(.28,.62,N[:,2]+.5*(noise(q*1.6,7)-.5))).reshape(p.shape)
+TIER=[(3.0,3.5,4.2),(5.6,2.9,3.9),(8.0,2.3,3.6),(10.2,1.7,3.2)]; BALL=[]
+for i,(z,r,h) in enumerate(TIER):
+    for j in range(9-i): a=2*np.pi*(j+.5*(i%2))/(9-i); k=.2+.14*(j%2); rr=r*(1-k)**1.1*1.06; BALL.append((cos(a)*rr,sin(a)*rr,z+h*k-.12,(i+j)%3))
+def balls(n): return lambda p: mins(*[ell(p,b[:3],(.3,.3,.3)) for b in BALL if b[3]==n])
+GAR=[]
+for t in np.linspace(0,1,74): i=min(3,int(t*4)); f=t*4-i; z,r,h=TIER[i]; k=.12+.5*f; a=t*2*np.pi*4.6; rr=r*(1-k)**1.1*1.13+.03; GAR.append((cos(a)*rr,sin(a)*rr,z+h*k))
+def garland(p):
+    d=np.full(p.shape[:-1],9.)
+    for g in GAR: d=np.minimum(d,np.linalg.norm(p-A(*g),axis=-1)-.13)
+    return d
+star=lambda p: mins(*[crystal(p,(0,0,15.6),(sin(radians(a))*L,0,15.6+cos(radians(a))*L),.24,.8) for a,L in ((0,1.7),(60,1.2),(120,1.2),(180,.9),(240,1.2),(300,1.2))])
+GIFT=[((2.6,-2.0,.62),(.75,.65,.62),18,0),((-2.4,-2.3,.8),(.62,.62,.8),-24,1),((.4,-3.3,.45),(.85,.55,.45),6,2),((3.4,.6,.5),(.55,.7,.5),40,1),((-3.5,.3,.55),(.6,.6,.55),12,0)]
+def gifts(n): return lambda p: mins(*[box(p,c,h,(0,0,r)) for c,h,r,k in GIFT if k==n])
+def bows(p):
+    d=np.full(p.shape[:-1],9.)
+    for c,h,r,k in GIFT:
+        d=mins(d,box(p,c,(h[0]+.03,.1,h[2]+.03),(0,0,r)),box(p,c,(.1,h[1]+.03,h[2]+.03),(0,0,r))); q=(p-A(*c)-A(0,0,h[2]))@R((0,0,r))
+        for s in (1,-1): d=np.minimum(d,ell(q,(.2*s,0,.12),(.22,.1,.13),(0,-24*s,0)))
+    return d
+BB=((-4.4,-4.4,2.2),(4.4,4.4,14.)); GB=((-4.6,-4.4,-.1),(4.6,1.6,2.1))
+prop('FestiveTree',[(pinew,paint(pinew,*BARK,k=1.5),(-2.2,-2.2,-.3),(2.2,2.2,4.6),.13,300,False,0),(pinel,firsnow,(-4.6,-4.6,1.8),(4.6,4.6,15.6),.2,2400,False,0)]
+ +[(balls(n),flat_(c),*BB,.12,560,False,0) for n,c in enumerate(((214,46,60),(250,196,84),(86,140,240)))]+[(gifts(n),flat_(c),*GB,.08,120,True,0) for n,c in enumerate(((190,40,58),(62,104,206),(48,140,96)))]+[(bows,flat_((255,214,110)),*GB,.055,700,False,0),(garland,flat_((255,214,120)),*BB,.07,1300,False,1),(star,flat_((150,232,255)),(-1.6,-.5,14.4),(1.6,.5,17.6),.06,260,True,1)])

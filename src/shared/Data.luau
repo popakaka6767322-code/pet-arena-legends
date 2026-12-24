@@ -551,6 +551,22 @@ Data.species = {
 			{ name = "Падение неба", power = 2, accuracy = 0.9, effect = "stun", drain = 0.5, cooldown = 3, fx = "slam" }
 		),
 	},
+	Moroz = {
+		name = "Мороз-воевода",
+		family = "Water",
+		health = 66,
+		power = 12,
+		speed = 9,
+		about = "Приходит с первым снегом и уходит с последним. Подарки приносит тем, кто умеет драться.",
+		abilities = kit(
+			{ name = "Удар посохом", power = 1, fx = "slam" },
+			{ name = "Студёный ветер", power = 0.7, effect = "weaken", fx = "storm" },
+			{ name = "Ледяной каток", effect = "haste", fx = "aura" },
+			{ name = "Горячий сбитень", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Ледяные копья", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Трескучий мороз", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
+		),
+	},
 }
 Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
 
@@ -605,6 +621,12 @@ Data.locations = {
 		rare = "MoonUnicorn",
 		guardian = { species = "SkyDragon", level = 100, health = 2.5, abilities = { 1, 2, 3, 4, 5 } },
 	},
+}
+
+-- Сезонные события. from и to: месяц и день одним числом, 1215 это 15 декабря. need: сколько боёв выиграть.
+-- Существо события в локациях не живёт: после праздника его можно только выменять.
+Data.events = {
+	{ id = "Winter", name = "Праздник Мороза", from = 1215, to = 228, dates = "15.12 – 28.02", last = "28 февраля", species = "Moroz", need = 30 },
 }
 
 function Data.location(id: string)

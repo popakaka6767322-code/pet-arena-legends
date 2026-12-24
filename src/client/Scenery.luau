@@ -40,7 +40,11 @@ local LIGHTS = { -- высота, вынос, цвет, дальность
 	SkyTemple = { 5, 0, Color3.fromRGB(150, 220, 255), 34 },
 	Astrolabe = { 9, 0, Color3.fromRGB(170, 230, 255), 40 },
 	Obelisk = { 8, 0, Color3.fromRGB(255, 200, 100), 14 },
+	FestiveTree = { 9, 7, Color3.fromRGB(255, 214, 140), 34 },
 }
+
+local WINTER = Workspace:GetAttribute("Event") == "Winter" -- на площади лежит снег
+local WARM = { Mentor = true, FestiveTree = true } -- наставник отряхивается, на ели снег уже нарисован
 
 local folder = Instance.new("Folder")
 folder.Name = "Scenery"
@@ -53,7 +57,8 @@ for id in Land.islands do
 end
 
 local function place(id: string, kind: string, at: CFrame, scale: number, tint: string?)
-	local model = Creature.still(kind, at, tint and Color3.fromHex(tint))
+	local snow = if WINTER and id == "Square" and not WARM[kind] then "Snow" else nil
+	local model = Creature.still(kind, at, tint and Color3.fromHex(tint), snow)
 	if scale ~= 1 then
 		model.WorldPivot = at
 		model:ScaleTo(scale)
@@ -132,7 +137,29 @@ local MOODS = {
 		motes = Color3.fromRGB(255, 240, 180),
 	},
 }
+if WINTER then
+	MOODS.Square = {
+		light = {
+			ClockTime = 16.6,
+			Brightness = 2.2,
+			Ambient = Color3.fromRGB(104, 116, 152),
+			OutdoorAmbient = Color3.fromRGB(134, 148, 186),
+		},
+		air = { Density = 0.36, Haze = 1.8, Color = Color3.fromRGB(214, 228, 246), Decay = Color3.fromRGB(150, 168, 205) },
+		motes = Color3.fromRGB(210, 236, 255),
+	}
+end
 local plain = { light = {}, air = {} }
+
+-- Снег на земле. Цвет земли у Roblox общий для всей карты, поэтому у этого игрока он белый, пока он на площади.
+local ground = {}
+local function whiten(on: boolean)
+	for _, name in { "Grass", "LeafyGrass", "Ground" } do
+		local material = (Enum.Material :: any)[name]
+		ground[name] = ground[name] or Workspace.Terrain:GetMaterialColor(material)
+		Workspace.Terrain:SetMaterialColor(material, if on then Color3.fromRGB(236, 242, 252) else ground[name])
+	end
+end
 
 local function followMood()
 	local air = Lighting:WaitForChild("Atmosphere")
@@ -165,6 +192,17 @@ local function followMood()
 	})
 	motes.Enabled = false
 	motes.Parent = cloud
+	local snow = Instance.new("ParticleEmitter")
+	snow.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	snow.Rate = if WINTER then 130 else 0
+	snow.Lifetime = NumberRange.new(4, 6)
+	snow.Speed = NumberRange.new(3, 5)
+	snow.EmissionDirection = Enum.NormalId.Bottom
+	snow.SpreadAngle = Vector2.new(25, 25)
+	snow.Size = NumberSequence.new(0.22)
+	snow.LightEmission = 0.5
+	snow.Enabled = false
+	snow.Parent = cloud
 	cloud.Parent = folder
 	local current = nil
 	while true do
@@ -185,6 +223,10 @@ local function followMood()
 				TweenService:Create(Lighting, info, look.light):Play()
 				TweenService:Create(air, info, look.air):Play()
 				motes.Enabled = mood ~= nil
+				if WINTER then
+					snow.Enabled = id == "Square"
+					whiten(id == "Square")
+				end
 				if mood then
 					motes.Color = ColorSequence.new(mood.motes)
 				end
@@ -273,7 +315,12 @@ function Scenery.build()
 	task.spawn(followMood)
 	buildGates()
 	-- сначала площадь: игрок появляется там
-	local props = table.clone(Layout.props)
+	local props = {}
+	for _, prop in Layout.props do
+		if Layout.stands(prop, Workspace:GetAttribute("Event")) then
+			table.insert(props, prop)
+		end
+	end
 	table.sort(props, function(a, b)
 		return a.x * a.x + a.z * a.z < b.x * b.x + b.z * b.z
 	end)
