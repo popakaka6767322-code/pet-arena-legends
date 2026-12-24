@@ -3,7 +3,7 @@ from biped import *
 tau=2*np.pi; S=lambda t,k=1,p=0: sin(tau*(k*t+p)); C=lambda t,p=0,k=1: cos(tau*k*(t-p)); env=lambda t,a,b,c,d: st(a,b,t)*st(d,c,t); hop=lambda t,a,b: max(0,sin(np.pi*np.clip((t-a)/(b-a),0,1)))
 W=lambda *v: A(*v[:5],*(v[5] if len(v)>5 and v[5] else (0,0,1)),*(v[6:] if len(v)>6 else (0,)),*([0]*(12-5-3-max(1,len(v)-6))),1 if len(v)>5 and v[5] else 0)   # (o,f,u,r,локоть,(оружие),пальцы,изгиб,увод,разворот)
 READY={'sword':W(.30,.55,-.72,.74,28,(-.15,.80,.62)),'axe':W(.42,.42,-.80,.80,30,(.12,.42,.90)),'club':W(.45,.38,-.82,.86,30,(.12,.80,.45)),'staff':W(.42,.72,-.42,.74,22,(0,.06,1)),'spear':W(.38,.42,-.80,.76,26,(-.02,.80,.62)),
- 'bow':W(.38,.50,-.78,.84,26,(.0,.42,.92)),'shield':W(.30,.72,-.52,.66,34,(.42,.90,.05)),'claw':W(.50,.34,-.82,.84,38,None,.15,-6),'fist':W(.50,.26,-.86,.88,36,None,.55)}
+ 'bow':W(.46,.34,-.84,.90,30,(.42,.86,.22)),'shield':W(.30,.72,-.52,.66,34,(.42,.90,.05)),'claw':W(.50,.34,-.82,.84,38,None,.15,-6),'fist':W(.50,.26,-.86,.88,36,None,.55)}
 def MOVES(Q):
     o=Q.o; u=Q.H0; hv=o.get('heavy',0.); fly=o.get('fly',0.); w=o['weap']; off=o.get('off','claw'); H='L' if w=='bow' else 'R'; N='R' if H=='L' else 'L'; legs=bool(Q.LEG); kn=o.get('style',w); lean=o.get('lean',0); jaw=o.get('jaw',1.)
     base={H:READY[w].copy(),N:READY[off].copy()}

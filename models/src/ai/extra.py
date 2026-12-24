@@ -1,12 +1,12 @@
 # extra.py: добавки к общим движениям: крылья, рога, лишние головы, полёт
 from beast import *
 tau=2*np.pi; env=lambda t,a,b,c,d: st(a,b,t)*st(d,c,t)
-def wings(M,fold=58,side=False,fly=(),names=('WingA','WingB','WingC'),idle=.0,up=0.,beat=1.):
+def wings(M,fold=58,side=False,fly=(),names=('WingA','WingB','WingC'),idle=.0,up=0.,beat=1.,amp=1.,beats=dict(Idle=1,Walk=1,Run=1)):
     """fold: на сколько градусов сложены за спину; side: крылья уже стоят вдоль спины и в деле разворачиваются в стороны; fly: движения, в которых существо летит."""
     tri=(fold,fold*.45,fold*.4); spr=(-14,-64,-22)
     def pose(kind,t):   # раскрыто (0..1), взмах вверх в градусах, наклон кромки, подгиб на обратном ходе
         c=lambda p=0,k=1: cos(tau*(k*t-p)); T9=(0,.16,.27,.38,.45,.56,.70,.84,1); k=lambda T,*v: flow(t,T,v)
-        if kind in fly: q=max(0,sin(tau*(t-.52))); return 1,6+(44 if kind!='Idle' else 34)*c(),-10*sin(tau*t),q
+        if kind in fly: n=beats[kind]; q=max(0,sin(tau*(n*t-.52))); return 1,6+(44 if kind!='Idle' else 34)*amp*c(0,n),-10*amp*sin(tau*n*t),q*amp
         if kind=='Idle': a=env(t,.44,.52,.6,.7); return .1+idle+.04*c(0,3)+.75*a,3*c(.1,3)+16*a*sin(tau*(t-.44)/.13),0,0
         if kind=='Walk': return .08+idle+.04*c(.1,2),3.5*c(.15,2),0,0
         if kind=='Run': return .3+idle+.12*c(.3),12*c(.35),0,0
@@ -58,6 +58,16 @@ def heads(M):   # боковые головы цербера живут сами
             for q,d,x in (('L',.055,1),('R',.1,-1)):
                 o=f((t-d)%1 if loop else max(0,min(1,(t-d)/(1-d))))[0]; n,h=A(*(*np.atleast_1d(o.get('Neck',0)),0,0)[:3]),A(*(*np.atleast_1d(o.get('Head',0)),0,0)[:3]); w=1 if loop else 4*t*(1-t)
                 L['SNeck'+q]=tuple(n*A(.8,.5,.55)+A(3*sin(tau*(3*t+d*3)),0,x*(4+6*sin(tau*(t+d*4))))*w); L['SHead'+q]=tuple(h*A(.8,.6,.55)+A(3*sin(tau*(2*t+d*5)),0,x*(3+9*sin(tau*(2*t+d*2))))*w); L['SJaw'+q]=np.atleast_1d(o.get('Jaw',0))[0]*.9+(5*max(0,sin(tau*(4*t+d*6)))*w)
+            return (L,*r[1:])
+        return g
+    return {k:(s,put(k,s,f)) for k,(s,f) in M.items()}
+def moth(M):   # четыре жёстких крыла бабочки: частый мелкий взмах, в деле раскрываются шире
+    hz=dict(Idle=2.9,Walk=3.6,Run=5.)
+    def put(kind,sec,f):
+        n=max(1,round(hz.get(kind,5.)*sec)); w=lambda t: dict(Idle=0,Walk=.15,Run=.35).get(kind,.8*env(t,0,.2,.75,1)); die=kind=='Faint'
+        def g(t):
+            r=f(t); L=dict(r[0]); e=w(t); k=1-st(.1,.45,t) if die else 1; b=sin(tau*n*t)*(15+8*e)*k; a=cos(tau*n*t)*8*k; fold=-38*st(.3,.6,t) if die else 0
+            for q,m in (('L',1),('R',-1)): L['WingA'+q]=(-a*.5,-m*(4+6*e),m*(8+b-16*e+fold)); L['WingB'+q]=(a*.4,m*(3+4*e),m*(6+b*.8-10*e+fold))
             return (L,*r[1:])
         return g
     return {k:(s,put(k,s,f)) for k,(s,f) in M.items()}

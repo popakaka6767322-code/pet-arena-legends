@@ -29,7 +29,8 @@ APART=getattr(a,'APART',lambda p,q: False); FAR=np.array([[hop(p,q)>=5 or APART(
 def split(o,L):                # разрезаем слипшееся: кулак и бедро, пальцы двух лап
     import bmesh
     b=bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table(); f=[f for f in b.faces if any(FAR[L[p.index],L[q.index]] for p in f.verts for q in f.verts)]
-    if f: bmesh.ops.delete(b,geom=f,context='FACES'); b.to_mesh(o.data); print('CUT',o.name,len(f))
+    if f:
+        from collections import Counter; print('CUT',o.name,len(f),Counter('-'.join(sorted({names[L[p.index]] for p in g.verts})) for g in f).most_common(4)); bmesh.ops.delete(b,geom=f,context='FACES'); b.to_mesh(o.data)
     b.free()
 L=fix(V,W,names).argmax(1); E=E[~FAR[L[E[:,0]],L[E[:,1]]]]; deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
 for _ in range(a.SMOOTH):      # сглаживаем веса по сетке, чтобы сгибы не ломались

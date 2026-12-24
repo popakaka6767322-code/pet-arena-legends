@@ -14,6 +14,7 @@ V3=lambda v: A(*(*np.atleast_1d(v),0,0)[:3])
 def turn(a,b):   # поворот, переводящий направление a в b
     a,b=a/np.linalg.norm(a),b/np.linalg.norm(b); v=np.cross(a,b); c=a@b; K=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]); return np.eye(3)+K+K@K/(1+c+1e-9)
 LOOP=('Idle','Walk','Run')
+def _clip(k): s,m=_job; sec,f=m[k]; N=round(sec*FPS); g=s.play(k,sec,f); return [g(i/N) for i in range(N+1)]
 class Beast(Quad):
     """scap: верх лопатки (x>0); spring: {начало имени кости: (частота Гц, затухание, снос ветром, дрожь)}; soft: {кость: (частота, затухание)} запаздывание тела;
     stretch: языки пламени, которые ещё и вытягиваются; stand: как стоят лапы в покое."""
@@ -44,7 +45,7 @@ class Beast(Quad):
             for a,b_,c in (('Low','Up',0),('Foot','Low',1),('Paw','Foot',2)): P[k+a+q]=P[k+b_+q]+D[k+b_+q]@(J[c+1]-J[c])
         return D,P
     def play(s,kind,sec,f):   # весь ролик сразу: сперва поза по ключам, потом запаздывание, потом пружины
-        HZ=120; N=round(sec*FPS); sub=HZ//FPS; M=N*sub; loop=kind in LOOP; B=s.BONES; dt=1/HZ; tau=2*np.pi
+        HZ=s.o.get('HZ',120); N=round(sec*FPS); sub=HZ//FPS; M=N*sub; loop=kind in LOOP; B=s.BONES; dt=1/HZ; tau=2*np.pi
         raw=[f(i/M) for i in range(M+1)]; X={n:np.array([V3(r[0].get(n,0)) for r in raw]) for n in s.names}; X.update({n:np.array([r[0][n] for r in raw],float) for n in getattr(s,'chan',())})
         if kind not in('Walk','Run'):
             for r in raw:
@@ -92,7 +93,7 @@ class Beast(Quad):
                 if n not in st_: st_[n]=[tip.copy(),np.zeros(3),p]
                 x,v,p0=st_[n]; pv=(p-p0)/dt if j else np.zeros(3); F=A(noise(c,0,t)*.8,wind*sp+noise(c,1,t)*.5*(1+.05*sp),noise(c,2,t)*.7)*A(sha,1 if wind else sha,sha) if sha or wind else 0
                 v=v+dt*(w*w*(tip+(F*L if sha or wind else 0)-x)-2*ze*w*(v-(.35 if wind else .8)*pv)); x=x+dt*v
-                fl=G and {'Tail':s.o.get('tailr',.16),'Wing':.2}.get(n[:4])      # хвост и крылья ложатся на землю, а не проваливаются
+                fl=G and {'Tail':s.o.get('tailr',.16),'Wing':.2,'Cape':s.o.get('capr',.1),'Coat':s.o.get('capr',.1)}.get(n[:4],.1)      # хвост, крылья и плащ ложатся на землю, а не проваливаются
                 if fl and x[2]<fl: x[2]=fl; v[2]=max(0,v[2])
                 y=x-p; y=y/np.linalg.norm(y); T_=Dt@(u/L)
                 if y@T_<.34: a=y-T_*(y@T_); a/=np.linalg.norm(a)+1e-9; y=T_*.34+a*.94     # не дальше 70 градусов от своей позы
@@ -101,7 +102,12 @@ class Beast(Quad):
             if j>=w0 and i%sub==0: res[i//sub]=(D,r[1],{k:v for k,v in sh.items() if k in s.FALL})
         if loop: res[N]=res[0]
         return lambda t: res[int(round(t*N))]
-    def film(s,moves,only=None): return {k:(sec,s.play(k,sec,f)) for k,(sec,f) in moves.items() if not only or k in only}
+    def film(s,moves,only=None):
+        mv={k:v for k,v in moves.items() if not only or k in only}
+        if s.o.get('HZ',120)==120: return {k:(sec,s.play(k,sec,f)) for k,(sec,f) in mv.items()}
+        import multiprocessing as mp; global _job; _job=(s,mv); L=sorted(mv,key=lambda k:-mv[k][0])      # двуногие считаются дольше: ролики по процессам
+        with mp.get_context('fork').Pool(min(4,len(L))) as p: R=dict(zip(L,p.map(_clip,L,chunksize=1)))
+        return {k:(mv[k][0],(lambda t,r=R[k]: r[min(len(r)-1,int(round(t*(len(r)-1))))])) for k in mv}
     def weights(s,V,names,H,T):
         W=super().weights(V,names,H,T)
         for q,x in (('L',1),('R',-1)):

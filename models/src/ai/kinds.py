@@ -23,10 +23,12 @@ def make(n):
         from skin import voxel_weights
         o=getattr(cf,'own',None); skin['W']=voxel_weights(cloud,V,names,seg(),{**TORSO,**getattr(cf,'SOFT',{})},getattr(cf,'RES',150),{b:v*K for b,v in getattr(cf,'BIAS',{}).items()},(lambda C,nm,k:o(cf.back(C),nm,k)) if o else None,getattr(cf,'SHARP',())); return skin['W']
     return dict(BONES=Q.BONES,SMOOTH=0,FALL=Q.FALL,SPEED=Q.SPEED,FPS=30,Q=Q,seg=seg,weights=weights,fix=lambda V,W,names:W,APART=getattr(cf,'APART',lambda p,q: p[:5] in('WingB','WingC') and q[:4]!='Wing'),ANIMS=Q.film(moves,only.split(',') if only else None))
-def guard(Q,cf,cloud,skip):   # точки поверхности по костям: ими проверяем, что тело не уходит под землю
+def guard(Q,cf,cloud,skip,shape=False):   # точки поверхности по костям: ими проверяем, что тело не уходит под землю
     P=cloud[np.random.default_rng(2).choice(len(cloud),14000)]; N=[n for n in Q.BONES]; d=[]
     for n in N:
-        _,h,t=Q.BONES[n]; h,t=A(*h),A(*t); u=t-h; k=np.clip(((P-h)@u)/(u@u),0,1); d.append(np.linalg.norm(P-h-k[:,None]*u,axis=1))
+        e=[]
+        for h,t in [Q.BONES[n][1:]]+([(cf.to(a),cf.to(c)) for a,c in getattr(cf,'SHAPE',{}).get(n,())] if shape else []): h,t=A(*h),A(*t); u=t-h; k=np.clip(((P-h)@u)/(u@u),0,1); e.append(np.linalg.norm(P-h-k[:,None]*u,axis=1))
+        d.append(np.min(e,0))
     k=np.argmin(d,0); Q.guard={n:P[k==i] for i,n in enumerate(N) if (k==i).any() and not n.startswith(skip)}
 def quad(cf,cloud):   # четвероногий: BODY, F и B в клетках картинки
     from beast import Beast; from wolfmoves import MOVES; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]
@@ -41,3 +43,23 @@ def quad(cf,cloud):   # четвероногий: BODY, F и B в клетках
     if W.pop('fly',0): M.update(extra.flying(Q,1.7)); W['fly']=('Walk','Run')
     if W: M=extra.wings(M,**W)
     return Q,M
+def biped(cf,cloud):   # двуногий или парящий: суставы рук и ног в клетках картинки, MOVE задаёт оружие, вес и походку
+    from biped import Biped,soles; from bipmoves import MOVES; import extra; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]; v=cf.MOVE; h=v.get('heavy',0); moth=getattr(cf,'MOTH',False)
+    B={b:(p,tuple(cf.to(a)),tuple(cf.to(c))) for b,(p,a,c) in cf.BODY.items()}; leg=up(cf.LEG) if cf.LEG else None
+    o=dict(HZ=60,weap='claw',off='claw',heavy=0,T=1.1,S=.84,D=.6,L=.13-.03*h,drop=.045,RT=.62,RS=.9,RD=.36,RL=.32-.08*h,rdrop=.09,hop=.065-.03*h); o.update(v)
+    sp={'Tail':(3.2,.6,0,.02),'Cape':(2.3,.55,.05,.05),'Coat':(2.6,.6,.015,.03),'Sk':(3.4,.6,.02,.03),'Ear':(7,.6,0,0),'Lamp':(2.4,.3,0,0)}
+    if not moth: sp.update(WingB=(6,.6,0,0),WingC=(4.5,.55,0,0))
+    sp.update(getattr(cf,'SPRING',{})); Q=Biped(B,leg,{'L':up(cf.ARML),'R':up(cf.ARMR)},soles(cloud,leg,o.get('digi',False),10*K) if leg else {},cf.WEAP,o.get('digi',False),sp,{'Spine':(7,.7),'Chest':(6,.65),'Neck':(5,.55),'Head':(4.6,.5),'Jaw':(8,.6)},**{k:x for k,x in o.items() if k!='digi'})
+    for q,J in (('L',cf.ARML),('R',cf.ARMR)):      # крайние точки оружия, щита или пальцев относительно запястья
+        E=[p for seg in cf.SHAPE.get('Hand'+q,()) for p in seg]; w=cf.to(J[3]); Q.tips[q]=[(A(*cf.to(p))-w,o.get('wr',.12)) for p in E] or [(A(*cf.to(p))-w,o.get('fr',.12)) for p in J[4:6]]
+    guard(Q,cf,cloud,('BFoot','BPaw','Tail','Ear','Wing','Cape','Coat','Sk','Lamp','Hand','Fing','Tip','Thumb'),True); M=MOVES(Q); W=dict(getattr(cf,'WINGS',{}))
+    if moth: M=extra.moth(M)
+    if W: M=extra.wings(M,**W)
+    return Q,M
+def bird(cf,cloud):
+    from biped import Biped,soles; from birds import MOVES; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]; leg=up(cf.LEG); o=dict(HZ=60,u=leg[0][2]); o.update(cf.MOVE)
+    Q=Biped({b:(p,tuple(cf.to(a)),tuple(cf.to(c))) for b,(p,a,c) in cf.BODY.items()},leg,{},soles(cloud,leg,True,10*K),{},True,{'Tail':(4,.6,0,0),'WingB':(7,.65,0,0),'WingC':(5.5,.6,0,0)},{'Spine':(7,.7),'Chest':(6,.65),'Neck':(5,.6),'Head':(5,.6),'Jaw':(8,.6)},**o)
+    guard(Q,cf,cloud,('BFoot','BPaw','BLow','Tail','WingB','WingC'),True); return Q,MOVES(Q)
+def serp(cf,cloud):
+    from serp import Serp,MOVES; K=cf.K; B={b:(p,tuple(cf.to(a)),tuple(cf.to(c))) for b,(p,a,c) in cf.BODY.items()}; S=[n for n in B if n[0]=='S']; o=dict(HZ=60); o.update({k:v for k,v in cf.MOVE.items() if k!='rad'})
+    Q=Serp(B,dict(zip(S,[r*K for r in cf.MOVE['rad']])),{},{**{n:(6-.35*i,.65) for i,n in enumerate(n for n in B if n[0]=='N')},'Head':(5,.6),'Jaw':(8,.6),**{n:(6,.8) for n in S}},**o); guard(Q,cf,cloud,('Root',),True); return Q,MOVES(Q)
