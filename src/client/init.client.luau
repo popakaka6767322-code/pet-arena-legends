@@ -13,10 +13,12 @@ local Workspace = game:GetService("Workspace")
 local Data = require(ReplicatedStorage.Shared.Data)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Layout = require(ReplicatedStorage.Shared.Layout)
+local Match = require(ReplicatedStorage.Shared.Match)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Exchange = require(script.Exchange)
 local Fight = require(script.Fight)
 local Market = require(script.Market)
+local Music = require(script.Music)
 local Scenery = require(script.Scenery)
 local Ui = require(script.Ui)
 local Wild = require(script.Wild)
@@ -51,6 +53,17 @@ local purse = Ui.text({
 	Visible = false,
 }, 16, Ui.gui)
 Ui.corner(purse)
+
+local musicButton = Ui.click({
+	Position = UDim2.new(0.79, -120, 0, 46),
+	Size = UDim2.fromOffset(120, 30),
+	BackgroundTransparency = 0.25,
+	BackgroundColor3 = Ui.panel,
+	Text = "",
+	Visible = false,
+}, 14, Ui.gui, function()
+	ProfileEvent:FireServer("quiet", not profile.quiet)
+end)
 
 local toast = Ui.text({
 	AnchorPoint = Vector2.new(0.5, 0),
@@ -328,7 +341,7 @@ end
 local menu = Ui.make("Frame", { -- внизу посередине: слева джойстик, справа прыжок, сверху чат и список игроков
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -8),
-	Size = UDim2.fromOffset(464, 46),
+	Size = UDim2.fromOffset(500, 46),
 	BackgroundTransparency = 1,
 	Visible = false,
 }, Ui.gui)
@@ -339,7 +352,7 @@ Ui.make("UIListLayout", {
 	Padding = UDim.new(0, 8),
 }, menu)
 local function menuButton(order: number, words: string, onClick: () -> ()): TextButton
-	local button = Ui.click({ LayoutOrder = order, Size = UDim2.fromOffset(110, 46), Text = words }, 18, menu, onClick)
+	local button = Ui.click({ LayoutOrder = order, Size = UDim2.fromOffset(93, 46), Text = words }, 18, menu, onClick)
 	Ui.border(button)
 	return button
 end
@@ -493,12 +506,118 @@ local function watchShop(part: Instance)
 	(part:WaitForChild("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(openMarket)
 end
 
+-- Арена: поиск соперника по уровню
+
+local me = Players.LocalPlayer
+local arenaFrame: Frame? = nil
+
+local function drawArena()
+	local frame = arenaFrame
+	if not frame or not frame.Parent then
+		return
+	end
+	Ui.clear(frame.Page)
+	local page, seeking, team = frame.Page, me:GetAttribute("Seek"), {}
+	for index, id in profile.team do
+		team[index] = Pets.find(profile, id)
+		Ui.portrait(team[index].species, {
+			Position = UDim2.fromScale((index - 1) * 0.16, 0),
+			Size = UDim2.fromScale(0.16, 0.5),
+		}, page, team[index].paint)
+	end
+	local level, others = Match.level(team), 0
+	for _, player in Players:GetPlayers() do
+		others += if player ~= me and player:GetAttribute("Seek") then 1 else 0
+	end
+	local near, far = Match.range(level, 0), Match.range(level, Match.widen)
+	local problem = if not profile.tutorial
+		then "Арена откроется после боя с наставником"
+		elseif #team < Data.teamSize then `Нужен полный отряд: существ сейчас {#team} из {Data.teamSize}`
+		else nil
+	for index, line in
+		{
+			`Рейтинг: {profile.rating}`,
+			`Уровень отряда: {level}`,
+			`Соперник: ±{near} ур., через {Match.widen} с ±{far}`,
+			`Сейчас ищут ещё: {others}`,
+		}
+	do
+		Ui.text({
+			Position = UDim2.fromScale(0.51, (index - 1) * 0.125),
+			Size = UDim2.fromScale(0.49, 0.11),
+			Text = line,
+			TextColor3 = if index == 1 then Ui.gold else Ui.white,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, if index == 1 then 22 else 16, page)
+	end
+	Ui.text({
+		Position = UDim2.fromScale(0, 0.54),
+		Size = UDim2.fromScale(1, 0.2),
+		Text = problem
+			or if seeking
+				then "Ищем. Окно можно закрыть: гуляйте, ловите, сражайтесь. Дуэль начнётся сама, как только найдётся соперник"
+				else "Дуэль меняет рейтинг. Опыта и монет за неё нет, существа не теряются",
+		TextColor3 = if problem then Ui.gold else Ui.muted,
+		TextWrapped = true,
+	}, 17, page)
+	Ui.click(
+		{
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.fromScale(0.5, 0.2),
+			BackgroundColor3 = if seeking then Ui.red else Ui.green,
+			Text = if seeking then "Отменить поиск" else "Найти соперника",
+		},
+		22,
+		page,
+		if seeking or not problem
+			then function()
+				ProfileEvent:FireServer("seek", not seeking)
+			end
+			else nil
+	)
+end
+
+local arenaButton = menuButton(5, "Арена", function()
+	local frame = openWindow(UDim2.fromScale(0.8, 0.8))
+	arenaFrame = frame
+	Ui.text({
+		Position = UDim2.fromScale(0.03, 0.03),
+		Size = UDim2.new(0.94, -56, 0.12, 0),
+		Text = "Арена призывателей",
+		TextColor3 = Ui.gold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, 24, frame)
+	Ui.make("Frame", {
+		Name = "Page",
+		Position = UDim2.fromScale(0.03, 0.18),
+		Size = UDim2.fromScale(0.94, 0.78),
+		BackgroundTransparency = 1,
+	}, frame)
+	drawArena()
+end)
+
+local function followSeek(player: Player)
+	player:GetAttributeChangedSignal("Seek"):Connect(function()
+		if player == me then
+			arenaButton.Text = if me:GetAttribute("Seek") then "Ищем…" else "Арена"
+			arenaButton.BackgroundColor3 = if me:GetAttribute("Seek") then Ui.green else Ui.button
+		end
+		drawArena()
+	end)
+end
+Players.PlayerAdded:Connect(followSeek)
+for _, player in Players:GetPlayers() do
+	followSeek(player)
+end
+
 -- Чат, список игроков и джойстик рисуются поверх окон, поэтому на это время прячем их.
 function refreshHud()
 	local free = not (Fight.active or window)
 	menu.Visible = free and profile ~= nil and #profile.pets > 0
 	goal.Visible = free and profile ~= nil
 	purse.Visible = goal.Visible
+	musicButton.Visible = goal.Visible
 	ProximityPromptService.Enabled = free
 	GuiService.TouchControlsEnabled = free
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, free)
@@ -573,8 +692,11 @@ ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, a
 	refreshGoal()
 	refreshHud()
 	purse.Text = `Монеты: {profile.coins}`
+	musicButton.Text = if profile.quiet then "Музыка выключена" else "Музыка включена"
+	Music.set(not profile.quiet)
 	drawPets()
 	Market.refresh(profile)
+	drawArena()
 end)
 
 TradeEvent.OnClientEvent:Connect(function(state)

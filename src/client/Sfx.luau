@@ -1,5 +1,4 @@
 -- Звуки. Берём только те, что лежат в самом Roblox: загружать ничего не надо, а разницу даёт высота звука.
--- shortcut: музыки нет, для неё нужен загруженный или выбранный в Creator Store трек.
 local Debris = game:GetService("Debris")
 local SoundService = game:GetService("SoundService")
 

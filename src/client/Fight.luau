@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
 local Effects = require(script.Parent.Effects)
+local Music = require(script.Parent.Music)
 local Sfx = require(script.Parent.Sfx)
 local Ui = require(script.Parent.Ui)
 local Wild = require(script.Parent.Wild)
@@ -325,6 +326,7 @@ end
 local function enter()
 	Fight.active = true
 	stage.Visible = true
+	Music.battle(if state.guardian then "Guardian" else "Battle")
 	buildArena(state.location)
 	Workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
 	zoom, zoomTo = 1.5, 1 -- камера подъезжает к бойцам
@@ -577,6 +579,7 @@ local function run()
 			elseif not (state.tutorial or state.floor or state.duel) then
 				Wild.leave(foe.species, foe.level, GONE_SECONDS)
 			end
+			Music.battle(nil)
 			task.spawn(Sfx.tune, state.won)
 			drawResult(state.result)
 			exit()

@@ -7,6 +7,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
+local Music = require(script.Parent.Music)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Pets = require(ReplicatedStorage.Shared.Pets)
@@ -175,6 +176,7 @@ local function followMood()
 			cloud.CFrame = CFrame.new(at + Vector3.yAxis * 6)
 			if id and id ~= current then
 				current = id
+				Music.place(id)
 				for name, part in islands do
 					part.Parent = if name == id then folder else nil
 				end

@@ -5,6 +5,7 @@ local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Battle = require(ReplicatedStorage.Shared.Battle)
+local Match = require(ReplicatedStorage.Shared.Match)
 local Shop = require(ReplicatedStorage.Shared.Shop)
 local Tower = require(ReplicatedStorage.Shared.Tower)
 local Trade = require(ReplicatedStorage.Shared.Trade)
@@ -17,10 +18,12 @@ local TradeEvent = ReplicatedStorage.TradeEvent
 
 local TURN_SECONDS = 20
 local ASK_SECONDS = 20 -- сколько действует вызов на дуэль или обмен
+local SEEK_SECONDS = 2 -- как часто подбираем пары
+local REST_SECONDS = 8 -- после боя: прочитать итог, прежде чем найдётся соперник
 local AUTOSAVE_SECONDS = 120
 local DAY_SECONDS = 24 * 60 * 60
 
-local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, duel?, side?, trade? }
+local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, rest, seek?, duel?, side?, trade? }
 local asks = {} -- [кого позвали] = { from, at, kind }
 local pendingSaves = 0
 
@@ -73,14 +76,14 @@ local function join(player)
 	if not profile then
 		player:Kick("Не удалось загрузить ваших существ. Они целы, зайдите ещё раз через минуту.")
 	elseif player.Parent then
-		sessions[player] = { profile = profile, saves = saves, turn = 0 }
+		sessions[player] = { profile = profile, saves = saves, turn = 0, rest = 0 }
 		sendProfile(player, sessions[player])
 	elseif saves then
 		Store.save(player.UserId, profile, true) -- ушёл, пока мы загружали: отпускаем запись
 	end
 end
 
-local finishDuel, endTrade, answer
+local finishDuel, endTrade, answer, seek
 
 local function leave(player)
 	local session = sessions[player]
@@ -118,6 +121,11 @@ ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b)
 	elseif kind == "answer" then
 		answer(player, a == true)
 		return
+	elseif kind == "seek" then
+		seek(player, session, a == true)
+		return
+	elseif kind == "quiet" then
+		session.profile.quiet = a == true -- музыка выключена
 	end
 	sendProfile(player, session)
 end)
@@ -238,6 +246,7 @@ local function sendTurn(player, session, events, result: { string }?)
 	end
 	if result then
 		session.battle = nil
+		session.rest = os.clock() + showing + REST_SECONDS
 		setFrozen(player, false)
 		sendProfile(player, session)
 		return
@@ -356,13 +365,65 @@ function finishDuel(duel, winner: number, events)
 	results[winner] = { "Победа в дуэли!", `Рейтинг: {best.profile.rating} (+{stake})` }
 	results[3 - winner] = { "Дуэль проиграна", `Рейтинг: {other.profile.rating} (-{stake})` }
 	sendDuel(duel, events, winner, results)
+	local rest = os.clock() + REST_SECONDS
+	for _, event in events do
+		rest += event.seconds
+	end
 	for _, player in duel.players do
 		local session = sessions[player]
-		session.battle, session.duel, session.side = nil, nil, nil
+		session.battle, session.duel, session.side, session.rest = nil, nil, nil, rest
 		setFrozen(player, false)
 		sendProfile(player, session)
 	end
 end
+
+local function startDuel(first, second)
+	local players = { first, second }
+	local battle = Battle.duel(teamOf(sessions[first]), teamOf(sessions[second]))
+	local duel = { battle = battle, players = players, actions = {}, turn = 0, over = false }
+	for side, player in players do
+		local session = sessions[player]
+		session.battle, session.duel, session.side, session.seek = battle, duel, side, nil
+		player:SetAttribute("Seek", nil)
+		battle.sides[side].aura = session.profile.aura
+		setFrozen(player, true)
+	end
+	nextTurn(duel, {})
+end
+
+-- Поиск соперника по уровню. Пока он идёт, можно гулять, ловить и обмениваться.
+-- shortcut: ищем только среди игроков этого сервера. Когда игроков станет много: общая очередь в MemoryStoreService
+-- и перенос пары на отдельный сервер.
+function seek(player, session, wanted: boolean)
+	if wanted and not session.profile.tutorial then
+		say(player, "Арена откроется после боя с наставником")
+	elseif wanted and #session.profile.team < Data.teamSize then
+		say(player, `Для арены нужен полный отряд: {Data.teamSize} существа`)
+	else
+		session.seek = if wanted then session.seek or os.clock() else nil
+		player:SetAttribute("Seek", wanted or nil)
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(SEEK_SECONDS)
+		local now, waiting = os.clock(), {}
+		for player, session in sessions do
+			if session.seek and now > session.rest and freeSession(player) and #session.profile.team == Data.teamSize then
+				table.insert(waiting, {
+					player = player,
+					level = Match.level(teamOf(session)),
+					waited = now - session.seek,
+					rating = session.profile.rating,
+				})
+			end
+		end
+		for _, pair in Match.pairs(waiting) do
+			startDuel(pair[1].player, pair[2].player)
+		end
+	end
+end)
 
 local function duelAction(session, action)
 	local duel, side = session.duel, session.side
@@ -507,13 +568,7 @@ function answer(player, agreed: boolean)
 		theirs.trade, mine.trade = trade, trade
 		sendTrade(trade)
 	else
-		local duel = { battle = Battle.duel(teamOf(theirs), teamOf(mine)), players = { ask.from, player }, actions = {}, turn = 0, over = false }
-		for side, session in { theirs, mine } do
-			session.battle, session.duel, session.side = duel.battle, duel, side
-			duel.battle.sides[side].aura = session.profile.aura
-			setFrozen(duel.players[side], true)
-		end
-		nextTurn(duel, {})
+		startDuel(ask.from, player)
 	end
 end
 

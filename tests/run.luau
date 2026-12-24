@@ -1,5 +1,6 @@
 -- Запуск: luau tests/run.luau
 local Data = require("../src/shared/Data")
+local Match = require("../src/shared/Match")
 local Pets = require("../src/shared/Pets")
 local Battle = require("../src/shared/Battle")
 local Tower = require("../src/shared/Tower")
@@ -308,6 +309,26 @@ b = Battle.new({ Pets.new("AshWolf", 2, 1) }, Pets.new("GoblinRaider", 1, 1), ha
 eq(Battle.trapChance(b), 0, "целого не поймать и в обучении")
 Battle.active(b, 2).health -= 1
 eq(Battle.trapChance(b), 1, "в обучении ловушка срабатывает всегда")
+
+-- Подбор соперников
+eq(Match.level({ Pets.new("AshWolf", 1, 40), Pets.new("AshWolf", 1, 1) }), 40, "уровень отряда по сильнейшему")
+eq(table.concat({ Match.range(5, 0), Match.range(5, 30), Match.range(90, 0), Match.range(90, 30) }, " "), "1 2 5 10", "диапазон уровней")
+local function pairsOf(...)
+	local names = {}
+	for _, pair in Match.pairs({ ... }) do
+		table.insert(names, pair[1].name .. pair[2].name)
+	end
+	return table.concat(names, " ")
+end
+local function seeker(name: string, level: number, waited: number, rating: number?)
+	return { name = name, level = level, waited = waited, rating = rating or 1000 }
+end
+eq(pairsOf(seeker("a", 10, 5)), "", "один ждёт")
+eq(pairsOf(seeker("a", 10, 5), seeker("b", 11, 9)), "ba", "соседние уровни")
+eq(pairsOf(seeker("a", 10, 99), seeker("b", 12, 9)), "", "новичку в очереди такая разница пока велика")
+eq(pairsOf(seeker("a", 10, 99), seeker("b", 12, 31)), "ab", "оба ждали, диапазон шире")
+eq(pairsOf(seeker("a", 50, 9), seeker("b", 53, 8), seeker("c", 51, 7)), "ac", "ближе по уровню")
+eq(pairsOf(seeker("a", 50, 9), seeker("b", 50, 8, 1300), seeker("c", 50, 7, 1010), seeker("d", 50, 6)), "ad bc", "ближе по рейтингу, никто не взят дважды")
 
 -- Случайные бои до конца: не зависают, здоровье в границах
 math.randomseed(1)
