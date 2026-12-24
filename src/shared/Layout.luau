@@ -7,75 +7,90 @@ local Layout = {}
 
 -- Преграды: { ширина, высота, глубина, x, y, z, цилиндр }. Чего здесь нет, сквозь то можно пройти.
 Layout.solid = {
-	Oak = { { 2.2, 8, 2.2, 0, 4, 0, true } },
-	Pine = { { 1.4, 8, 1.4, 0, 4, 0, true } },
+	Oak = { { 3.2, 8, 3.2, -0.3, 4, 0, true } },
+	Pine = { { 2, 8, 2, 0, 4, 0, true } },
 	FestiveTree = { { 6.6, 12, 6.6, 0, 6, 0, true } },
-	DeadTree = { { 2, 6, 2, 0, 3, 0, true } },
-	Rocks = { { 4, 2.6, 3.2, 0, 1.2, 0 } },
-	Crag = { { 5, 7, 4, 0, 3.4, 0 } },
-	RuneStone = { { 2.4, 7.6, 1.4, 0, 3.7, 0 } },
-	Tent = { { 5, 4.6, 5, 0, 2.2, 0.4 } },
-	Campfire = { { 3, 1, 3, 0, 0.4, 0, true } },
-	Altar = { { 8, 1.6, 8, 0, 0.8, 0, true } },
-	Portal = { { 2, 7, 2.8, -5.9, 3.5, 0 }, { 2, 7, 2.8, 5.9, 3.5, 0 }, { 9.6, 1.2, 3.6, 0, 0.3, 0 }, { 11, 2, 2, 0, 12.6, 0 } },
-	Lamp = { { 1, 6, 1, 0, 3, 0, true } },
-	Stall = { { 8.2, 8, 4.2, 0, 4, 0 } },
-	Column = { { 2.4, 9.6, 2.4, 0, 4.8, 0, true } },
-	Ruin = { { 2.4, 5, 2.4, 0, 2.4, 0, true } },
-	HouseBlue = { { 9.4, 10, 7.8, 0, 4.6, 0 } },
-	HouseRed = { { 9.4, 10, 7.8, 0, 4.6, 0 } },
-	Banner = { { 1, 10, 1, 0, 5, 0, true } },
-	Fountain = { { 12.4, 1.8, 12.4, 0, 0.6, 0, true }, { 3, 9, 3, 0, 5, 0, true } },
-	Cart = { { 3, 2.6, 4.6, 0, 1.3, 0 } },
-	TrialTower = { { 10.4, 0.9, 10.4, 0, 0.35, 0, true }, { 7.4, 20, 7.4, 0, 10, 0, true }, { 3.8, 5, 2.4, 0, 2.6, -4 } },
-	Mentor = { { 2, 5, 2, 0, 2.5, 0, true } },
-	Elder = { { 5.4, 16, 5.4, 0, 8, 0, true } },
-	GlowCap = { { 1.4, 5, 1.4, 0, 2.5, 0, true } },
-	RootArch = { { 2.6, 8, 2.4, -6.8, 3.6, 0 }, { 2.6, 8, 2.4, 6.8, 3.6, 0 } },
-	Hut = { { 6.4, 7.6, 6, 0, 5.2, 0 }, { 5, 3, 4.6, 0, 0.4, 0 } },
-	Pavilion = { { 10.6, 0.9, 10.6, 0, 0.1, 0, true } },
-	Totem = { { 1, 8, 1, 0, 4, 0, true } },
-	Obelisk = { { 2.6, 12, 2.6, 0, 6, 0 } },
-	Gate = { { 4, 10, 3.6, -6.4, 4.6, 0 }, { 4, 10, 3.6, 6.4, 4.6, 0 } },
-	Temple = {
-		{ 28, 2, 20, 0, -0.2, 0 },
-		{ 25, 1.6, 17.6, 0, 1.4, 0.6 },
-		{ 21, 9, 6.4, 0, 6, 4 },
-		{ 8.6, 9, 3, -6.2, 6, -0.4 },
-		{ 8.6, 9, 3, 6.2, 6, -0.4 },
-		{ 1.6, 7, 1.6, -9.8, 5.6, -5.6, true },
-		{ 1.6, 7, 1.6, -6.6, 5.6, -5.6, true },
-		{ 1.6, 7, 1.6, -3.4, 5.6, -5.6, true },
-		{ 1.6, 7, 1.6, 3.4, 5.6, -5.6, true },
-		{ 1.6, 7, 1.6, 6.6, 5.6, -5.6, true },
-		{ 1.6, 4, 1.6, 9.8, 4, -5.6, true },
+	DeadTree = { { 2.8, 6, 2.6, 0, 3, 0, true } },
+	Rocks = { { 4.6, 3, 4.2, 0, 1.2, 0 } },
+	Crag = { { 6.6, 2.8, 6.4, 0, 1.1, 0 }, { 4.8, 7, 3.4, 0.4, 3.4, 1.4 } },
+	RuneStone = { { 2.6, 7.2, 1.8, 0, 3.5, 0 } },
+	Tent = { { 6.2, 4.6, 6.2, 0, 2.2, 0, true } },
+	Campfire = { { 3.6, 1, 3.6, 0, 0.3, 0, true } },
+	Altar = { { 9.2, 1.4, 9.2, 0, 0.05, 0, true } },
+	Portal = {
+		{ 14, 1.6, 10, 0, -0.1, 0 },
+		{ 11, 1.8, 6.8, 0, 0.6, 0 },
+		{ 9, 2, 5, 0, 1.2, 0 },
+		{ 2.8, 11, 2.8, -6, 6, 0 },
+		{ 2.8, 11, 2.8, 6, 6, 0 },
+		{ 9, 2.4, 2.4, 0, 13, 0 },
 	},
-	Statue = { { 5.4, 2, 9.8, 0, 0.6, 0 }, { 3, 8, 6, 0, 5.6, 0 } },
-	GiantBones = { { 1.4, 2.4, 18, 0, 1, 0 } },
-	SandRocks = { { 4, 2.6, 3.2, 0, 1.2, 0 } },
-	SandCrag = { { 5, 7, 4, 0, 3.4, 0 } },
-	Palm = { { 1.1, 9, 1.1, 0.8, 4.5, 0, true } },
-	Brazier = { { 2, 4, 2, 0, 1.8, 0, true } },
-	LavaRocks = { { 4, 2.8, 3.2, 0, 1.2, 0 } },
-	LavaCrag = { { 5, 8, 4, 0, 3.8, 0 } },
-	Basalt = { { 4.6, 5, 4.6, 0, 2.3, 0, true } },
-	CharTree = { { 1.8, 6, 1.8, 0, 3, 0, true } },
-	SkullPike = { { 0.9, 6, 0.9, 0, 3, 0, true } },
-	FireGate = { { 4, 11, 3.8, -6.5, 5, 0 }, { 4, 11, 3.8, 6.5, 5, 0 } },
-	MazeWall = { { 8.2, 7.6, 2.2, 0, 3.6, 0 } },
-	Forge = { { 9.2, 1.4, 6.4, 0, 0.1, 1.6 }, { 6, 10, 4.6, 0.5, 5, 2.1 }, { 1.8, 2.6, 1.6, -3.3, 1.2, -1 } },
-	Throne = { { 11.2, 1.6, 10, 0, 0, 0 }, { 8.8, 1.2, 8, 0, 1.3, 0.4 }, { 6.6, 3.4, 5.8, 0, 2.6, 0.8 }, { 7, 11, 1.8, 0, 6.6, 3 } },
-	Nest = { { 7, 1.6, 7, 0, 0.6, 0, true } },
-	SkyGate = { { 3.4, 10, 3.2, -6.4, 4.8, 0 }, { 3.4, 10, 3.2, 6.4, 4.8, 0 } },
-	SkyColumn = { { 2.2, 9, 2.2, 0, 4.4, 0, true } },
-	SkyTemple = { { 19.2, 0.7, 19.2, 0, -0.2, 0, true }, { 17.2, 1.2, 17.2, 0, 0.2, 0, true }, { 15.2, 1.8, 15.2, 0, 0.5, 0, true } },
-	SkyBell = { { 8.4, 1.6, 4, 0, 0.3, 0 }, { 1.2, 8, 1.2, -2.9, 5, 0, true }, { 1.2, 8, 1.2, 2.9, 5, 0, true }, { 3.4, 4, 3.4, 0, 5, 0, true } },
-	Astrolabe = { { 8.8, 1.4, 8.8, 0, -0.1, 0, true }, { 6, 2.4, 6, 0, 1, 0, true } },
-	WingStatue = { { 5.2, 2.2, 4.4, 0, 0.9, 0 }, { 2.4, 6, 2, 0, 5, 0 } },
-	CloudTree = { { 2.2, 8, 2.2, 0, 4, 0, true } },
-	IceRocks = { { 4, 2.6, 3.2, 0, 1.2, 0 } },
-	IceCrag = { { 4.4, 7, 3.6, 0, 3.4, 0 } },
+	Lamp = { { 1.5, 6, 1.5, 0, 3, 0, true } },
+	Stall = { { 8.6, 8, 5.6, 0, 4, 0 } },
+	Column = { { 2.6, 9.6, 2.6, 0, 4.8, 0, true } },
+	Ruin = { { 3.2, 1.6, 4.8, 0, 0.4, 0 }, { 2.6, 5.6, 2.6, 0, 2.8, 0.8, true } },
+	HouseBlue = { { 9, 10, 9.4, 0, 4.6, 0 } },
+	HouseRed = { { 10.8, 10, 9.4, 0, 4.6, 0.6 } },
+	Banner = { { 1.4, 10, 1.4, 0, 5, 0, true } },
+	Fountain = { { 12.8, 2.4, 12.8, 0, 0.7, 0, true }, { 3.6, 9, 3.6, 0, 5, 0, true } },
+	Cart = { { 3.6, 3, 4.6, 0, 1.3, 0.8 } },
+	TrialTower = { { 13.4, 1.4, 12.8, 0, 0, 0, true }, { 10.6, 2, 10, 0, 0.6, 0, true }, { 7.6, 26, 7.6, 0, 13, 0.6, true } },
+	Mentor = { { 2.2, 5, 2.2, 0, 2.5, 0, true } },
+	Elder = { { 9, 3, 9, 0, 0.8, 0, true }, { 6.4, 16, 6.4, 0, 8, 0, true } },
+	GlowCap = { { 1.8, 5, 1.8, -0.4, 2.5, 0, true } },
+	RootArch = { { 4, 9, 3.6, -4.7, 4, 0 }, { 4, 9, 3.6, 4.7, 4, 0 } },
+	Hut = { { 6.6, 11, 6.2, 0, 5.2, 0.2 } },
+	Pavilion = { { 10.8, 1.4, 10.8, 0, 0.05, 0, true } },
+	Totem = { { 2.4, 8, 2.4, 0, 4, 0, true } },
+	Obelisk = { { 5.2, 1.6, 5.2, 0, 0.5, 0 }, { 3.2, 12, 3.2, 0, 6, 0 } },
+	Gate = { { 6.6, 11, 5, -5.5, 5, 0 }, { 6.6, 11, 5, 5.5, 5, 0 } },
+	Temple = {
+		{ 27, 2, 25, 0, 0, 0 },
+		{ 24, 2.6, 20.4, 0, 1.1, 1.4 },
+		{ 10, 2.4, 3, 0, 0.6, -9.6 },
+		{ 15.6, 9, 13.6, 0, 6.5, 1.1 },
+		{ 1.8, 9, 1.8, -10.2, 6.5, -7.8, true },
+		{ 1.8, 9, 1.8, -6.6, 6.5, -7.6, true },
+		{ 1.8, 9, 1.8, -3.4, 6.5, -7.6, true },
+		{ 1.8, 9, 1.8, 3.2, 6.5, -7.6, true },
+		{ 1.8, 9, 1.8, 6.5, 6.5, -7.6, true },
+		{ 1.8, 9, 1.8, 10.1, 6.5, -7.6, true },
+	},
+	Statue = { { 5.6, 4, 9.2, 0, 1.8, 0 }, { 3.6, 8, 6.6, 0, 6.6, -0.4 } },
+	GiantBones = { { 5, 3.2, 14, 1, 1.4, -1.2 } },
+	SandRocks = { { 4.8, 2.4, 4, 0, 1, 0 } },
+	SandCrag = { { 5.6, 3, 5.6, 0, 1.2, 0, true }, { 3.6, 7, 3.2, 0.2, 3.4, -0.2, true } },
+	Palm = { { 1.6, 9, 1.6, 0, 4.5, 0, true } },
+	Brazier = { { 1.8, 4.4, 1.8, 0, 2, 0, true } },
+	LavaRocks = { { 5, 2.4, 5, 0, 1, 0, true } },
+	LavaCrag = { { 3.8, 8, 3.6, 0, 3.8, 0, true } },
+	Basalt = { { 5, 5.6, 4.6, 0, 2.6, 0, true } },
+	CharTree = { { 2.6, 6, 2.6, 0, 3, 0, true } },
+	SkullPike = { { 1.4, 6, 1.4, 0, 3, 0, true } },
+	FireGate = { { 4.6, 11, 4.4, -5.9, 5, 0 }, { 4.6, 11, 4.4, 5.9, 5, 0 } },
+	MazeWall = { { 8.6, 10, 3, 0, 4.8, 0 } },
+	Forge = { { 7, 4, 6.6, 0, 1.8, 0.2 }, { 3.8, 10, 4, 0, 6, 1.8 } },
+	Throne = { { 9.8, 2, 9.6, 0, 0.45, 0 }, { 7.6, 2.4, 6.6, 0, 1.05, -0.2 }, { 6.8, 3, 4.6, 0, 3.4, 0.6 }, { 6.4, 12, 2.4, 0, 7, 2 } },
+	Nest = { { 6.6, 2, 6.6, 0, 0.8, 0, true } },
+	SkyGate = { { 4.4, 10, 3.4, -4.5, 4.8, 0 }, { 4.4, 10, 3.4, 4.5, 4.8, 0 } },
+	SkyColumn = { { 2.4, 10, 2.4, 0, 4.8, 0, true } },
+	SkyTemple = { { 18.8, 1.4, 18.8, 0, 0.05, 0, true }, { 16.6, 2, 16.6, 0, 0.2, 0, true }, { 14, 2.6, 14, 0, 0.5, 0, true } },
+	SkyBell = {
+		{ 8.6, 1.4, 4.4, 0, 0.05, 0 },
+		{ 1.5, 8, 1.5, -3.1, 5, 0, true },
+		{ 1.5, 8, 1.5, 3.1, 5, 0, true },
+		{ 4, 4, 4, 0, 6, 0, true },
+	},
+	Astrolabe = { { 6.2, 2.4, 6.2, 0, 1, 0, true }, { 3, 9, 3, 0, 5, 0, true } },
+	WingStatue = { { 4.2, 8, 3.8, 0, 4, 0.4 } },
+	CloudTree = { { 3.2, 8, 3.2, 0, 4, 0, true } },
+	IceRocks = { { 4.6, 2.8, 4, 0, 1.2, 0 } },
+	IceCrag = { { 4, 7.6, 3.8, 0, 3.6, 0, true } },
 }
+for index = 1, 8 do -- столбы вокруг беседки
+	local angle = (index - 0.5) * math.pi / 4
+	table.insert(Layout.solid.Pavilion, { 1.4, 8, 1.4, math.cos(angle) * 4.9, 4, math.sin(angle) * 4.9, true })
+end
 
 -- Одинаковые «случайные» числа на сервере и у всех игроков.
 local function randomizer(seed: number)
@@ -129,7 +144,7 @@ local function scatter(list, id: string, random, count: number, gap: number, kin
 		end
 		local free = true
 		for _, other in list do
-			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 elseif other.kind == "Temple" then 16 elseif other.kind == "Throne" or other.kind == "Forge" or other.kind == "MazeWall" then 5 elseif other.kind == "GiantBones" then 9 else 0)
+			local reach = gap + (if other.kind == "Tent" or other.kind == "Portal" or string.find(other.kind, "House") then 7 elseif other.kind == "Elder" or other.kind == "Hut" then 5 elseif string.find(other.kind, "Gate") or other.kind == "RootArch" then 12 elseif other.kind == "Temple" then 16 elseif other.kind == "Throne" or other.kind == "Forge" or other.kind == "MazeWall" then 5 elseif other.kind == "GiantBones" then 9 else 0)
 			if (other.x - island.x - x) ^ 2 + (other.z - island.z - z) ^ 2 < reach * reach then
 				free = false
 				break
@@ -184,7 +199,7 @@ do -- площадь
 		local tint = Data.families[Data.species[species].family].color
 		add(props, "Square", "Altar", x, z, 0, 1, tint)
 		local at = props[#props]
-		table.insert(altars, { species = species, x = at.x, y = at.y + 1.6, z = at.z, yaw = if x < 0 then -math.pi / 2 else math.pi / 2 })
+		table.insert(altars, { species = species, x = at.x, y = at.y + 0.75, z = at.z, yaw = if x < 0 then -math.pi / 2 else math.pi / 2 })
 	end
 	add(props, "Square", "Mentor", 9, 13, math.pi - 0.35)
 	Layout.mentor = props[#props]
@@ -274,10 +289,10 @@ do -- Старый лес
 	local spots, arena = island.spots, island.arena
 	local bog, court, grove, circle, camp = table.unpack(spots)
 	portal(id, 0, 188, math.pi, "Square", "B98CFF")
-	for _, part in { 0.04, 0.27, 0.62, 0.9 } do -- арки из корней стоят поперёк дороги
+	for _, part in { 0.09, 0.27, 0.62, 0.9 } do -- арки из корней стоят поперёк дороги
 		local x, z = Land.pathAt(id, part)
 		local ax, az = Land.pathAt(id, part + 0.02)
-		add(props, id, "RootArch", x, z, math.atan2(ax - x, az - z), 1.3)
+		add(props, id, "RootArch", x, z, math.atan2(ax - x, az - z), 1.6)
 	end
 	add(props, id, "Hut", bog[1] - 4, bog[2] - 14, 2.6, 1.1)
 	add(props, id, "Hut", bog[1] - 20, bog[2] + 14, 1.7)
@@ -340,10 +355,10 @@ do -- Забытые руины
 	local spots, arena = Land.islands[id].spots, Land.islands[id].arena
 	local necropolis, oasis, garden, watch, dig = table.unpack(spots)
 	portal(id, 0, 194, math.pi, "Square", "FFC46B")
-	for _, part in { 0.06, 0.4, 0.93 } do
+	for _, part in { 0.1, 0.4, 0.93 } do
 		local x, z = Land.pathAt(id, part)
 		local ax, az = Land.pathAt(id, part + 0.02)
-		add(props, id, "Gate", x, z, math.atan2(ax - x, az - z), 1.3)
+		add(props, id, "Gate", x, z, math.atan2(ax - x, az - z), 1.6)
 	end
 	for part = 0.12, 0.9, 0.13 do
 		local x, z = Land.pathAt(id, part)
@@ -405,7 +420,7 @@ do -- Огненные горы
 	local spots, arena = Land.islands[id].spots, Land.islands[id].arena
 	local maze, lake, graves, nest, forge = table.unpack(spots)
 	portal(id, 0, 198, math.pi, "Square", "FF6A3C")
-	for _, part in { 0.06, 0.48, 0.92 } do
+	for _, part in { 0.1, 0.48, 0.92 } do
 		local x, z = Land.pathAt(id, part)
 		local ax, az = Land.pathAt(id, part + 0.02)
 		add(props, id, "FireGate", x, z, math.atan2(ax - x, az - z), 1.25)
@@ -479,7 +494,7 @@ end
 
 for index = 1, 8 do -- колонны храма
 	local angle = (index - 0.5) * math.pi / 4
-	table.insert(Layout.solid.SkyTemple, { 1.2, 7.4, 1.2, math.cos(angle) * 6.3, 5, math.sin(angle) * 6.3, true })
+	table.insert(Layout.solid.SkyTemple, { 1.8, 8, 1.8, math.cos(angle) * 6.2, 5, math.sin(angle) * 6.2, true })
 end
 
 do -- Небесный предел
@@ -488,10 +503,10 @@ do -- Небесный предел
 	local spots, arena = island.spots, island.arena
 	local cliffs, camp, temple, moon, watch = table.unpack(spots)
 	portal(id, 0, 200, math.pi, "Square", "7FD4FF")
-	for _, part in { 0.05, 0.5, 0.93 } do
+	for _, part in { 0.1, 0.5, 0.93 } do
 		local x, z = Land.pathAt(id, part)
 		local ax, az = Land.pathAt(id, part + 0.02)
-		add(props, id, "SkyGate", x, z, math.atan2(ax - x, az - z), 1.25)
+		add(props, id, "SkyGate", x, z, math.atan2(ax - x, az - z), 1.5)
 	end
 	for part = 0.11, 0.9, 0.09 do
 		local x, z = Land.pathAt(id, part)

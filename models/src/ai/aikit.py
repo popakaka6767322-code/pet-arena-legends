@@ -4,6 +4,7 @@ import numpy as np; from math import *
 A=lambda *a: np.array(a,float)
 st=lambda a,b,x: (lambda t: t*t*(3-2*t))(np.clip((np.asarray(x,float)-a)/(b-a),0,1))
 def conf(n):
+    if n[:2]=='p_': import propkit; m=propkit.prop(n[2:]); o=A(*m.OFF,0); m.to=lambda p: (np.asarray(p,float)-o)*m.K; m.back=lambda p: np.asarray(p,float)/m.K+o; return m   # предмет карты
     s=importlib.util.spec_from_file_location('c_'+n,f'{D}/c/{n}.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); o=A(*getattr(m,'OFF',(0,0)),0)
     m.to=lambda p: (np.asarray(p,float)-o)*m.K      # клетки картинки -> размеры модели, начало координат между лапами
     m.back=lambda p: np.asarray(p,float)/m.K+o; return m

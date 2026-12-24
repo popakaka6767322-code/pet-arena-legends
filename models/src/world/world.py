@@ -1,0 +1,81 @@
+# world.py Остров.json выход.jpg ширина высота x,y,z>x,y,z[@объектив] [snow]: снимок острова по настоящей расстановке игры. Координаты камеры и цели игровые: x, высота над землёй, z
+import bpy,sys,json,os,math,random,runpy,re,numpy as np; from mathutils import Vector
+J,out,PX,PY,cams=sys.argv[1:6]; SNOW='snow' in sys.argv[6:]; H='/tmp/claude-0/s/360014489529/scratchpad/hq/'; G='/home/user/pet-arena-legends/src/shared/'; ID=os.path.basename(J)[:-5]; J=json.load(open(J)); T=runpy.run_path(H+'../ai/c/props.py')['T']
+NAMES=dict(x.split(':') for x in 'elf:ElfRanger fairy:FairyGuard angel:WingedGuard djinn:Djinn harpy:Harpy goblin:GoblinRaider skelet:SkeletonGuard frost:FrostGiant moroz:Moroz golem:StoneGolem griffin:StormGriffin stag:CelestialStag panther:ShadowPanther serpent:SeaSerpent spirit:ForestSpirit boar:MossBoar treant:Treant toad:SwampShaman leshy:Leshy gargoyle:Gargoyle sphinx:Sphinx bdragon:BoneDragon minotaur:Minotaur salam:Salamander cerber:Cerberus phoenix:Phoenix demon:FlameLord unicorn:MoonUnicorn drake:SkyDragon wolf:AshWolf'.split()); FILES={v:k for k,v in NAMES.items()}
+SNOWY='Altar Portal Fountain Stall HouseRed HouseBlue Lamp Banner TrialTower Cart Oak Pine Bush Rocks Ruin Column'.split()
+#      солнце: угол к горизонту, азимут, сила, цвет; небо внизу, вверху, сила; дымка, даль
+M=dict(Square=((24,130),3.2,(1,.86,.7),(.72,.80,.92),(.30,.44,.72),.8,(.80,.86,.95),420),GreenHills=((38,-40),3.6,(1,.94,.82),(.70,.82,.95),(.18,.40,.78),.8,(.72,.84,.95),480),OldForest=((22,-60),2.4,(1,.86,.62),(.45,.62,.66),(.14,.24,.40),.65,(.46,.62,.62),260),
+ Ruins=((26,-45),3.6,(1,.80,.56),(.95,.80,.60),(.40,.52,.72),.75,(.93,.78,.58),380),FireMountains=((14,-60),1.9,(1,.55,.35),(.75,.32,.20),(.16,.08,.12),.6,(.55,.24,.16),300),SkyLimit=((42,-35),3.6,(1,.95,.88),(.84,.88,1),(.30,.46,.88),.9,(.86,.90,1),620))[ID]
+COL=dict(Grass=(104,158,74),LeafyGrass=(82,138,66),Ground=(146,112,78),Sand=(222,204,158),Rock=(122,122,130),Cobblestone=(168,162,154),Sandstone=(198,146,98),Limestone=(222,208,180),Mud=(84,72,56),Basalt=(62,54,60),Slate=(94,80,80),Asphalt=(134,108,94),CrackedLava=(255,110,36),Snow=(244,247,255),Ice=(150,206,250),Pavement=(232,220,196))
+if SNOW: COL.update({k:(236,241,250) for k in('Grass','LeafyGrass','Ground')})
+bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; lin=lambda c:tuple((x/255)**2.2 for x in c); g2b=lambda x,y,z:Vector((-x,z,y))
+def finish(nt,b):       # дымка: чем дальше, тем ближе к цвету неба
+    L=nt.links.new; o=next(x for x in nt.nodes if x.type=='OUTPUT_MATERIAL'); c=nt.nodes.new('ShaderNodeCameraData'); m=nt.nodes.new('ShaderNodeMath'); m.operation='DIVIDE'; m.inputs[1].default_value=M[7]; L(c.outputs['View Distance'],m.inputs[0]); e=nt.nodes.new('ShaderNodeMath'); e.operation='POWER'; e.inputs[1].default_value=1.6; L(m.outputs[0],e.inputs[0]); q=nt.nodes.new('ShaderNodeMath'); q.operation='MINIMUM'; q.inputs[1].default_value=.92; L(e.outputs[0],q.inputs[0])
+    em=nt.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value=(*[x**2.2 for x in M[6]],1); mx=nt.nodes.new('ShaderNodeMixShader'); L(q.outputs[0],mx.inputs[0]); L(b.outputs[0],mx.inputs[1]); L(em.outputs[0],mx.inputs[2]); L(mx.outputs[0],o.inputs[0])
+def pbr(n,tint=None,snow=False):       # картинки предмета или существа как в игре
+    k='mat_'+n+(tint or '')+str(snow)
+    if k in bpy.data.materials: return bpy.data.materials[k]
+    m=bpy.data.materials.new(k); nt=m.node_tree; L=nt.links.new; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); m.cycles.emission_sampling='NONE'
+    def t(p,data=True):
+        x=nt.nodes.new('ShaderNodeTexImage'); f=f'{H}tex/x{n}2_{p}.png'; im=bpy.data.images.load(f,check_existing=True)
+        if data: im.colorspace_settings.name='Non-Color'
+        x.image=im; return x.outputs[0]
+    c=t('color',False); g=t('glow')
+    if snow: ge=nt.nodes.new('ShaderNodeNewGeometry'); s=nt.nodes.new('ShaderNodeSeparateXYZ'); L(ge.outputs['Normal'],s.inputs[0]); r=nt.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value=.35; r.inputs[2].default_value=.7; L(s.outputs[2],r.inputs[0]); mi=nt.nodes.new('ShaderNodeMix'); mi.data_type='RGBA'; mi.inputs[7].default_value=(.86,.9,.97,1); L(r.outputs[0],mi.inputs[0]); L(c,mi.inputs[6]); c=mi.outputs[2]
+    L(c,b.inputs['Base Color']); L(t('rough'),b.inputs['Roughness']); L(t('metal'),b.inputs['Metallic'])
+    nm=nt.nodes.new('ShaderNodeNormalMap'); L(t('normal'),nm.inputs['Color']); L(nm.outputs[0],b.inputs['Normal'])
+    if tint: te=nt.nodes.new('ShaderNodeMix'); te.data_type='RGBA'; te.blend_type='MULTIPLY'; te.inputs[0].default_value=1; te.inputs[7].default_value=(*lin([int(tint[i:i+2],16) for i in(0,2,4)]),1); L(c,te.inputs[6]); L(te.outputs[2],b.inputs['Emission Color'])
+    else: L(c,b.inputs['Emission Color'])
+    mu=nt.nodes.new('ShaderNodeMath'); mu.operation='MULTIPLY'; mu.inputs[1].default_value=4 if tint else 2; L(g,mu.inputs[0]); L(mu.outputs[0],b.inputs['Emission Strength']); finish(nt,b); return m
+def prop(kind):
+    k='prop_'+kind
+    if k in bpy.data.meshes: return bpy.data.meshes[k]
+    if kind in T:
+        with bpy.data.libraries.load(f'{H}xp_{kind}2_low.blend') as (a,b): b.objects=['Body']
+        me=b.objects[0].data; p=T[kind]; V=np.empty(len(me.vertices)*3); me.vertices.foreach_get('co',V); V=V.reshape(-1,3); V[:,2]-=V[:,2].min(); e=np.ptp(V,axis=0); s=p['H']/e[2] if 'H' in p else p['W']/e[0] if 'W' in p else p['L']/e[1]; V[:,2]-=e[2]*(p.get('sink',0)+p.get('top',0)); me.vertices.foreach_set('co',(V*s).ravel()); me.update(); me.name=k; me.materials.clear(); me.materials.append(None); return me
+    d=json.load(open(f'{H}asm_{kind}w/data.json'))['meshes']; V=[];F=[];C=[];n=0
+    for q in d:
+        v=np.array(q['v'])@np.array([[-1,0,0],[0,0,1],[0,1,0.]]); f=np.array(q['f'])-1; V.append(v); F.append(f+n); n+=len(v); C.append(np.array(q['col'])[np.array(q['fc'])-1].reshape(-1,3)**2.2 if q['fc'] else np.tile(lin([int(q['color'][i:i+2],16) for i in(0,2,4)]),(len(f)*3,1))*(3 if q['neon'] else 1))
+    me=bpy.data.meshes.new(k); me.from_pydata(np.concatenate(V).tolist(),[],np.concatenate(F).tolist()); C=np.concatenate(C); a=me.color_attributes.new('c','FLOAT_COLOR','CORNER'); a.data.foreach_set('color',np.c_[C,np.ones(len(C))].astype('f4').ravel()); m=bpy.data.materials.new(k); nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); q=nt.nodes.new('ShaderNodeVertexColor'); q.layer_name='c'; nt.links.new(q.outputs[0],b.inputs['Base Color']); finish(nt,b); me.materials.append(m); return me
+def pet(sp):
+    k='pet_'+sp
+    if k in bpy.data.meshes: return bpy.data.meshes[k]
+    n=FILES[sp]; hg=float(re.search(r'height = ([\d.]+)',open(f'{G}Creatures/{sp}.luau').read())[1])
+    with bpy.data.libraries.load(f'{H}x{n}_rigged.blend') as (a,b): b.objects=a.objects; b.actions=['Idle']
+    ob=[o for o in b.objects if o]; [sc.collection.objects.link(o) for o in ob]; rig=next(o for o in ob if o.type=='ARMATURE'); parts=[o for o in ob if o.type=='MESH' and (o.parent==rig or any(m.type=='ARMATURE' for m in o.modifiers))]; top=max((o.matrix_world@v.co).z for o in parts for v in o.data.vertices)
+    A=b.actions[0]; rig.animation_data_create(); rig.animation_data.action=A; rig.animation_data.action_slot=A.slots[0]; sc.frame_set(7); dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(parts[0].evaluated_get(dg)); s=hg/top; V=np.empty(len(me.vertices)*3); me.vertices.foreach_get('co',V); me.vertices.foreach_set('co',V*s); me.name=k; me.materials.clear(); me.materials.append(pbr(n)); [bpy.data.objects.remove(o) for o in ob]; return me
+n=J['n']; R=J['reach']; h=np.array(J['h']).reshape(n,n); mt=np.array(J['m']).reshape(n,n)-1; ax=np.arange(n)*J['step']-R; X,Z=np.meshgrid(ax,ax)
+def ground(x,z): i=min(max((x+R)/J['step'],0),n-1.001); j=min(max((z+R)/J['step'],0),n-1.001); a,b=int(i),int(j); u,v=i-a,j-b; return h[b,a]*(1-u)*(1-v)+h[b,a+1]*u*(1-v)+h[b+1,a]*(1-u)*v+h[b+1,a+1]*u*v
+C=[]
+for a in cams.split(';'):
+    p,_,lens=a.partition('@'); p,t=[[float(x) for x in q.split(',')] for q in p.split('>')]; C.append((g2b(p[0],ground(p[0],p[2])+p[1],p[2]),g2b(t[0],ground(t[0],t[2])+t[1],t[2]),float(lens or 28)))
+co0=C[0][0]
+# земля
+V=np.stack([-X,Z,h],-1).reshape(-1,3); i=np.arange(n*n).reshape(n,n); F=np.stack([i[:-1,:-1],i[1:,:-1],i[1:,1:],i[:-1,1:]],-1).reshape(-1,4); me=bpy.data.meshes.new('land'); me.from_pydata(V.tolist(),[],F.tolist()); me.polygons.foreach_set('use_smooth',np.ones(len(F),bool)); rn=np.random.default_rng(3); c=np.array([lin(COL.get(x,(128,128,128))) for x in J['names']])[mt].reshape(-1,3)*rn.uniform(.86,1.12,(n*n,1)); a=me.color_attributes.new('c','FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[c,np.ones(len(c))].astype('f4').ravel())
+lava=np.array([x=='CrackedLava' for x in J['names']])[mt].reshape(-1).astype('f4'); a=me.attributes.new('lava','FLOAT','POINT'); a.data.foreach_set('value',lava); m=bpy.data.materials.new('land'); nt=m.node_tree; L=nt.links.new; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value=.95
+q=nt.nodes.new('ShaderNodeVertexColor'); q.layer_name='c'; no=nt.nodes.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=1.7; no.inputs['Detail'].default_value=6; tc=nt.nodes.new('ShaderNodeTexCoord'); L(tc.outputs['Object'],no.inputs['Vector']); r=nt.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value=.3; r.inputs[2].default_value=.7; r.inputs[3].default_value=.62; r.inputs[4].default_value=1.25; L(no.outputs[0],r.inputs[0]); mu=nt.nodes.new('ShaderNodeMix'); mu.data_type='RGBA'; mu.blend_type='MULTIPLY'; mu.inputs[0].default_value=1; L(q.outputs[0],mu.inputs[6]); L(r.outputs[0],mu.inputs[7]); L(mu.outputs[2],b.inputs['Base Color']); bu=nt.nodes.new('ShaderNodeBump'); bu.inputs['Strength'].default_value=.35; L(no.outputs[0],bu.inputs['Height']); L(bu.outputs[0],b.inputs['Normal']); at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='lava'; L(q.outputs[0],b.inputs['Emission Color']); m2=nt.nodes.new('ShaderNodeMath'); m2.operation='MULTIPLY'; m2.inputs[1].default_value=1.6; L(at.outputs['Fac'],m2.inputs[0]); L(m2.outputs[0],b.inputs['Emission Strength']); finish(nt,b); me.materials.append(m); sc.collection.objects.link(bpy.data.objects.new('land',me))
+# море
+bpy.ops.mesh.primitive_plane_add(size=5000,location=(0,0,J['water'])); m=bpy.data.materials.new('sea'); nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); hot=J['sea']!='Water'; sea=lin(COL.get(J['sea'],(48,132,176))); b.inputs['Base Color'].default_value=(*sea,1); b.inputs['Roughness'].default_value=.12 if not hot else .9
+if J['sea']=='CrackedLava': b.inputs['Emission Color'].default_value=(*sea,1); b.inputs['Emission Strength'].default_value=1.5
+no=nt.nodes.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=.35; no.inputs['Detail'].default_value=4; tc=nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Object'],no.inputs['Vector']); bu=nt.nodes.new('ShaderNodeBump'); bu.inputs['Strength'].default_value=.3; nt.links.new(no.outputs[0],bu.inputs['Height']); nt.links.new(bu.outputs[0],b.inputs['Normal']); finish(nt,b); bpy.context.object.data.materials.append(m)
+def put(me,x,y,z,yaw,s,mat=None):
+    o=bpy.data.objects.new('o',me); o.location=g2b(x,y,z); o.rotation_euler=(0,0,yaw); o.scale=(s,)*3; sc.collection.objects.link(o)
+    if mat: o.material_slots[0].link='OBJECT'; o.material_slots[0].material=mat
+    return o
+for kind,x,y,z,yaw,s,tint in J['props']:
+    if all((g2b(x,y,z)-c[0]).length>M[7]*1.5 for c in C): continue
+    put(prop(kind),x,y-.25,z,yaw,s,pbr('p_'+kind,tint or None,SNOW and kind in SNOWY) if kind in T else None)
+    if kind=='Portal':
+        me=bpy.data.meshes.get('disk')
+        if not me: bpy.ops.mesh.primitive_circle_add(vertices=48,radius=4.4,fill_type='NGON'); d=bpy.context.object; me=d.data; me.name='disk'; bpy.data.objects.remove(d); me.materials.append(None)
+        k='disk'+tint
+        if k not in bpy.data.materials: m=bpy.data.materials.new(k); nt=m.node_tree; L=nt.links.new; o=next(q for q in nt.nodes if q.type=='OUTPUT_MATERIAL'); e=nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value=(*lin([int(tint[i:i+2],16) for i in(0,2,4)]),1); e.inputs[1].default_value=1.3; tr=nt.nodes.new('ShaderNodeBsdfTransparent'); mx=nt.nodes.new('ShaderNodeMixShader'); w=nt.nodes.new('ShaderNodeTexWave'); w.wave_type='RINGS'; w.rings_direction='Z'; w.inputs['Scale'].default_value=.45; w.inputs['Distortion'].default_value=6; tc=nt.nodes.new('ShaderNodeTexCoord'); L(tc.outputs['Object'],w.inputs['Vector']); r=nt.nodes.new('ShaderNodeMapRange'); r.inputs[3].default_value=.25; r.inputs[4].default_value=.85; L(w.outputs[1],r.inputs[0]); L(r.outputs[0],mx.inputs[0]); L(tr.outputs[0],mx.inputs[1]); L(e.outputs[0],mx.inputs[2]); L(mx.outputs[0],o.inputs[0])
+        d=put(me,x,y+7.1,z,yaw,1,bpy.data.materials[k]); d.rotation_euler=(math.pi/2,0,yaw)
+rd=random.Random(4)
+for sp,x,y,z,yaw,s in J['pets']:
+    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): put(pet(sp),x,y,z,yaw or rd.uniform(0,6.28),s)
+w=bpy.data.worlds.new('w'); sc.world=w; nt=w.node_tree; bg=next(x for x in nt.nodes if x.type=='BACKGROUND'); tc=nt.nodes.new('ShaderNodeTexCoord'); s=nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'],s.inputs[0]); cr=nt.nodes.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].color=(*[x**2.2 for x in M[3]],1); cr.color_ramp.elements[0].position=.02; cr.color_ramp.elements[1].color=(*[x**2.2 for x in M[4]],1); cr.color_ramp.elements[1].position=.5; nt.links.new(s.outputs[2],cr.inputs[0]); nt.links.new(cr.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=M[5]
+l=bpy.data.lights.new('s','SUN'); l.energy=M[1]; l.color=M[2]; l.angle=.03; o=bpy.data.objects.new('s',l); o.rotation_euler=(math.radians(90-M[0][0]),0,math.radians(M[0][1])); sc.collection.objects.link(o)
+sc.render.engine='CYCLES'; sc.cycles.samples=int(os.environ.get('SPP',12)); sc.cycles.max_bounces=3; sc.cycles.transparent_max_bounces=4; sc.cycles.use_denoising=True; sc.view_settings.view_transform='Standard'; sc.render.resolution_x,sc.render.resolution_y=int(PX),int(PY); sc.render.image_settings.file_format='JPEG'; sc.render.image_settings.quality=92; sc.render.use_persistent_data=True
+cam=bpy.data.cameras.new('c'); cam.clip_end=4000; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); sc.camera=co
+for i,(p,t,lens) in enumerate(C): cam.lens=lens; co.location=p; co.rotation_euler=(t-p).to_track_quat('-Z','Y').to_euler(); sc.render.filepath=os.path.abspath(out.replace('.jpg',f'{i}.jpg') if len(C)>1 else out); bpy.ops.render.render(write_still=True)

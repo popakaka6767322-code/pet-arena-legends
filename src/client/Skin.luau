@@ -1,6 +1,6 @@
 --!native
 --!optimize 2
--- Текстуры существ: цвет, рельеф, блеск, металл и свечение. Лежат сжатыми на сервере в Skins, картинки собираются на устройстве игрока.
+-- Текстуры существ и предметов: цвет, рельеф, блеск, металл и свечение. Лежат сжатыми на сервере в Skins, картинки собираются на устройстве игрока.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,15 +10,15 @@ local Picture = require(ReplicatedStorage.Shared.Picture)
 
 local Skin = {}
 
-local STORED = 1024 -- сторона записанной картинки с цветом; рельеф вдвое меньше, остальное вчетверо
+local STORED = 1024 -- сторона записанной картинки с цветом, у предметов бывает меньше; рельеф вдвое меньше, остальное вчетверо
 -- На телефоне памяти и скорости меньше, а экран мал: картинки вдвое мельче.
 local POINTS = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 4 else 8
-local SIDE = STORED // 8 * POINTS
 local GLOW = 2 -- во сколько раз раскалённые места ярче обычных
 local BRIGHTNESS = vector.create(0.3, 0.59, 0.11)
 
 -- Каналы картинок: шаг округления (такой же в models/src/hq_export.py) и вклад в красный, зелёный и синий.
 local GRAY = { { quality = 2.5, axis = vector.one } }
+local SNOW = { { quality = 6, axis = vector.one } }
 local RELIEF = {
 	{ quality = 2.6, axis = vector.create(1, 0, 0) },
 	{ quality = 2.6, axis = vector.create(0, 1, 0) },
@@ -80,24 +80,47 @@ local function palette(paint, middle: number)
 end
 
 -- Красит цветную картинку под окрас. Где светится, там цвет огня из окраса.
-local function dye(pixels: buffer, glow: buffer, paint, middle: number)
+local function dye(pixels: buffer, glow: buffer, side: number, paint, middle: number)
 	local skin, hot = palette(paint, middle)
-	for y = 0, SIDE - 1 do
+	for y = 0, side - 1 do
 		rest()
-		for x = 0, SIDE - 1 do
-			local place = (y * SIDE + x) * 4
+		for x = 0, side - 1 do
+			local place = (y * side + x) * 4
 			local old = vector.create(
 				buffer.readu8(pixels, place),
 				buffer.readu8(pixels, place + 1),
 				buffer.readu8(pixels, place + 2)
 			)
 			local level = vector.dot(old, BRIGHTNESS) // 1
-			local fire = math.min(buffer.readu8(glow, (y // 4 * SIDE // 4 + x // 4) * 4) / 170, 1)
+			local fire = math.min(buffer.readu8(glow, (y // 4 * side // 4 + x // 4) * 4) / 170, 1)
 			local new = skin[level] * (1 - fire) + hot[level] * fire
 			new += (old - new) * paint.keep
 			buffer.writeu8(pixels, place, new.x)
 			buffer.writeu8(pixels, place + 1, new.y)
 			buffer.writeu8(pixels, place + 2, new.z)
+		end
+	end
+end
+
+-- Снег на предмете: snow, где он лежит, картинка вдвое мельче цветной.
+local function whiten(pixels: buffer, snow: buffer, side: number, white: Color3)
+	local color = vector.create(white.R, white.G, white.B) * 255
+	for y = 0, side - 1 do
+		rest()
+		for x = 0, side - 1 do
+			local cover = buffer.readu8(snow, (y // 2 * side // 2 + x // 2) * 4) / 270
+			if cover > 0.03 then
+				local place = (y * side + x) * 4
+				local old = vector.create(
+					buffer.readu8(pixels, place),
+					buffer.readu8(pixels, place + 1),
+					buffer.readu8(pixels, place + 2)
+				)
+				local new = old + (color - old) * cover
+				buffer.writeu8(pixels, place, new.x)
+				buffer.writeu8(pixels, place + 1, new.y)
+				buffer.writeu8(pixels, place + 2, new.z)
+			end
 		end
 	end
 end
@@ -116,15 +139,19 @@ end
 -- Готовое покрытие и точки цвета. Если Roblox не дал собрать картинки, покрытия нет: точками красят саму сетку.
 local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer)
 	since = os.clock()
-	local layers, at = {}, 0
+	local layers, at, stored = {}, 0, info.side or STORED
 	for _, map in { "EmissiveMask", "RoughnessMap", if info.metal then "MetalnessMap" else nil } do
-		layers[map], at = Picture.decode(data, at, STORED // 4, POINTS, GRAY, rest)
+		layers[map], at = Picture.decode(data, at, stored // 4, POINTS, GRAY, rest)
 	end
-	layers.NormalMap, at = Picture.decode(data, at, STORED // 2, POINTS, RELIEF, rest)
+	layers.NormalMap, at = Picture.decode(data, at, stored // 2, POINTS, RELIEF, rest)
 	deepen(layers.NormalMap)
-	layers.ColorMap = Picture.decode(data, at, STORED, POINTS, COLOR, rest)
-	if paint then
-		dye(layers.ColorMap, layers.EmissiveMask, paint, info.middle)
+	layers.ColorMap, at = Picture.decode(data, at, stored, POINTS, COLOR, rest)
+	if paint and paint.white then
+		if info.snow then
+			whiten(layers.ColorMap, (Picture.decode(data, at, stored // 2, POINTS, SNOW, rest)), stored // 8 * POINTS, paint.white)
+		end
+	elseif paint then
+		dye(layers.ColorMap, layers.EmissiveMask, stored // 8 * POINTS, paint, info.middle)
 	end
 	local ok, result = pcall(function(): SurfaceAppearance
 		local maps = {}
@@ -141,7 +168,7 @@ local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer
 	return if ok then result else nil, layers.ColorMap
 end
 
--- Просит у сервера сетки и картинки существа. Ждёт, пока придут.
+-- Просит у сервера сетки и картинки существа или предмета. Ждёт, пока придут.
 function Skin.fetch(name: string): string
 	return assert(ReplicatedStorage.SkinFunction:InvokeServer(name), "сервер не дал текстуры")
 end
@@ -153,15 +180,15 @@ function Skin.open(text: string, data, paint, decode: (string) -> buffer)
 		return EncodingService:DecompressBuffer(decode(pieces[index]), Enum.CompressionAlgorithm.Zstd)
 	end
 	local surface, pixels = surfaceOf(open(#pieces), data.skin, paint)
-	local forms = {}
+	local forms, side = {}, (data.skin.side or STORED) // 8 * POINTS
 	for index, info in data.meshes do
 		local form = Picture.mesh(open(index), info)
 		form.surface = surface
 		if not surface then
 			form.colors = {}
 			for corner, place in form.uvs do
-				local x, y = place.X * SIDE // 1, place.Y * SIDE // 1
-				local at = (math.min(y, SIDE - 1) * SIDE + math.min(x, SIDE - 1)) * 4
+				local x, y = place.X * side // 1, place.Y * side // 1
+				local at = (math.min(y, side - 1) * side + math.min(x, side - 1)) * 4
 				form.colors[corner] =
 					Color3.fromRGB(buffer.readu8(pixels, at), buffer.readu8(pixels, at + 1), buffer.readu8(pixels, at + 2))
 			end

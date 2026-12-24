@@ -150,7 +150,7 @@ local function buildMesh(data, info, paint, form): MeshPart
 		return a, b, c, (places[b] - places[a]):Cross(places[c] - places[a])
 	end
 	local normals = table.create(info.verts, Vector3.zero)
-	for index = 1, if paint == SNOW then info.tris else 0 do
+	for index = 1, if paint == SNOW and shades then info.tris else 0 do
 		local a, b, c, normal = triangle(index)
 		normals[a] += normal
 		normals[b] += normal
@@ -178,7 +178,7 @@ local function buildMesh(data, info, paint, form): MeshPart
 	end
 	-- Цвет: у простых сеток по точкам, у существ с картинками по углам треугольников, и то лишь если картинки не собрались.
 	for index, shade in if info.glow or form.surface then {} else shades or form.colors do
-		if paint == SNOW then
+		if paint == SNOW and shades then
 			shade = snowed(shade, normals[index])
 		elseif paint and shades then
 			shade = repaint(shade, paint, middle)
@@ -338,7 +338,7 @@ local function load(name: string, paintId: string?, rank: number)
 		local data = Creature.data(name)
 		entry = {
 			ready = false,
-			rank = if data.skin then rank else ITEM,
+			rank = if data.walk then rank else ITEM, -- походка есть только у существ
 			data = data,
 			clips = {},
 			template = buildGhost(data),
@@ -378,7 +378,10 @@ local function pose(entry, at: CFrame, tint: Color3?): Model
 				* CFrame.new(offset)
 				* CFrame.new(shape[5], shape[6], shape[7], shape[8], shape[9], shape[10], shape[11])
 		end
-		if tint and part.Material == Enum.Material.Neon then
+		local surface = part:FindFirstChildWhichIsA("SurfaceAppearance")
+		if tint and surface then
+			surface.EmissiveTint, surface.EmissiveStrength = tint, 4 -- сама картинка здесь серая, поэтому сильнее обычного
+		elseif tint and part.Material == Enum.Material.Neon then
 			part.Color = tint
 		end
 	end

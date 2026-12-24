@@ -8,7 +8,7 @@ def mat(d):
     elif d['fc']: a=nt.nodes.new('ShaderNodeVertexColor'); a.layer_name='c'; L(a.outputs[0],b.inputs['Base Color'])
     elif IM:
         def t(k): x=nt.nodes.new('ShaderNodeTexImage'); x.image=IM[k]; y=nt.nodes.new('ShaderNodeSeparateColor'); L(x.outputs[0],y.inputs[0]); return x.outputs[0] if k in('ColorMap','NormalMap') else y.outputs[0]
-        q=t('ColorMap'); L(q,b.inputs['Base Color']); L(q,b.inputs['Emission Color']); L(t('RoughnessMap'),b.inputs['Roughness']); mu=nt.nodes.new('ShaderNodeMath'); mu.operation='MULTIPLY'; mu.inputs[1].default_value=2; L(t('EmissiveMask'),mu.inputs[0]); L(mu.outputs[0],b.inputs['Emission Strength'])
+        q=t('ColorMap'); L(q,b.inputs['Base Color']); te=nt.nodes.new('ShaderNodeMix'); te.data_type='RGBA'; te.blend_type='MULTIPLY'; te.inputs[0].default_value=1; te.inputs[7].default_value=[(int((J.get('tint') or 'ffffff')[i:i+2],16)/255)**2.2 for i in (0,2,4)]+[1]; L(q,te.inputs[6]); L(te.outputs[2],b.inputs['Emission Color']); L(t('RoughnessMap'),b.inputs['Roughness']); mu=nt.nodes.new('ShaderNodeMath'); mu.operation='MULTIPLY'; mu.inputs[1].default_value=J.get('strength',2); L(t('EmissiveMask'),mu.inputs[0]); L(mu.outputs[0],b.inputs['Emission Strength'])
         nm=nt.nodes.new('ShaderNodeNormalMap'); L(t('NormalMap'),nm.inputs['Color']); L(nm.outputs[0],b.inputs['Normal'])
         if 'MetalnessMap' in IM: L(t('MetalnessMap'),b.inputs['Metallic'])
     return m

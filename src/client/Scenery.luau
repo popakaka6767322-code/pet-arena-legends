@@ -25,21 +25,22 @@ local FLORA = {
 }
 
 local LIGHTS = { -- высота, вынос, цвет, дальность
-	Lamp = { 4.8, 1.35, Color3.fromRGB(255, 200, 120), 18 },
-	Campfire = { 1.6, 0, Color3.fromRGB(255, 150, 60), 24 },
-	GlowCap = { 3.4, 0, Color3.fromRGB(96, 240, 220), 16 },
-	Hut = { 4.4, 0, Color3.fromRGB(255, 190, 90), 18 },
+	Lamp = { 3.8, -1.64, Color3.fromRGB(255, 200, 120), 18 },
+	Campfire = { 1.4, 0, Color3.fromRGB(255, 150, 60), 24 },
+	GlowCap = { 4, 0, Color3.fromRGB(96, 240, 220), 16 },
+	Hut = { 7, 0, Color3.fromRGB(255, 190, 90), 18 },
 	Pavilion = { 6.5, 0, Color3.fromRGB(120, 255, 190), 26 },
 	Brazier = { 5, 0, Color3.fromRGB(255, 160, 70), 26 },
-	SkullPike = { 6, 0, Color3.fromRGB(255, 140, 60), 16 },
-	Forge = { 2, -1.5, Color3.fromRGB(255, 130, 50), 26 },
-	Nest = { 3, 0, Color3.fromRGB(255, 190, 80), 24 },
+	SkullPike = { 5.6, 0, Color3.fromRGB(255, 140, 60), 16 },
+	Forge = { 2.6, 0, Color3.fromRGB(255, 130, 50), 26 },
+	Nest = { 2.4, 0, Color3.fromRGB(255, 190, 80), 24 },
 	Temple = { 6, 0, Color3.fromRGB(255, 180, 90), 40 },
 	SkyColumn = { 10, 0, Color3.fromRGB(150, 220, 255), 18 },
-	TrialTower = { 35, 0, Color3.fromRGB(150, 220, 255), 40 },
+	TrialTower = { 26, 0, Color3.fromRGB(150, 220, 255), 40 },
 	SkyTemple = { 5, 0, Color3.fromRGB(150, 220, 255), 34 },
-	Astrolabe = { 9, 0, Color3.fromRGB(170, 230, 255), 40 },
-	Obelisk = { 8, 0, Color3.fromRGB(255, 200, 100), 14 },
+	Astrolabe = { 9.9, 0, Color3.fromRGB(170, 230, 255), 40 },
+	Obelisk = { 6.5, 0, Color3.fromRGB(255, 200, 100), 14 },
+	FireGate = { 6, 0, Color3.fromRGB(255, 130, 60), 30 },
 	FestiveTree = { 9, 7, Color3.fromRGB(255, 214, 140), 34 },
 }
 
@@ -67,7 +68,7 @@ local function place(id: string, kind: string, at: CFrame, scale: number, tint: 
 	model.Parent = islands[id]
 end
 
-local function light(id: string, kind: string, at: CFrame)
+local function light(id: string, kind: string, at: CFrame, scale: number)
 	local info = LIGHTS[kind]
 	if not info then
 		return
@@ -78,7 +79,7 @@ local function light(id: string, kind: string, at: CFrame)
 	holder.Anchored = true
 	holder.CanCollide = false
 	holder.CanQuery = false
-	holder.CFrame = at * CFrame.new(-info[2], info[1], 0)
+	holder.CFrame = at * CFrame.new(-info[2] * scale, info[1] * scale, 0)
 	local lamp = Instance.new("PointLight")
 	lamp.Color = info[3]
 	lamp.Range = info[4]
@@ -91,6 +92,59 @@ local function light(id: string, kind: string, at: CFrame)
 		fire.Parent = holder
 	end
 	holder.Parent = islands[id]
+end
+
+local function buildFlora(id: string)
+	local info, island = FLORA[id], Land.islands[id]
+	if not info then
+		return
+	end
+	local random = Random.new(5)
+	local placed = 0
+	for _ = 1, info.count * 6 do
+		if placed >= info.count then
+			return
+		end
+		local angle, r = random:NextNumber(0, 2 * math.pi), math.sqrt(random:NextNumber()) * island.radius
+		local x, z = island.x + math.cos(angle) * r, island.z + math.sin(angle) * r
+		local height, path, inside = Land.at(x, z)
+		if height > 1 and path > 6 and inside > 0.93 and (id ~= "Square" or r > 58) then
+			placed += 1
+			local kind = info.kinds[random:NextInteger(1, #info.kinds)]
+			local at = CFrame.new(x, height - 0.1, z) * CFrame.Angles(0, random:NextNumber(0, 6.28), 0)
+			place(id, kind, at, random:NextNumber(0.9, 1.7))
+			if placed % 30 == 0 then
+				task.wait()
+			end
+		end
+	end
+end
+
+-- Остров собираем, когда герой попал туда впервые: сперва то, что ближе к нему.
+local dressed = {}
+local function dress(id: string, from: Vector3)
+	if dressed[id] then
+		return
+	end
+	dressed[id] = true
+	local props = {}
+	for _, prop in Layout.props do
+		if prop.island == id and Layout.stands(prop, Workspace:GetAttribute("Event")) then
+			table.insert(props, prop)
+		end
+	end
+	table.sort(props, function(a, b)
+		return (a.x - from.X) ^ 2 + (a.z - from.Z) ^ 2 < (b.x - from.X) ^ 2 + (b.z - from.Z) ^ 2
+	end)
+	for index, prop in props do
+		local at = CFrame.new(prop.x, prop.y - SINK, prop.z) * CFrame.Angles(0, prop.yaw, 0)
+		place(id, prop.kind, at, prop.scale, prop.tint)
+		light(id, prop.kind, at, prop.scale)
+		if index % 12 == 0 then
+			task.wait()
+		end
+	end
+	buildFlora(id)
 end
 
 -- Настроение острова: свет и дымка меняются, когда игрок туда попадает. Считаем по герою, а не по камере:
@@ -119,9 +173,9 @@ local MOODS = {
 	FireMountains = {
 		light = {
 			ClockTime = 18,
-			Brightness = 1.6,
-			Ambient = Color3.fromRGB(126, 74, 66),
-			OutdoorAmbient = Color3.fromRGB(140, 84, 72),
+			Brightness = 2.1,
+			Ambient = Color3.fromRGB(150, 100, 90),
+			OutdoorAmbient = Color3.fromRGB(180, 124, 108),
 		},
 		air = { Density = 0.42, Haze = 3, Color = Color3.fromRGB(200, 120, 90), Decay = Color3.fromRGB(150, 50, 40) },
 		motes = Color3.fromRGB(255, 120, 40),
@@ -215,6 +269,7 @@ local function followMood()
 			if id and id ~= current then
 				current = id
 				Music.place(id)
+				task.spawn(dress, id, at)
 				for name, part in islands do
 					part.Parent = if name == id then folder else nil
 				end
@@ -244,7 +299,7 @@ local function buildGates()
 		local swirl = Instance.new("Part")
 		swirl.Shape = Enum.PartType.Cylinder
 		swirl.Size = Vector3.new(0.3, 9, 9)
-		swirl.CFrame = CFrame.new(portal.x, portal.y + 6.6, portal.z)
+		swirl.CFrame = CFrame.new(portal.x, portal.y + 7.1, portal.z)
 			* CFrame.Angles(0, portal.yaw + math.pi / 2, 0)
 		swirl.Anchored = true
 		swirl.CanCollide = false
@@ -283,65 +338,19 @@ function Scenery.setProfile(profile)
 	end
 end
 
-local function buildFlora(id: string)
-	local info, island = FLORA[id], Land.islands[id]
-	if not info then
-		return
-	end
-	local random = Random.new(5)
-	local placed = 0
-	for _ = 1, info.count * 6 do
-		if placed >= info.count then
-			return
-		end
-		local angle, r = random:NextNumber(0, 2 * math.pi), math.sqrt(random:NextNumber()) * island.radius
-		local x, z = island.x + math.cos(angle) * r, island.z + math.sin(angle) * r
-		local height, path, inside = Land.at(x, z)
-		if height > 1 and path > 6 and inside > 0.93 and (id ~= "Square" or r > 58) then
-			placed += 1
-			local kind = info.kinds[random:NextInteger(1, #info.kinds)]
-			local at = CFrame.new(x, height - 0.1, z) * CFrame.Angles(0, random:NextNumber(0, 6.28), 0)
-			place(id, kind, at, random:NextNumber(0.9, 1.7))
-			if placed % 30 == 0 then
-				task.wait()
-			end
-		end
-	end
-end
-
 function Scenery.build()
 	islands.Square.Parent = folder
 	folder.Parent = Workspace
 	task.spawn(followMood)
 	buildGates()
-	-- сначала площадь: игрок появляется там
-	local props = {}
-	for _, prop in Layout.props do
-		if Layout.stands(prop, Workspace:GetAttribute("Event")) then
-			table.insert(props, prop)
-		end
-	end
-	table.sort(props, function(a, b)
-		return a.x * a.x + a.z * a.z < b.x * b.x + b.z * b.z
-	end)
-	for index, prop in props do
-		local at = CFrame.new(prop.x, prop.y - SINK, prop.z) * CFrame.Angles(0, prop.yaw, 0)
-		place(prop.island, prop.kind, at, prop.scale, prop.tint)
-		light(prop.island, prop.kind, at)
-		if index % 12 == 0 then
-			task.wait()
-		end
-	end
-	for id in Land.islands do
-		buildFlora(id)
-	end
+	dress("Square", Vector3.zero) -- игрок появляется там
 end
 
 RunService.PreRender:Connect(function()
 	local turn = os.clock() * 0.9
 	for _, gate in gates do
 		local portal = gate.portal
-		gate.swirl.CFrame = CFrame.new(portal.x, portal.y + 6.6, portal.z)
+		gate.swirl.CFrame = CFrame.new(portal.x, portal.y + 7.1, portal.z)
 			* CFrame.Angles(0, portal.yaw + math.pi / 2, 0)
 			* CFrame.Angles(turn, 0, 0)
 	end

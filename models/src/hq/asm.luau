@@ -28,7 +28,7 @@ local services = {
 		CreateEditableImage = function(_, o) if mode == "nopic" then return nil end return { size = o.Size, WritePixelsBuffer = function(s, p, z, b) assert(z == s.size and buffer.len(b) == z.X * z.Y * 4) s.pixels = b end, Destroy = function() end } end,
 		CreateDataModelContentAsync = function(_, c) return Success, c end,
 		CreateMeshPartAsync = function(_, c) local p = I.new("MeshPart") meshes[p] = c.object table.insert(meshes, { part = p, mesh = c.object }) return p end,
-		CreateSurfaceAppearanceAsync = function(_, maps) for k, c in maps do images[k] = c.object end local s = I.new("Folder") s.Name = "Surface" return setmetatable({}, { __index = function(_, k) if k == "Clone" then return function() return I.new("Folder") end end return s[k] end, __newindex = function(_, k, v) env.print(k, v) end }) end,
+		CreateSurfaceAppearanceAsync = function(_, maps) for k, c in maps do images[k] = c.object end local s = I.new("Folder") s.Name = "Surface" return setmetatable({}, { __index = function(_, k) if k == "Clone" then return function() return I.new("SurfaceAppearance") end end return s[k] end, __newindex = function(_, k, v) env.print(k, v) end }) end,
 	},
 	EncodingService = { DecompressBuffer = function(_, b, a) assert(a == "zstd") return buffer.fromstring(serde.decompress("zstd", buffer.tostring(b))) end },
 	UserInputService = { TouchEnabled = process.env.PHONE == "1", KeyboardEnabled = false },
@@ -56,7 +56,8 @@ local function run(s)
 end
 local Creature = run(game:GetService("StarterPlayer").StarterPlayerScripts.Client.Creature)
 local start = os.clock()
-Creature.still(name, roblox.CFrame.new(), nil, if paint ~= "" then paint else nil)
+local tint = process.env.TINT
+local built = Creature.still(name, roblox.CFrame.new(), if tint then roblox.Color3.fromHex(tint) else nil, if paint ~= "" then paint else nil)
 print(name, paint, "сборка", math.round((os.clock() - start) * 1000) / 1000, "с, пауз", waits, "сеток", #meshes)
 fs.writeDir(out)
 local list = {}
@@ -66,5 +67,5 @@ for i, x in ipairs(meshes) do
 	list[i] = d
 end
 local pics = {} for k, p in images do pics[k] = p.size.X fs.writeFile(out .. "/" .. k, buffer.tostring(p.pixels)) end
-fs.writeFile(out .. "/data.json", net and serde.encode("json", { meshes = list, images = pics }) or "")
+fs.writeFile(out .. "/data.json", net and serde.encode("json", { meshes = list, images = pics, strength = tint and built:FindFirstChildWhichIsA('SurfaceAppearance', true).EmissiveStrength or 2, tint = tint and built:FindFirstChildWhichIsA('SurfaceAppearance', true).EmissiveTint:ToHex() }) or "")
 process.exit(0)
