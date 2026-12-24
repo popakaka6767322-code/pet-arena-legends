@@ -159,19 +159,28 @@ function World.teleport(player: Player, id: string)
 	character:PivotTo(CFrame.lookAt(at, Vector3.new(island.x, at.Y, island.z)))
 end
 
--- «Вызвать на дуэль» над каждым игроком. Свою надпись клиент прячет сам.
-function World.challenge(player: Player, onChallenge: (Player) -> ())
+-- «Вызвать на дуэль» и «Обменяться» над каждым игроком. Свои надписи клиент прячет сам.
+function World.challenge(player: Player, onChallenge: (Player, string) -> ())
 	local function mark(character: Model)
 		local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
-		if root then
-			local prompt = promptOn(root, "Вызвать на дуэль", player.DisplayName, 10)
-			prompt.Name = "Duel"
-			prompt:SetAttribute("Owner", player.UserId)
-			prompt.KeyboardKeyCode = Enum.KeyCode.F
-			prompt.HoldDuration = 0.4
-			prompt.Triggered:Connect(onChallenge)
-			CollectionService:AddTag(prompt, "Duel")
+		if not root then
+			return
 		end
+		local function add(kind: string, action: string, key: Enum.KeyCode, pad: Enum.KeyCode, shift: number)
+			local prompt = promptOn(root, action, player.DisplayName, 10)
+			prompt.Name = kind
+			prompt:SetAttribute("Owner", player.UserId)
+			prompt.KeyboardKeyCode = key
+			prompt.GamepadKeyCode = pad
+			prompt.UIOffset = Vector2.new(0, shift)
+			prompt.HoldDuration = 0.4
+			prompt.Triggered:Connect(function(from)
+				onChallenge(from, kind)
+			end)
+			CollectionService:AddTag(prompt, "PlayerPrompt")
+		end
+		add("Duel", "Вызвать на дуэль", Enum.KeyCode.F, Enum.KeyCode.ButtonX, 0)
+		add("Trade", "Обменяться", Enum.KeyCode.R, Enum.KeyCode.ButtonY, 80)
 	end
 	player.CharacterAdded:Connect(mark)
 	if player.Character then
@@ -214,6 +223,12 @@ function World.build(handlers)
 	local mentor = Layout.mentor
 	local mentorPart = invisible("Mentor", Vector3.one, CFrame.new(mentor.x, mentor.y + 3, mentor.z), false)
 	promptOn(mentorPart, "Поговорить", "Наставник Альдер", 12).Triggered:Connect(handlers.mentor)
+
+	local stall = Layout.stall
+	local counter = CFrame.new(stall.x, stall.y + 3, stall.z) * CFrame.Angles(0, stall.yaw, 0) * CFrame.new(0, 0, -2.6)
+	local shop = invisible("Shop", Vector3.one, counter, false)
+	promptOn(shop, "Посмотреть товары", "Торговец Мирза", 12)
+	CollectionService:AddTag(shop, "Shop") -- окно показывает клиент
 
 	local tower = Layout.tower
 	local door = CFrame.new(tower.x, tower.y + 4, tower.z) * CFrame.Angles(0, tower.yaw, 0) * CFrame.new(0, 0, -10)

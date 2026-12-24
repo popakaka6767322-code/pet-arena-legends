@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
+local Effects = require(script.Parent.Effects)
 local Data = require(ReplicatedStorage.Shared.Data)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
@@ -158,13 +159,14 @@ local function stepWild(entry, dt: number, hero: Vector3?, camera: Vector3)
 	part.CFrame = CFrame.new(creature.cframe.Position + Vector3.yAxis * 2) -- подсказка идёт за существом
 end
 
-local companions = {} -- [Player] = { species, creature }
+local companions = {} -- [Player] = { look, creature }
 
 local function stepCompanion(player: Player, dt: number)
-	local species = player:GetAttribute("Companion")
+	local species, paint, aura = player:GetAttribute("Companion"), player:GetAttribute("Paint"), player:GetAttribute("Aura")
+	local look = `{species} {paint} {aura}`
 	local entry = companions[player]
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if entry and (entry.species ~= species or not root) then
+	if entry and (entry.look ~= look or not root) then
 		entry.creature:destroy()
 		companions[player], entry = nil, nil
 	end
@@ -174,7 +176,8 @@ local function stepCompanion(player: Player, dt: number)
 	local side = root.CFrame * CFrame.new(4.5, 0, 3.5)
 	if not entry then
 		local at = CFrame.new(side.X, ground(side.X, side.Z, root.Position.Y), side.Z)
-		entry = { species = species, creature = Creature.new(species, at * root.CFrame.Rotation, folder) }
+		entry = { look = look, creature = Creature.new(species, at * root.CFrame.Rotation, folder, paint) }
+		Effects.aura(entry.creature, aura)
 		companions[player] = entry
 	end
 	local creature = entry.creature

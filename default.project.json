@@ -11,6 +11,9 @@
       },
       "ProfileEvent": {
         "$className": "RemoteEvent"
+      },
+      "TradeEvent": {
+        "$className": "RemoteEvent"
       }
     },
     "ServerScriptService": {

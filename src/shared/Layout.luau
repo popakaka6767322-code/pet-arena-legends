@@ -18,6 +18,7 @@ Layout.solid = {
 	Altar = { { 8, 1.6, 8, 0, 0.8, 0, true } },
 	Portal = { { 2, 7, 2.8, -5.9, 3.5, 0 }, { 2, 7, 2.8, 5.9, 3.5, 0 }, { 9.6, 1.2, 3.6, 0, 0.3, 0 }, { 11, 2, 2, 0, 12.6, 0 } },
 	Lamp = { { 1, 6, 1, 0, 3, 0, true } },
+	Stall = { { 8.2, 8, 4.2, 0, 4, 0 } },
 	Column = { { 2.4, 9.6, 2.4, 0, 4.8, 0, true } },
 	Ruin = { { 2.4, 5, 2.4, 0, 2.4, 0, true } },
 	HouseBlue = { { 9.4, 10, 7.8, 0, 4.6, 0 } },
@@ -181,6 +182,8 @@ do -- площадь
 	end
 	add(props, "Square", "Mentor", 9, 13, math.pi - 0.35)
 	Layout.mentor = props[#props]
+	add(props, "Square", "Stall", -20, 27, -1.33)
+	Layout.stall = props[#props]
 	add(props, "Square", "TrialTower", 25, -78, math.pi - 0.31, 1.6)
 	Layout.tower = props[#props]
 	portal("Square", 0, -64, 0, Data.locations[1].id, "7CFF8A")

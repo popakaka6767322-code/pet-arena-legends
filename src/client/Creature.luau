@@ -5,6 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Data = require(ReplicatedStorage.Shared.Data)
+local Shop = require(ReplicatedStorage.Shared.Shop)
+
 local Creature = {}
 Creature.__index = Creature
 
@@ -85,7 +88,21 @@ local function bake(mesh: EditableMesh): Content?
 	return if ok then baked else nil
 end
 
-local function buildMesh(data, info): MeshPart
+local function brightness(color: Color3): number
+	return color.R * 0.3 + color.G * 0.59 + color.B * 0.11
+end
+
+-- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
+local function repaint(color: Color3, paint, middle: number): Color3
+	local light = math.clamp(brightness(color) / middle - 0.5, 0, 1)
+	local mid = Color3.fromHex(paint.mid)
+	local shade = if light < 0.5
+		then Color3.fromHex(paint.dark):Lerp(mid, light * 2)
+		else mid:Lerp(Color3.fromHex(paint.light), light * 2 - 1)
+	return shade:Lerp(color, paint.keep)
+end
+
+local function buildMesh(data, info, paint): MeshPart
 	local source = decode(info.data)
 	local mesh = AssetService:CreateEditableMesh()
 	assert(mesh, "кончилась память под сетки")
@@ -107,6 +124,13 @@ local function buildMesh(data, info): MeshPart
 	local bonesAt = colorsAt + info.verts * 3
 	local weightsAt = bonesAt + info.verts * 4
 	local facesAt = weightsAt + info.verts * 4
+	local shades, middle = table.create(info.verts), 0
+	for index = 0, info.verts - 1 do
+		local at = colorsAt + index * 3
+		shades[index] =
+			Color3.fromRGB(buffer.readu8(source, at), buffer.readu8(source, at + 1), buffer.readu8(source, at + 2))
+		middle += brightness(shades[index]) / info.verts
+	end
 	local vertices, colors = table.create(info.verts), table.create(info.verts)
 	for index = 0, info.verts - 1 do
 		local vertex = mesh:AddVertex(
@@ -118,10 +142,7 @@ local function buildMesh(data, info): MeshPart
 		)
 		vertices[index] = vertex
 		if not info.glow then
-			local at = colorsAt + index * 3
-			local color =
-				Color3.fromRGB(buffer.readu8(source, at), buffer.readu8(source, at + 1), buffer.readu8(source, at + 2))
-			colors[index] = mesh:AddColor(color, 1)
+			colors[index] = mesh:AddColor(if paint then repaint(shades[index], paint, middle) else shades[index], 1)
 		end
 		local ids, weights = {}, {}
 		for slot = 0, 3 do
@@ -159,7 +180,7 @@ local function buildMesh(data, info): MeshPart
 	if baked then
 		mesh:Destroy()
 	end
-	look(part, if info.glow then info.color else "FFFFFF", info.glow)
+	look(part, if not info.glow then "FFFFFF" elseif paint then paint.glow else info.color, info.glow)
 	part.Name = info.name
 	part.Size = Vector3.new(table.unpack(info.size))
 	part.PivotOffset = CFrame.new(-center) -- позиция части задаётся от точки между лапами
@@ -177,13 +198,16 @@ local function buildMesh(data, info): MeshPart
 	return part
 end
 
-local function buildShapes(data): Model
+local function buildShapes(data, paint): Model
 	local model = Instance.new("Model")
 	for index, shape in data.shapes do
 		local part = Instance.new("Part")
 		part.Name = tostring(index)
 		part.Size = Vector3.new(shape[12], shape[13], shape[14])
 		look(part, shape[4], shape[2])
+		if paint then
+			part.Color = if shape[2] then Color3.fromHex(paint.glow) else repaint(part.Color, paint, 0.4)
+		end
 		if not shape[3] then
 			local sphere = Instance.new("SpecialMesh") -- обычный шар в Roblox нельзя вытянуть
 			sphere.MeshType = Enum.MeshType.Sphere
@@ -195,10 +219,19 @@ local function buildShapes(data): Model
 end
 
 local building = false -- сетки собираем по одной, чтобы не занять всю память разом
-local library = {} -- [имя] = заготовка, общая для всех одинаковых существ или предметов
+-- [имя и окрас] = заготовка, общая для всех одинаковых существ или предметов
+-- shortcut: заготовки живут до выхода из игры. Если на слабых телефонах не хватит памяти, удалять давно не виденные.
+local library = {}
 
-local function load(name: string)
-	local entry = library[name]
+-- Описание существа или предмета: размеры, кости, сама сетка в виде текста.
+function Creature.data(name: string)
+	local shared = ReplicatedStorage.Shared
+	return require(shared.Creatures:FindFirstChild(name) or shared.Props:FindFirstChild(name)) :: any
+end
+
+local function load(name: string, paintId: string?)
+	local key = name .. (paintId or "")
+	local entry = library[key]
 	if entry then
 		while not entry.ready do
 			task.wait()
@@ -206,11 +239,10 @@ local function load(name: string)
 		return entry
 	end
 	entry = { ready = false } :: any
-	library[name] = entry
-	local shared = ReplicatedStorage.Shared
-	local data = require(shared.Creatures:FindFirstChild(name) or shared.Props:FindFirstChild(name)) :: any
+	library[key] = entry
+	local data, paint = Creature.data(name), paintId and Shop.find(Data.paints, paintId)
 	entry.data, entry.clips = data, {}
-	local moves = shared.Moves:FindFirstChild(name) -- у предметов движений нет
+	local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(name) -- у предметов движений нет
 	for clip, info in if moves then require(moves) :: any else {} do
 		entry.clips[clip] = readClip(info, #data.bones, data.moving)
 	end
@@ -221,13 +253,13 @@ local function load(name: string)
 	building = true
 	local ok, problem = pcall(function()
 		for _, info in data.meshes do
-			buildMesh(data, info).Parent = template
+			buildMesh(data, info, paint).Parent = template
 		end
 	end)
 	building = false
 	if not ok then
 		warn(`{name}: сетка не собралась, показываю простую фигуру.`, problem)
-		template = buildShapes(data)
+		template = buildShapes(data, paint)
 	end
 	template.Name = name
 	entry.template, entry.skinned, entry.ready = template, ok, true
@@ -235,8 +267,8 @@ local function load(name: string)
 end
 
 -- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
-function Creature.still(name: string, at: CFrame, tint: Color3?): Model
-	local entry = load(name)
+function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?): Model
+	local entry = load(name, paint)
 	local model = entry.template:Clone()
 	for _, part in model:GetChildren() do
 		if entry.skinned then
@@ -260,13 +292,9 @@ function Creature.still(name: string, at: CFrame, tint: Color3?): Model
 	return model
 end
 
-function Creature.data(name: string)
-	return load(name).data
-end
-
 local all = {}
 
-function Creature.new(species: string, at: CFrame, parent: Instance)
+function Creature.new(species: string, at: CFrame, parent: Instance, paint: string?)
 	local self = setmetatable({
 		species = species,
 		cframe = at,
@@ -278,12 +306,13 @@ function Creature.new(species: string, at: CFrame, parent: Instance)
 		from = nil :: any,
 		entry = nil :: any,
 		model = nil :: any,
+		aura = nil :: any, -- часть с частицами из Effects.aura
 		dead = false,
 		hidden = false,
 		parent = parent,
 	}, Creature)
 	task.spawn(function()
-		local entry = load(species)
+		local entry = load(species, paint)
 		if self.dead then
 			return
 		end
@@ -325,13 +354,16 @@ function Creature.length(self, clip: string): number
 end
 
 function Creature.height(self): number
-	return if self.entry then self.entry.data.height else 5
+	return Creature.data(self.species).height
 end
 
 function Creature.hide(self, hidden: boolean)
 	self.hidden = hidden
 	if self.model then
 		self.model.Parent = if hidden then nil else self.parent
+	end
+	if self.aura then
+		self.aura.Parent = if hidden then nil else self.parent
 	end
 end
 
@@ -345,6 +377,9 @@ function Creature.destroy(self)
 	all[self] = nil
 	if self.model then
 		self.model:Destroy()
+	end
+	if self.aura then
+		self.aura:Destroy()
 	end
 end
 
@@ -383,6 +418,9 @@ function Creature.step(self, dt: number)
 	self.time += dt * self.speed
 	self.fade = math.min(1, self.fade + dt / FADE)
 	sample(self)
+	if self.aura then
+		self.aura.CFrame = CFrame.new(self:middle())
+	end
 	if self.entry.skinned then
 		for index, part in self.parts do
 			part:PivotTo(self.cframe)

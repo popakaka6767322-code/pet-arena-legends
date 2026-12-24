@@ -189,7 +189,9 @@ local function present(side: number, index: number): boolean
 	end
 	dismiss(side)
 	local pet = state.sides[side].pets[index]
-	shown[side] = { index = index, creature = Creature.new(pet.species, placeOf(side), arena), marks = {}, down = false }
+	local creature = Creature.new(pet.species, placeOf(side), arena, pet.paint)
+	Effects.aura(creature, state.sides[side].aura)
+	shown[side] = { index = index, creature = creature, marks = {}, down = false }
 	return true
 end
 
@@ -265,7 +267,7 @@ local function play(event)
 
 	if show.trap ~= nil then
 		Sfx.play("trap")
-		Effects.trap(shown[1].creature, shown[2].creature, show.trap)
+		Effects.trap(shown[1].creature, shown[2].creature, show.trap, show.kind)
 	elseif show.healed then
 		Sfx.play("heal")
 		Effects.float(shown[show.on].creature, `+{show.healed}`, Color3.fromRGB(130, 240, 140))
@@ -375,6 +377,31 @@ local function drawSwitch()
 	end
 end
 
+-- Выбор ловушки: обычных сколько угодно, хорошие куплены в магазине.
+local function drawTraps(back: () -> ())
+	Ui.clear(actions)
+	local function choice(order: number, words: string, color: Color3, onClick: (() -> ())?)
+		Ui.click({ LayoutOrder = order, Size = UDim2.fromScale(0.26, 1), BackgroundColor3 = color, Text = words }, 15, actions, onClick)
+	end
+	choice(0, `Обычная ловушка\n{math.floor(state.trapChance * 100)}%`, Ui.green, function()
+		send("trap")
+	end)
+	for index, trap in Data.traps do
+		local own = state.traps[index]
+		choice(
+			index,
+			`{trap.name}: {own.count}\n{if own.works then `{math.floor(own.chance * 100)}%` else "не для эпических"}`,
+			Color3.fromHex(trap.color):Lerp(Color3.new(), 0.45),
+			if own.count > 0 and own.works
+				then function()
+					send("trap", index)
+				end
+				else nil
+		)
+	end
+	Ui.click({ LayoutOrder = 9, Size = UDim2.fromScale(0.14, 1), Text = "Назад" }, 16, actions, back)
+end
+
 local function strength(ability, family: string, foeFamily: string): string
 	local mul = Data.familyMultiplier(family, foeFamily)
 	return if not ability.power or mul == 1 then "" elseif mul > 1 then " ▲" else " ▼"
@@ -453,6 +480,12 @@ local function drawActions()
 		actions,
 		if state.trapChance > 0
 			then function()
+				for _, own in state.traps do
+					if own.count > 0 then
+						drawTraps(drawActions)
+						return
+					end
+				end
 				send("trap")
 			end
 			else nil

@@ -11,6 +11,32 @@ Data.wildPower = 0.8
 -- в обучении соперник слабый и нейтральный ко всем стартовым, а ловушка срабатывает всегда, когда он ранен
 Data.tutorial = { species = "ShadowPanther", level = 1, health = 0.7 }
 
+-- Товары магазина. Хорошая ловушка умножает шанс, но на эпических и легендарных действует как обычная.
+Data.maxTraps = 99
+Data.trapBestChance = 0.95
+Data.traps = {
+	{ id = "Silver", name = "Серебряная ловушка", price = 40, mul = 1.5, color = "C9D6E6" },
+	{ id = "Gold", name = "Золотая ловушка", price = 120, mul = 2.2, color = "FFC94A" },
+}
+-- Свечение вокруг бойцов и спутника. look: вид частиц, rise: как быстро поднимаются.
+Data.auras = {
+	{ id = "Embers", name = "Искры костра", price = 500, look = "fire", from = "FFE08A", to = "FF5A1E", rate = 14, rise = 5, size = 0.7 },
+	{ id = "Fireflies", name = "Светлячки", price = 900, look = "spark", from = "F4FF9A", to = "6CFF7A", rate = 9, rise = 0.6, size = 0.45 },
+	{ id = "Snow", name = "Снежная пыль", price = 1500, look = "spark", from = "FFFFFF", to = "8FD8FF", rate = 22, rise = -2.5, size = 0.4 },
+	{ id = "Mist", name = "Туман теней", price = 2500, look = "smoke", from = "B98CFF", to = "3A1F66", rate = 12, rise = 1, size = 2.4 },
+	{ id = "Stardust", name = "Звёздная пыль", price = 4000, look = "spark", from = "FFF6C0", to = "B66CFF", rate = 26, rise = 2, size = 0.6 },
+	{ id = "Crown", name = "Золотое сияние", price = 7000, look = "spark", from = "FFFFFF", to = "FFC02E", rate = 40, rise = 4, size = 0.8 },
+}
+-- Окрас: тёмные, средние и светлые места существа, свечение глаз и узоров. keep: доля родного цвета.
+Data.paints = {
+	{ id = "Emerald", name = "Изумрудный", price = 600, dark = "06302A", mid = "1F9A62", light = "C8FFD0", glow = "FFE36A", keep = 0.12 },
+	{ id = "Frost", name = "Морозный", price = 900, dark = "173A6B", mid = "6FB4E8", light = "FFFFFF", glow = "7CF0FF", keep = 0.12 },
+	{ id = "Crimson", name = "Багровый", price = 1300, dark = "2A0410", mid = "B5182E", light = "FFC3A0", glow = "FFD23C", keep = 0.12 },
+	{ id = "Shadow", name = "Теневой", price = 1900, dark = "08060F", mid = "3B2B63", light = "A99BD8", glow = "FF3C6E", keep = 0.08 },
+	{ id = "Gold", name = "Золотой", price = 3000, dark = "5C2E08", mid = "E0A02A", light = "FFF7C4", glow = "FFFFFF", keep = 0.05 },
+	{ id = "Astral", name = "Звёздный", price = 5000, dark = "140A4A", mid = "8A3FD6", light = "8FF6FF", glow = "FF9CF2", keep = 0.05 },
+}
+
 Data.families = {
 	Fire = { name = "Огонь", beats = "Air", color = "E8603C" },
 	Water = { name = "Вода", beats = "Fire", color = "3A8DDE" },

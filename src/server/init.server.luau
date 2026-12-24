@@ -5,20 +5,23 @@ local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Battle = require(ReplicatedStorage.Shared.Battle)
+local Shop = require(ReplicatedStorage.Shared.Shop)
 local Tower = require(ReplicatedStorage.Shared.Tower)
+local Trade = require(ReplicatedStorage.Shared.Trade)
 local Store = require(script.Store)
 local World = require(script.World)
 
 local BattleEvent = ReplicatedStorage.BattleEvent
 local ProfileEvent = ReplicatedStorage.ProfileEvent
+local TradeEvent = ReplicatedStorage.TradeEvent
 
 local TURN_SECONDS = 20
-local ASK_SECONDS = 20 -- сколько действует вызов на дуэль
+local ASK_SECONDS = 20 -- сколько действует вызов на дуэль или обмен
 local AUTOSAVE_SECONDS = 120
 local DAY_SECONDS = 24 * 60 * 60
 
-local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, duel?, side? }
-local asks = {} -- [кого вызвали] = { from, at }
+local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, duel?, side?, trade? }
+local asks = {} -- [кого позвали] = { from, at, kind }
 local pendingSaves = 0
 
 -- Коллекция
@@ -41,6 +44,8 @@ local function sendProfile(player, session)
 	local first = Pets.find(session.profile, session.profile.team[1])
 	Daily.refresh(session.profile, os.time() // DAY_SECONDS)
 	player:SetAttribute("Companion", first and first.species) -- кто идёт рядом, видят все
+	player:SetAttribute("Paint", first and first.paint)
+	player:SetAttribute("Aura", session.profile.aura)
 	ProfileEvent:FireClient(player, session.profile, session.saves)
 end
 
@@ -49,12 +54,18 @@ local function say(player, text: string)
 	ProfileEvent:FireClient(player, nil, nil, text)
 end
 
-local function save(player, session)
-	if session.saves then
-		pendingSaves += 1
-		Store.save(player.UserId, session.profile)
-		pendingSaves -= 1
+-- false: сейчас сохранить не вышло. release: игрок уходит
+local function save(player, session, release: boolean?): boolean
+	if not session.saves then
+		return true
 	end
+	pendingSaves += 1
+	local saved, lost = Store.save(player.UserId, session.profile, release)
+	pendingSaves -= 1
+	if lost and sessions[player] == session then
+		player:Kick("Вы вошли в игру на другом сервере. Ваши существа целы.")
+	end
+	return saved
 end
 
 local function join(player)
@@ -64,25 +75,30 @@ local function join(player)
 	elseif player.Parent then
 		sessions[player] = { profile = profile, saves = saves, turn = 0 }
 		sendProfile(player, sessions[player])
+	elseif saves then
+		Store.save(player.UserId, profile, true) -- ушёл, пока мы загружали: отпускаем запись
 	end
 end
 
-local finishDuel, answerDuel
+local finishDuel, endTrade, answer
 
 local function leave(player)
 	local session = sessions[player]
 	if session and session.duel then
 		finishDuel(session.duel, 3 - session.side, {})
 	end
+	if session and session.trade then
+		endTrade(session.trade, `{player.DisplayName} уходит, обмен отменён`)
+	end
 	sessions[player], asks[player] = nil, nil
 	if session then
-		save(player, session)
+		save(player, session, true)
 	end
 end
 
 ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b)
 	local session = sessions[player]
-	if not session or session.battle then
+	if not session or session.battle or session.trade then
 		return
 	end
 	if kind == "starter" then
@@ -93,8 +109,14 @@ ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b)
 		Pets.toggleAbility(session.profile, a, b)
 	elseif kind == "release" then
 		Pets.release(session.profile, a)
-	elseif kind == "duel" then
-		answerDuel(player, a == true)
+	elseif kind == "trap" then
+		Shop.buyTrap(session.profile, a)
+	elseif kind == "aura" then
+		Shop.aura(session.profile, a)
+	elseif kind == "paint" then
+		Shop.paint(session.profile, a, b)
+	elseif kind == "answer" then
+		answer(player, a == true)
 		return
 	end
 	sendProfile(player, session)
@@ -109,15 +131,18 @@ local function setFrozen(player, frozen: boolean)
 	end
 end
 
--- Опыт за бой и задания дня
-local function train(session, xp: number, lines: { string })
+-- Опыт и монеты за бой и задания дня
+local function train(session, xp: number, coins: number, lines: { string })
 	local profile, wild = session.profile, session.wild
 	local kinds = { win = true, hunt = true, catch = session.battle.caught, tower = session.spawn and session.spawn.floor }
 	for _, task in Daily.count(profile, kinds, wild.species) do
 		table.insert(lines, `Задание дня выполнено: {Daily.describe(task)}`)
-		xp += 3 * Pets.xpForWin(Pets.find(profile, profile.team[1]).level)
+		local level = Pets.find(profile, profile.team[1]).level
+		xp += 3 * Pets.xpForWin(level)
+		coins += 5 * Pets.coinsForWin(level)
 	end
-	table.insert(lines, `Опыт отряду: +{xp}`)
+	profile.coins += coins
+	table.insert(lines, `Опыт отряду: +{xp}, монеты: +{coins}`)
 	for _, id in profile.team do
 		local pet = Pets.find(profile, id)
 		if Pets.gainXp(pet, xp) > 0 then
@@ -142,7 +167,11 @@ local function rewards(session, fled: boolean): { string }
 	local lines = { if battle.caught then "Существо поймано!" else "Победа!" }
 	local floor = spawn and spawn.floor
 	local xp = Pets.xpForWin(session.wild.level) * (if floor then 2 else 1)
-	train(session, xp, lines)
+	local coins = Pets.coinsForWin(session.wild.level) * (if floor then 2 else 1)
+	if spawn and spawn.guardian and not profile.guardians[spawn.location] then
+		coins *= 10 -- первая победа над хранителем
+	end
+	train(session, xp, coins, lines)
 	if floor then
 		lines[1] = `Башня: этаж {floor} пройден!`
 		profile.tower = floor
@@ -179,9 +208,18 @@ local act
 
 local function sendTurn(player, session, events, result: { string }?)
 	session.turn += 1
+	local traps = {}
+	for index, trap in Data.traps do
+		traps[index] = {
+			count = session.profile.traps[trap.id] or 0,
+			chance = Battle.trapChance(session.battle, index),
+			works = Battle.trapWorks(session.battle, index),
+		}
+	end
 	BattleEvent:FireClient(player, {
 		turn = session.turn,
 		seconds = TURN_SECONDS,
+		traps = traps,
 		tutorial = session.spawn == nil,
 		floor = session.spawn and session.spawn.floor,
 		guardian = session.spawn ~= nil and session.spawn.guardian == true,
@@ -229,7 +267,7 @@ end
 
 local function freeSession(player)
 	local session = sessions[player]
-	return if session and not session.battle then session else nil
+	return if session and not session.battle and not session.trade then session else nil
 end
 
 -- Дуэль: { battle, players, actions, turn }. Ход считается, когда решили оба или вышло время.
@@ -339,27 +377,119 @@ local function duelAction(session, action)
 	end
 end
 
-local function challenge(player, target)
+-- Обмен: { deal, players, over, final }. Правила в Trade.
+
+local function sendTrade(trade, count: number?)
+	local deal = trade.deal
+	local offered = {}
+	for side = 1, 2 do
+		offered[side] = {}
+		for _, id in deal.offers[side] do
+			table.insert(offered[side], Pets.find(deal.profiles[side], id))
+		end
+	end
+	for side, player in trade.players do
+		TradeEvent:FireClient(player, {
+			partner = trade.players[3 - side].DisplayName,
+			mine = offered[side],
+			theirs = offered[3 - side],
+			ready = { deal.ready[side], deal.ready[3 - side] },
+			version = deal.version,
+			count = count,
+		})
+	end
+end
+
+function endTrade(trade, words: string)
+	trade.over = true
+	for _, player in trade.players do
+		local session = sessions[player]
+		if session then
+			session.trade = nil
+			TradeEvent:FireClient(player, nil)
+			sendProfile(player, session)
+			say(player, words)
+		end
+	end
+end
+
+-- Согласились оба: отсчёт, проверка сохранений и сам обмен.
+-- shortcut: две записи DataStore нельзя изменить разом. Если сервер упадёт в секунду между двумя сохранениями,
+-- существо удвоится или пропадёт. Понадобится строже, если такое встретится: общая запись о каждой сделке.
+local function settleTrade(trade)
+	local deal, version = trade.deal, trade.deal.version
+	sendTrade(trade, Trade.seconds)
+	task.wait(Trade.seconds)
+	if trade.over or deal.version ~= version then
+		return
+	end
+	trade.final = true -- дальше не изменить и не отменить
+	for _, player in trade.players do -- обе записи должны быть нашими, а Roblox должен сейчас сохранять
+		local saved = save(player, sessions[player])
+		if trade.over then
+			return
+		elseif not saved then
+			endTrade(trade, "Roblox сейчас не сохраняет игру, обмен отменён")
+			return
+		end
+	end
+	local problem = Trade.problem(deal)
+	if problem then
+		endTrade(trade, `Обмен отменён: {problem}`)
+		return
+	end
+	Trade.swap(deal)
+	endTrade(trade, "Обмен состоялся!")
+	for _, player in trade.players do
+		task.spawn(save, player, sessions[player])
+	end
+end
+
+TradeEvent.OnServerEvent:Connect(function(player, kind, value)
+	local session = sessions[player]
+	local trade = session and session.trade
+	if not trade or trade.final then
+		return
+	end
+	local deal, side = trade.deal, table.find(trade.players, player) :: number
+	if kind == "cancel" then
+		endTrade(trade, `{player.DisplayName} отменяет обмен`)
+	elseif kind == "toggle" then
+		if Trade.toggle(deal, side, value) then
+			sendTrade(trade)
+		else
+			say(player, `Можно отдать до {Trade.most} существ, и хотя бы одно должно остаться у вас`)
+		end
+	elseif kind == "agree" and Trade.agree(deal, side, value) then
+		if deal.ready[1] and deal.ready[2] then
+			task.spawn(settleTrade, trade)
+		else
+			sendTrade(trade)
+		end
+	end
+end)
+
+local function challenge(player, target, kind: string)
 	local mine, theirs = freeSession(player), freeSession(target)
 	local ask = asks[player]
 	if player == target or not mine then
 		return
 	elseif not mine.profile.tutorial then
-		say(player, "Дуэли откроются после боя с наставником")
+		say(player, "Дуэли и обмен откроются после боя с наставником")
 	elseif not theirs or not theirs.profile.tutorial then
-		say(player, `{target.DisplayName} сейчас не может сражаться`)
-	elseif ask and ask.from == target and os.clock() - ask.at < ASK_SECONDS then
-		answerDuel(player, true) -- встречный вызов и есть согласие
+		say(player, `{target.DisplayName} сейчас не может ответить`)
+	elseif ask and ask.from == target and ask.kind == kind and os.clock() - ask.at < ASK_SECONDS then
+		answer(player, true) -- встречный вызов и есть согласие
 	elseif asks[target] and os.clock() - asks[target].at < ASK_SECONDS then
-		say(player, `{target.DisplayName} уже думает над вызовом`)
+		say(player, `{target.DisplayName} уже думает над другим предложением`)
 	else
-		asks[target] = { from = player, at = os.clock() }
-		say(player, `Вызов отправлен: {target.DisplayName}`)
-		ProfileEvent:FireClient(target, nil, nil, nil, { name = player.DisplayName, rating = mine.profile.rating, seconds = ASK_SECONDS })
+		asks[target] = { from = player, at = os.clock(), kind = kind }
+		say(player, `Предложение отправлено: {target.DisplayName}`)
+		ProfileEvent:FireClient(target, nil, nil, nil, { kind = kind, name = player.DisplayName, rating = mine.profile.rating, seconds = ASK_SECONDS })
 	end
 end
 
-function answerDuel(player, agreed: boolean)
+function answer(player, agreed: boolean)
 	local ask = asks[player]
 	asks[player] = nil
 	if not ask or os.clock() - ask.at > ASK_SECONDS + 2 then
@@ -368,14 +498,19 @@ function answerDuel(player, agreed: boolean)
 	local mine, theirs = freeSession(player), freeSession(ask.from)
 	if not agreed then
 		if theirs then
-			say(ask.from, `{player.DisplayName} отказывается от дуэли`)
+			say(ask.from, `{player.DisplayName} отказывается`)
 		end
 	elseif not mine or not theirs then
-		say(player, "Соперник уже занят")
+		say(player, "Другой игрок уже занят")
+	elseif ask.kind == "Trade" then
+		local trade = { deal = Trade.new(theirs.profile, mine.profile), players = { ask.from, player }, over = false, final = false }
+		theirs.trade, mine.trade = trade, trade
+		sendTrade(trade)
 	else
 		local duel = { battle = Battle.duel(teamOf(theirs), teamOf(mine)), players = { ask.from, player }, actions = {}, turn = 0, over = false }
 		for side, session in { theirs, mine } do
 			session.battle, session.duel, session.side = duel.battle, duel, side
+			duel.battle.sides[side].aura = session.profile.aura
 			setFrozen(duel.players[side], true)
 		end
 		nextTurn(duel, {})
@@ -396,6 +531,13 @@ BattleEvent.OnServerEvent:Connect(function(player, turn, kind, index)
 	elseif kind == "flee" then
 		sendTurn(player, session, {}, rewards(session, true))
 	elseif Battle.isValid(session.battle, 1, kind, index) then
+		if kind == "trap" and index then
+			local traps, id = session.profile.traps, Data.traps[index].id
+			if (traps[id] or 0) < 1 then
+				return
+			end
+			traps[id] -= 1
+		end
 		act(player, session, { kind = kind, index = index })
 	end
 end)
@@ -403,6 +545,7 @@ end)
 local function startBattle(player, session, wild, spawn, options)
 	session.wild, session.spawn = wild, spawn
 	session.battle = Battle.new(teamOf(session), wild, nil, options)
+	session.battle.sides[1].aura = session.profile.aura
 	setFrozen(player, true)
 	sendTurn(player, session, {})
 end
@@ -484,8 +627,8 @@ task.spawn(World.build, {
 -- Игроки
 
 local function welcome(player)
-	task.spawn(World.challenge, player, function(from)
-		challenge(from, player)
+	task.spawn(World.challenge, player, function(from, kind)
+		challenge(from, player, kind)
 	end)
 	join(player)
 end

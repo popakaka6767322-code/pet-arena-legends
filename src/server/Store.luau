@@ -1,17 +1,20 @@
 -- Сохранение коллекции в DataStore.
--- shortcut: сессия не блокируется, при быстром перезаходе на другой сервер можно потерять
--- последние минуты. До обмена питомцами нужна блокировка, иначе питомцев можно будет копировать.
 local DataStoreService = game:GetService("DataStoreService")
 local RunService = game:GetService("RunService")
 
 local Pets = require(game:GetService("ReplicatedStorage").Shared.Pets)
+local Lock = require(script.Parent.Lock)
 
 local Store = {}
+
+local WAIT_SECONDS, WAIT_TIMES = 5, 12 -- сколько ждём, пока прошлый сервер сохранит игрока
 
 -- В неопубликованном плейсе GetDataStore бросает ошибку.
 local ok, store = pcall(function()
 	return DataStoreService:GetDataStore("Profiles_v2")
 end)
+
+local releasing = {} -- [userId] = true: этот же сервер ещё сохраняет ушедшего игрока
 
 local function retry(call)
 	local success, result
@@ -25,25 +28,45 @@ local function retry(call)
 	return false, result
 end
 
+-- Записи, сделанные до появления книги, башни, рейтинга и монет.
+local function upgrade(profile)
+	if not profile.known then
+		profile.known = {}
+		for _, pet in profile.pets do
+			profile.known[pet.species] = true
+		end
+	end
+	for key, value in Pets.newProfile() do
+		if profile[key] == nil then
+			profile[key] = value
+		end
+	end
+	return profile
+end
+
 -- profile, saves. profile == nil: загрузить не удалось, пускать игрока нельзя, иначе затрём его данные.
 function Store.load(userId: number)
-	local success, result = false, store
-	if ok then
-		success, result = retry(function()
-			return store:GetAsync(`player_{userId}`)
-		end)
+	while releasing[userId] do
+		task.wait()
 	end
-	if success then
-		local profile = result or Pets.newProfile()
-		if not profile.known then -- запись сделана до появления книги существ
-			profile.known = {}
-			for _, pet in profile.pets do
-				profile.known[pet.species] = true
-			end
+	local success, result = false, store
+	for _ = 1, if ok then WAIT_TIMES else 0 do
+		local taken = false
+		success, result = retry(function()
+			return store:UpdateAsync(`player_{userId}`, function(stored)
+				local record = Lock.claim(stored or Pets.newProfile(), game.JobId, os.time())
+				taken = record == nil
+				return record, { userId }
+			end)
+		end)
+		if not success then
+			break
+		elseif not taken then
+			result.lock = nil
+			return upgrade(result), true
 		end
-		profile.tower = profile.tower or 0 -- так же и с башней, и с рейтингом
-		profile.rating = profile.rating or 1000
-		return profile, true
+		success, result = false, "запись держит другой сервер"
+		task.wait(WAIT_SECONDS)
 	end
 	warn("Коллекция не загрузилась:", result)
 	if RunService:IsStudio() then
@@ -52,13 +75,24 @@ function Store.load(userId: number)
 	return nil, false
 end
 
-function Store.save(userId: number, profile)
+-- saved, lost. lost: запись забрал другой сервер, играть здесь дальше нельзя.
+function Store.save(userId: number, profile, release: boolean?): (boolean, boolean)
+	releasing[userId] = release or releasing[userId]
+	local lost = false
 	local success, result = retry(function()
-		store:SetAsync(`player_{userId}`, profile, { userId })
+		return store:UpdateAsync(`player_{userId}`, function(stored)
+			local record = Lock.write(stored, profile, game.JobId, os.time(), release)
+			lost = record == nil
+			return record, { userId }
+		end)
 	end)
+	if release then
+		releasing[userId] = nil
+	end
 	if not success then
 		warn(`Коллекция игрока {userId} не сохранилась:`, result)
 	end
+	return success and not lost, lost
 end
 
 return Store

@@ -116,7 +116,7 @@ function Ui.familyColor(family: string): Color3
 end
 
 -- Картинка существа для карточки.
-function Ui.portrait(species: string, props, parent): ViewportFrame
+function Ui.portrait(species: string, props, parent, paint: string?): ViewportFrame
 	local view = Ui.make("ViewportFrame", {
 		BackgroundTransparency = 1,
 		Ambient = Color3.fromRGB(170, 170, 190),
@@ -128,7 +128,7 @@ function Ui.portrait(species: string, props, parent): ViewportFrame
 	end
 	view.Parent = parent
 	task.spawn(function()
-		local model = Creature.still(species, CFrame.new())
+		local model = Creature.still(species, CFrame.new(), nil, paint)
 		if not view.Parent then
 			return
 		end

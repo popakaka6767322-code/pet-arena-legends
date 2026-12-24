@@ -4,6 +4,9 @@ local Pets = require("../src/shared/Pets")
 local Battle = require("../src/shared/Battle")
 local Tower = require("../src/shared/Tower")
 local Daily = require("../src/shared/Daily")
+local Shop = require("../src/shared/Shop")
+local Trade = require("../src/shared/Trade")
+local Lock = require("../src/server/Lock")
 
 local function eq(actual, expected, what: string)
 	assert(actual == expected, `{what}: ожидалось {expected}, получено {actual}`)
@@ -123,6 +126,92 @@ for index = 1, 1500 do
 end
 eq(Pets.ratingStake(1000, 1000), 16, "равные соперники")
 eq(Pets.ratingStake(1400, 1000) < Pets.ratingStake(1000, 1400), true, "победа над сильным ценнее")
+
+-- Замок записи: пока сервер A держит игрока, сервер B не может ни прочитать, ни затереть
+local record = Lock.claim({ coins = 1 }, "A", 1000)
+eq(record.lock.server, "A", "замок взят")
+eq(Lock.claim(table.clone(record), "B", 1100), nil, "чужой живой замок")
+eq(Lock.claim(table.clone(record), "A", 1100) ~= nil, true, "свой замок")
+eq(Lock.write(record, { coins = 2 }, "B", 1100), nil, "чужую запись не затереть")
+eq(Lock.write(record, { coins = 2 }, "A", 1100).lock.at, 1100, "автосохранение продлевает замок")
+local released = Lock.write(record, { coins = 3 }, "A", 1200, true)
+eq(released.lock, nil, "игрок ушёл, замок снят")
+eq(Lock.write(released, { coins = 9 }, "A", 1201), nil, "опоздавшее автосохранение ничего не портит")
+eq(Lock.claim(released, "B", 1201).coins, 3, "следующий сервер видит последнее сохранение")
+eq(Lock.claim({ lock = { server = "A", at = 0 } }, "B", Lock.seconds + 1) ~= nil, true, "замок упавшего сервера истекает")
+
+-- Обмен
+local function owner(count: number, species: string)
+	local result = Pets.newProfile()
+	for index = 1, count do
+		Pets.add(result, Pets.new(species, 1, index))
+	end
+	return result
+end
+local left, right = owner(4, "AshWolf"), owner(2, "SeaSerpent")
+local deal = Trade.new(left, right)
+eq(Trade.agree(deal, 1, deal.version), false, "пустой обмен не подтвердить")
+eq(Trade.toggle(deal, 1, 99), false, "чужое существо не предложить")
+eq(Trade.toggle(deal, 1, nil), false, "мусор от клиента")
+for id = 1, 3 do
+	eq(Trade.toggle(deal, 1, id), true, "до трёх существ")
+end
+eq(Trade.toggle(deal, 1, 4), false, "четвёртое не влезает")
+eq(Trade.toggle(deal, 2, 2), true, "ответное существо")
+eq(Trade.toggle(deal, 2, 1), false, "последнее существо не отдать")
+local old = deal.version
+eq(Trade.agree(deal, 1, old), true, "согласие")
+Trade.toggle(deal, 2, 2)
+Trade.toggle(deal, 2, 1)
+eq(deal.ready[1], false, "правка снимает согласие")
+eq(Trade.agree(deal, 1, old), false, "согласие на старую версию не принимается")
+Trade.agree(deal, 1, deal.version)
+eq(Trade.problem(deal) ~= nil, true, "нужны оба согласия")
+Trade.agree(deal, 2, deal.version)
+eq(Trade.problem(deal), nil, "обмен готов")
+Trade.swap(deal)
+eq(#left.pets, 2, "отдал трёх, получил одного")
+eq(#right.pets, 4, "отдал одного, получил трёх")
+eq(left.known.SeaSerpent, true, "полученный попал в книгу")
+for _, one in { left, right } do
+	local seen = {}
+	for _, pet in one.pets do
+		eq(seen[pet.id], nil, "id не повторяются")
+		seen[pet.id] = true
+	end
+	eq(#one.team > 0, true, "отряд не пустой")
+	for _, id in one.team do
+		eq(seen[id], true, "в отряде только свои")
+	end
+end
+
+-- Магазин
+local buyer = owner(1, "AshWolf")
+eq(Shop.buyTrap(buyer, "Silver"), false, "без монет не купить")
+buyer.coins = 10000
+eq(Shop.buyTrap(buyer, "Silver"), true, "ловушка куплена")
+eq(buyer.traps.Silver, 1, "ловушка в запасе")
+eq(buyer.coins, 9960, "монеты списаны")
+eq(Shop.buyTrap(buyer, "нет такой") or Shop.aura(buyer, 5) or Shop.paint(buyer, 1, "x") or Shop.paint(buyer, 7, "Gold"), false, "мусор от клиента")
+eq(Shop.aura(buyer, "Embers") and buyer.aura, "Embers", "аура куплена и надета")
+eq(buyer.coins, 9460, "аура оплачена")
+Shop.aura(buyer, "Embers")
+eq(buyer.aura, nil, "аура снята")
+Shop.aura(buyer, "Embers")
+eq(buyer.coins, 9460, "второй раз платить не надо")
+eq(Shop.paint(buyer, 1, "Gold") and buyer.pets[1].paint, "Gold", "окрас лёг")
+eq(Shop.paint(buyer, 1, "Gold"), false, "тот же окрас второй раз не купить")
+eq(Shop.paint(buyer, 1, nil) and buyer.pets[1].paint, nil, "окрас смыт")
+
+-- Ловушки получше
+local hunt = Battle.new({ Pets.new("AshWolf", 1, 50) }, Pets.new("ShadowPanther", 1, 50))
+hunt.sides[2].pets[1].health = hunt.sides[2].pets[1].maxHealth / 2
+eq(Battle.trapChance(hunt) < Battle.trapChance(hunt, 1) and Battle.trapChance(hunt, 1) < Battle.trapChance(hunt, 2), true, "чем дороже ловушка, тем выше шанс")
+eq(Battle.trapChance(hunt, 2) <= Data.trapBestChance, true, "предел шанса")
+eq(Battle.isValid(hunt, 1, "trap", 2) and not Battle.isValid(hunt, 1, "trap", 9), true, "номер ловушки проверяется")
+hunt.sides[2].pets[1].rarity = 3
+eq(Battle.isValid(hunt, 1, "trap", 1), false, "на эпических не действует")
+eq(Battle.isValid(hunt, 1, "trap", nil), true, "обычную бросать можно всегда")
 
 -- Задания дня
 local days = Pets.newProfile()

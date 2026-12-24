@@ -14,24 +14,26 @@ local Data = require(ReplicatedStorage.Shared.Data)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Pets = require(ReplicatedStorage.Shared.Pets)
+local Exchange = require(script.Exchange)
 local Fight = require(script.Fight)
+local Market = require(script.Market)
 local Scenery = require(script.Scenery)
 local Ui = require(script.Ui)
 local Wild = require(script.Wild)
 
 local ProfileEvent = ReplicatedStorage.ProfileEvent
+local TradeEvent = ReplicatedStorage.TradeEvent
 
 local profile: any = nil
-local window: Frame? = nil -- открытое окно: коллекция или алтарь
-local invite: Frame? = nil -- вызов на дуэль
+local window: Frame? = nil -- открытое окно: коллекция, алтарь, магазин, обмен
+local invite: Frame? = nil -- вызов на дуэль или обмен
 local refreshHud
 
 -- Цель и короткие сообщения
 
 local goal = Ui.text({
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 8),
-	Size = UDim2.new(0.5, 0, 0, 34),
+	Position = UDim2.new(0.21, 0, 0, 8),
+	Size = UDim2.new(0.58, -128, 0, 34),
 	BackgroundTransparency = 0.25,
 	BackgroundColor3 = Ui.panel,
 	TextColor3 = Ui.gold,
@@ -39,6 +41,16 @@ local goal = Ui.text({
 	Visible = false,
 }, 17, Ui.gui)
 Ui.corner(goal)
+
+local purse = Ui.text({
+	Position = UDim2.new(0.79, -120, 0, 8),
+	Size = UDim2.fromOffset(120, 34),
+	BackgroundTransparency = 0.25,
+	BackgroundColor3 = Ui.panel,
+	Text = "",
+	Visible = false,
+}, 16, Ui.gui)
+Ui.corner(purse)
 
 local toast = Ui.text({
 	AnchorPoint = Vector2.new(0.5, 0),
@@ -128,10 +140,11 @@ local function closeWindow()
 	refreshHud()
 end
 
-local function openWindow(size: UDim2): Frame
+local function openWindow(size: UDim2, onClose: (() -> ())?): Frame
 	if window then
 		window:Destroy()
 	end
+	toast.Visible = false
 	local frame = Ui.window(size, Ui.gui)
 	window = frame
 	Ui.click({
@@ -141,7 +154,7 @@ local function openWindow(size: UDim2): Frame
 		BackgroundColor3 = Ui.red,
 		Text = "X",
 		ZIndex = 6,
-	}, 20, frame, closeWindow)
+	}, 20, frame, onClose or closeWindow)
 	refreshHud()
 	return frame
 end
@@ -152,7 +165,6 @@ end
 local function openSpecies(species: string, caption: string, onClick: (() -> ())?)
 	local data = Data.species[species]
 	local family = Data.families[data.family]
-	toast.Visible = false
 	local frame = openWindow(UDim2.fromScale(0.86, 0.86))
 	Ui.portrait(species, { Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.4, 0.88) }, frame)
 	Ui.text({
@@ -226,7 +238,7 @@ local function drawPet(pet, order: number, parent)
 	if inTeam then
 		Ui.border(card, Ui.green)
 	end
-	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card)
+	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card, pet.paint)
 	Ui.text({
 		Position = UDim2.fromOffset(102, 6),
 		Size = UDim2.new(1, -262, 0, 22),
@@ -316,7 +328,7 @@ end
 local menu = Ui.make("Frame", { -- внизу посередине: слева джойстик, справа прыжок, сверху чат и список игроков
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -8),
-	Size = UDim2.fromOffset(372, 46),
+	Size = UDim2.fromOffset(464, 46),
 	BackgroundTransparency = 1,
 	Visible = false,
 }, Ui.gui)
@@ -327,7 +339,7 @@ Ui.make("UIListLayout", {
 	Padding = UDim.new(0, 8),
 }, menu)
 local function menuButton(order: number, words: string, onClick: () -> ()): TextButton
-	local button = Ui.click({ LayoutOrder = order, Size = UDim2.fromOffset(116, 46), Text = words }, 18, menu, onClick)
+	local button = Ui.click({ LayoutOrder = order, Size = UDim2.fromOffset(110, 46), Text = words }, 18, menu, onClick)
 	Ui.border(button)
 	return button
 end
@@ -462,17 +474,31 @@ menuButton(3, "Задания", function()
 		Text = if not daily
 			then "Задания появятся после боя с наставником"
 			elseif daily.gift then "Всё выполнено! Новые задания завтра"
-			else "За каждое задание опыт отряду, за все три сразу эпическое существо в подарок",
+			else "За каждое задание опыт отряду и монеты, за все три сразу эпическое существо в подарок",
 		TextColor3 = Ui.muted,
 		TextWrapped = true,
 	}, 16, frame)
 end)
+
+local function openMarket()
+	if profile and #profile.pets > 0 then
+		Market.open(openWindow(UDim2.fromScale(0.94, 0.94)), profile)
+	else
+		say("Сначала выберите первого бойца у одного из четырёх алтарей")
+	end
+end
+menuButton(4, "Магазин", openMarket)
+
+local function watchShop(part: Instance)
+	(part:WaitForChild("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(openMarket)
+end
 
 -- Чат, список игроков и джойстик рисуются поверх окон, поэтому на это время прячем их.
 function refreshHud()
 	local free = not (Fight.active or window)
 	menu.Visible = free and profile ~= nil and #profile.pets > 0
 	goal.Visible = free and profile ~= nil
+	purse.Visible = goal.Visible
 	ProximityPromptService.Enabled = free
 	GuiService.TouchControlsEnabled = free
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, free)
@@ -490,7 +516,7 @@ function Fight.changed()
 	end
 end
 
--- Вызов на дуэль: согласиться или отказаться
+-- Вызов на дуэль или обмен: согласиться или отказаться
 
 local function drawInvite(ask)
 	local frame = Ui.make("Frame", {
@@ -506,7 +532,9 @@ local function drawInvite(ask)
 	Ui.text({
 		Position = UDim2.fromOffset(10, 6),
 		Size = UDim2.new(1, -20, 0, 40),
-		Text = `{ask.name} вызывает вас на дуэль! Рейтинг {ask.rating}`,
+		Text = if ask.kind == "Trade"
+			then `{ask.name} предлагает обменяться существами`
+			else `{ask.name} вызывает вас на дуэль! Рейтинг {ask.rating}`,
 		TextWrapped = true,
 	}, 17, frame)
 	for index, agreed in { true, false } do
@@ -517,7 +545,7 @@ local function drawInvite(ask)
 			Text = if agreed then "Принять" else "Отказаться",
 		}, 18, frame, function()
 			frame:Destroy()
-			ProfileEvent:FireServer("duel", agreed)
+			ProfileEvent:FireServer("answer", agreed)
 		end)
 	end
 	task.delay(ask.seconds, function()
@@ -544,7 +572,24 @@ ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, a
 	Scenery.setProfile(profile)
 	refreshGoal()
 	refreshHud()
+	purse.Text = `Монеты: {profile.coins}`
 	drawPets()
+	Market.refresh(profile)
+end)
+
+TradeEvent.OnClientEvent:Connect(function(state)
+	if state then
+		Exchange.show(state, function()
+			if invite then
+				invite:Destroy()
+			end
+			return openWindow(UDim2.fromScale(0.94, 0.96), function()
+				TradeEvent:FireServer("cancel")
+			end)
+		end, profile)
+	elseif Exchange.close() then
+		closeWindow()
+	end
 end)
 
 Fight.start()
@@ -553,10 +598,14 @@ for _, part in CollectionService:GetTagged("Altar") do
 	task.spawn(watchAltar, part)
 end
 CollectionService:GetInstanceAddedSignal("Altar"):Connect(watchAltar)
-for _, prompt in CollectionService:GetTagged("Duel") do
+for _, part in CollectionService:GetTagged("Shop") do
+	task.spawn(watchShop, part)
+end
+CollectionService:GetInstanceAddedSignal("Shop"):Connect(watchShop)
+for _, prompt in CollectionService:GetTagged("PlayerPrompt") do
 	hideOwnPrompt(prompt)
 end
-CollectionService:GetInstanceAddedSignal("Duel"):Connect(hideOwnPrompt)
+CollectionService:GetInstanceAddedSignal("PlayerPrompt"):Connect(hideOwnPrompt)
 Scenery.build()
 if profile then
 	Scenery.setProfile(profile)

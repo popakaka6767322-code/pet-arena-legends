@@ -17,6 +17,10 @@ function Pets.xpForWin(wildLevel: number): number
 	return 10 + 2 * wildLevel
 end
 
+function Pets.coinsForWin(wildLevel: number): number
+	return 10 + wildLevel
+end
+
 -- 1 бой за уровень в начале, около 11 к сотому: примерно 600 побед до максимума
 function Pets.xpToNext(level: number): number
 	return math.round(Pets.xpForWin(level) * (1 + level / 10))
@@ -70,7 +74,7 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000 }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000, coins = 0, traps = {}, auras = {} }
 end
 
 -- Локация открыта, если побеждён хранитель предыдущей.

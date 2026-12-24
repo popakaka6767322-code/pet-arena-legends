@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
+local Shop = require(ReplicatedStorage.Shared.Shop)
 
 local Effects = {}
 
@@ -360,9 +361,12 @@ function Effects.float(creature, text: string, color: Color3, big: boolean?)
 	task.delay(0.55, tween, label, 0.5, { TextTransparency = 1, TextStrokeTransparency = 1 })
 end
 
--- Ловушка: сфера летит, прячет существо, дрожит и либо ловит, либо лопается.
-function Effects.trap(actor, target, caught: boolean)
-	local matter = MATTER.Light
+-- Ловушка: сфера летит, прячет существо, дрожит и либо ловит, либо лопается. kind: номер из Data.traps.
+function Effects.trap(actor, target, caught: boolean, kind: number?)
+	local matter = table.clone(MATTER.Light)
+	if kind then
+		matter.color = Color3.fromHex(Data.traps[kind].color)
+	end
 	local place = foot(target) + Vector3.yAxis * 1.2
 	throw(actor:middle(), target:middle(), matter, 1.1, 0.4, 5)
 	task.wait(0.4)
@@ -442,6 +446,39 @@ function Effects.sync(marks, creature, effects)
 		end
 		marks[key] = mark
 	end
+end
+
+-- Аура из магазина: частицы вокруг существа, ходят вместе с ним.
+local LOOKS = { fire = FIRE, spark = SPARK, smoke = SMOKE }
+function Effects.aura(creature, id: string?)
+	local look = id and Shop.find(Data.auras, id)
+	if not look then
+		return
+	end
+	local height = creature:height()
+	local part = Instance.new("Part")
+	part.Name = "Aura"
+	part.Size = Vector3.new(height * 0.8, height * 0.7, height * 0.8)
+	part.CFrame = CFrame.new(creature:middle())
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = LOOKS[look.look]
+	emitter.Color = ColorSequence.new(Color3.fromHex(look.from), Color3.fromHex(look.to))
+	emitter.Rate = look.rate
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, look.size), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Speed = NumberRange.new(0.1, 0.8)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, look.rise, 0)
+	emitter.Lifetime = NumberRange.new(0.8, 1.6)
+	emitter.LightEmission = if look.look == "smoke" then 0.2 else 0.9
+	emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+	emitter.Parent = part
+	creature.aura = part
+	part.Parent = creature.parent
 end
 
 return Effects

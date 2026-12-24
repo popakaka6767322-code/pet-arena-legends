@@ -10,6 +10,7 @@ local function fighter(pet)
 	return {
 		name = Data.species[pet.species].name,
 		species = pet.species,
+		paint = pet.paint,
 		family = Data.species[pet.species].family,
 		rarity = pet.rarity,
 		level = pet.level,
@@ -194,14 +195,21 @@ local function endRound(battle, events)
 	end
 end
 
-function Battle.trapChance(battle): number
+-- trap: номер ловушки из Data.traps или nil для обычной
+function Battle.trapChance(battle, trap: number?): number
 	local wild = Battle.active(battle, 2)
 	if battle.noTrap then
 		return 0
 	elseif battle.sureTrap then
 		return if wild.health < wild.maxHealth then 1 else 0
 	end
-	return Data.trapMaxChance * (1 - wild.health / wild.maxHealth)
+	local chance = Data.trapMaxChance * (1 - wild.health / wild.maxHealth)
+	return if trap then math.min(Data.trapBestChance, chance * Data.traps[trap].mul) else chance
+end
+
+-- Хорошая ловушка не помогает поймать эпических и легендарных, поэтому бросать её на них нельзя.
+function Battle.trapWorks(battle, trap: number?): boolean
+	return not battle.noTrap and (trap == nil or (Data.traps[trap] ~= nil and not battle.sureTrap and Battle.active(battle, 2).rarity <= 2))
 end
 
 -- Существо повержено, но в команде есть живые: нужно выбрать замену.
@@ -238,7 +246,7 @@ function Battle.isValid(battle, side: number, kind, index): boolean
 	elseif kind == "ability" then
 		return Battle.active(battle, side).cooldowns[index] == 0
 	end
-	return kind == "trap" and side == 1 and not battle.noTrap
+	return kind == "trap" and side == 1 and Battle.trapWorks(battle, index)
 end
 
 -- Действие, когда время вышло: первая готовая способность или первое живое существо.
@@ -282,8 +290,8 @@ function Battle.resolve(battle, action, second)
 		end
 	end
 	if action.kind == "trap" then
-		battle.caught = battle.random() < Battle.trapChance(battle)
-		log(battle, events, if battle.caught then "Ловушка сработала!" else "Существо вырвалось из ловушки", { trap = battle.caught, seconds = 1.8 })
+		battle.caught = battle.random() < Battle.trapChance(battle, action.index)
+		log(battle, events, if battle.caught then "Ловушка сработала!" else "Существо вырвалось из ловушки", { trap = battle.caught, kind = action.index, seconds = 1.8 })
 		if battle.caught then
 			return events
 		end
