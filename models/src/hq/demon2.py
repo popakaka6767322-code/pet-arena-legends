@@ -1,5 +1,5 @@
 # Владыка пламени: мышцы под толстой шкурой в лавовых трещинах, кожистые крылья с тлеющими краями, кованая броня, пламенный меч
-from human import *
+from mon import *
 W1=old('demon'); from demon import SH,EL,WR,HA,LG,HC,WS,WW,WT,FG,CL,TL,BL,SW,sv,poly,torso; from anim_demon import B as BN
 SCALE=1.7; g=np.random.RandomState(6); FF=[]
 for a,b,w,t,n,s,q in FG:
@@ -8,6 +8,9 @@ for a,b,w,t,n,s,q in FG:
 for s in FF: s['seg']=5
 CQ=quills(CL,1.,.035,'band',7)
 for s in CQ: s['seg']=5
+W1.hand=lambda p,w=0: FAR_(p)   # старые кулаки убраны
+HANDS=lambda p0: two(p0,lambda p:talon(p,(2.03,-.33,2.40),(.04,-.40,-1),(-1,-.25,.1),.112,n=4,curl=(14,28,26),wr=.23,flip=-1,claw=2.7),lambda p:grip(p,(2.05,-.48,2.18),(2.02,-.22,2.58),.103,.09,.23,n=4))
+HR_=lambda V: st(2.72,2.55,V[:,2])*(np.abs(V[:,0])>1.5)*(V[:,2]>.9)*(V[:,1]<.4)
 def fbody(p0):
     p=sym(p0); d=W1.body(p0); a,b=A(*SH),A(*EL); u=b-a; f=A(*WR)-b; q=p-HC
     d=su(d,cone(p,a+u*.30+A(-.02,-.20,0),a+u*.85+A(-.02,-.14,0),.23,.15),.06); d=su(d,cone(p,a+u*.22+A(.12,.20,0),a+u*.85+A(.05,.14,0),.21,.13),.06); d=su(d,cone(p,b+f*.05+A(.14,.02,0),b+f*.65+A(.07,-.02,0),.18,.13),.06)
@@ -19,7 +22,7 @@ def fbody(p0):
     d=su(d,chain(q,[(.10,-.70,-.12,.045),(.24,-.60,-.26,.05),(.30,-.46,-.42,.04)],.03),.04); d=su(d,ell(q,(.30,-.38,-.06),(.15,.12,.09)),.05)          # складка у носа, скула
     z=p[...,2]; leg=chain(p,[(*LG[0],.56),(.74,-.28,2.25,.48),(*LG[1],.33),(.84,.12,1.4,.3),(*LG[2],.21),(*LG[3],.23)],.14); g=chain(p,[(*LG[1],.38),(.84,.12,1.4,.37),(*LG[2],.27)],.1)
     d=np.where((p[...,0]>.25)&(p[...,0]<1.5)&(z>.7)&(z<2.7),np.maximum(d,leg-.05-.35*st(2.4,2.65,z)-.3*st(.95,.75,z)),d); d=np.where((p[...,0]>.3)&(p[...,0]<1.5)&(z>.98)&(z<1.92)&(p[...,1]<.18),np.maximum(d,g+.045),d)   # шип переехал на поножи, нога под ними тоньше
-    return np.maximum(d,-z)
+    a,b=HANDS(p0); return np.maximum(np.minimum(su(d,a,.05),b),-z)
 def farmor(p0): p=sym(p0); return su(W1.armor(p0),blade(p,(.84,-.80,1.55),(.90,-1.22,2.30),.17,.12,(1,0,0),.012),.06)
 fl=boneflow(BN,rev=(),down=0)
 def cbody(V): c=mix(np.broadcast_to(C(128,28,26),V.shape).copy(),C(176,54,36),st(.1,.9,S.n0[:,2])*.6); c=mix(c,C(58,14,26),st(.0,-.8,S.n0[:,2])*.7); return mix(c,C(48,16,24),np.maximum(st(2.4,.8,V[:,2]),st(1.6,3.6,V[:,1]))*.7)
@@ -46,7 +49,7 @@ def psw(V,c,r,m,e):   # жила в клинке и раскалённая кр�
 def cfl(V): t=nearest(V,FF)[1]; return mix(mix(mix(np.broadcast_to(C(255,246,180),V.shape).copy(),C(255,186,50),st(0,.28,t)),C(255,92,20),st(.25,.62,t)),C(190,24,20),st(.62,1.02,t))
 def ccl(V): return mix(np.broadcast_to(C(74,34,52),V.shape).copy(),C(24,12,24),st(.3,1,nearest(V,CQ)[1]))
 def pcl(V,c,r,m,e): d,t,x,i=nearest(V,CQ); g=np.maximum(st(.80,.86,np.abs(x)),st(.035,.02,np.abs(t-.84))); c=mix(c,C(236,150,56)*(.75+.4*noise(V*30,3))[:,None],g); b=st(.93,1.,t+.10*(noise(V*9,4)-.5)); return mix(c,C(255,120,36),b),r-.3*g,m+.5*g,e+b*.8
-PARTS=[part('Body',fbody,(-2.5,-1.8,-.02),(2.5,4.7,6.6),.0150,6400,cbody,(None,hide(5.5,.022,.55,1.6,kd=.7)),post=lava),
+PARTS=[part('Body',fbody,(-2.5,-1.8,-.02),(2.5,4.7,6.6),.0150,7300,cbody,(None,hide(5.5,.022,.55,1.6,kd=.7)),(HR_,hide(17,.007,.5,kd=.6)),post=then(lava,clawpaint(HANDS,(66,46,50),(18,12,18)))),
  part('JawBone',lambda p0:W1.jaw(sym(p0)),(-.5,-1.6,4.65),(.5,-.5,5.6),.0085,340,(122,34,30),(None,hide(9,.010,.55))),
  part('Horns',W1.horns,(-1.8,-1.4,-.02),(1.8,5.0,7.9),.0130,1700,chorn,(None,horn(lambda V:np.linalg.norm(sym(V)-HC-A(.34,.02,.36),axis=1)*.5,24,.024,.4))),
  part('Wings',W1.wings,(-5.6,.3,2.4),(5.6,2.5,7.9),.0165,2800,cwing,(None,web()),post=pwing),

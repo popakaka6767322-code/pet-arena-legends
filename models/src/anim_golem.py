@@ -1,6 +1,9 @@
 # Скелет и движения каменного голема: двуногий великан. Каждая глыба твёрдая и держится за одну кость, гнётся только светящаяся сердцевина
 from rigkit import *
 from golem import RK,HD,brow
+try: import golem2      # подробная модель дописывает в RK каменные пальцы
+except ImportError: pass
+FNG=(8,9,10,11,12,39,40,41,42,69,70,71)
 B={'Hips':(None,(0,.1,2.45),(0,.1,2.95)),'Spine':('Hips',(0,.1,2.95),(0,.1,3.6)),'Chest':('Spine',(0,.1,3.6),(0,.05,5.0)),'Head':('Chest',(0,-.15,5.1),(0,-.6,6.3))}
 for q,x in (('L',1),('R',-1)):
     for n,par,h,t in (('Clav','Chest',(.7,.1,4.75),(1.8,.05,4.9)),('Arm','Clav',(1.85,.05,4.7),(2.25,0,3.4)),('Fore','Arm',(2.25,0,3.4),(2.42,-.26,1.95)),('Hand','Fore',(2.42,-.26,1.95),(2.44,-.4,1.0)),('Leg','Hips',(.6,.1,2.25),(.8,-.06,1.42)),('Shin','Leg',(.8,-.06,1.42),(.88,.12,.6)),('Foot','Shin',(.88,.12,.6),(.94,-.8,.25))):
@@ -8,7 +11,7 @@ for q,x in (('L',1),('R',-1)):
 BONES,SMOOTH,FPS=B,0,30
 SOLE=[(-1.42,-.55),(.72,-.55)]   # носок и пятка от щиколотки
 solve=biped(B,SOLE)
-FIST=np.array([A(*c)+A(*r)*A(i,j,k)*(.62 if i or j else 1) for c,r,s in RK if s in (7,8,9,10,11) for i in (-1,0,1) for j in (-1,0,1) for k in (-1,0)])
+FIST=np.array([A(*c)+A(*r)*A(i,j,k)*(.62 if i or j else 1) for c,r,s in RK if s==7 or s in FNG for i in (-1,0,1) for j in (-1,0,1) for k in (-1,0)])
 def plant(loc,mv,feet):   # кулак упирается в землю, а не уходит в неё: лишнее забирает локоть
     for q,x in (('L',1),('R',-1)):
         def low(e):
@@ -22,7 +25,7 @@ def plant(loc,mv,feet):   # кулак упирается в землю, а не
             for _ in range(9): m=(a+b)/2; a,b=(m,b) if low(m)[0]<0 else (a,m)
             loc=low(b)[1]
     return solve(loc,mv,feet)
-MAP={1:'Hips',2:'Spine',24:'Spine',3:'Chest',4:'Chest',5:'Clav',6:'Arm',7:'Fore',8:'Hand',9:'Hand',10:'Hand',11:'Hand',12:'Hand',13:'Leg',14:'Shin',15:'Shin',16:'Foot',17:'Foot',31:'Head',33:'Head',34:'Head',35:'Head'}
+MAP={1:'Hips',2:'Spine',24:'Spine',3:'Chest',4:'Chest',5:'Clav',6:'Arm',7:'Fore',**dict.fromkeys(FNG,'Hand'),13:'Leg',14:'Shin',15:'Shin',16:'Foot',17:'Foot',31:'Head',33:'Head',34:'Head',35:'Head'}
 def side(n,x): return n+(('L' if x>0 else 'R') if n+'L' in B else '')
 def weights(V,names,H,T):
     L=RK+HD; d=np.stack([rock(sym(V),c,r,s) for c,r,s in L]+[brow(sym(V))]); i=d.argmin(0); return np.stack([one(names,side(MAP[L[j][2]] if j<len(L) else 'Head',x)) for j,x in zip(i,V[:,0])])

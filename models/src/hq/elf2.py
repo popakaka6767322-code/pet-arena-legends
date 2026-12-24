@@ -1,12 +1,26 @@
-# Эльфийка-следопыт: длинные волосы с косами, корсет из тиснёной кожи, плащ и юбка из листьев, лук из живого дерева
-from human import *
+# Эльфийка-следопыт: резная деревянная маска лесного духа, длинные волосы с косами, корсет из тиснёной кожи, плащ и юбка из листьев, лук из живого дерева
+from mon import *
 import elf as W1; from elf import SH,EL,WR,HA,BOW,QA,QB
 HC,U=A(0,-.1,4.79),.455; hq=lambda p:(p-HC)/U
 KN,AN,HP=(.32,-.08,1.36),(.34,.12,.36),(.24,.05,2.4)
-FACE=dict(ear='elf',jaw=1.,smile=.5)
+HF=lambda q: su(su(ell(q,(0,.12,.27),(.70,.86,.75)),ell(q,(0,-.12,-.16),(.50,.48,.66)),.16),elfear(q),.05)   # под маской лица нет
+EYEH=((.30,-.80,.05),(.20,.24,.085),(0,-10,26))
+def fmask(q):   # личина: вытянутая морда лесного духа, прорези для глаз, резные скулы
+    y=q[...,1]; s=ell(q,(0,-.10,-.10),(.70,.74,1.16)); s=su(s,cone(q,(0,-.50,-.10),(0,-1.04,-.44),.36,.135),.22); s=su(s,cone(q,(0,-.72,.62),(0,-1.08,-.34),.045,.085),.08); s=su(s,ell(q,(0,-.66,-.84),(.20,.17,.27)),.14)
+    s=su(s,chain(q,[(.05,-.86,.12,.06),(.32,-.82,.25,.075),(.64,-.42,.50,.05)],.05),.07); s=su(s,chain(q,[(.62,-.34,.06,.05),(.46,-.62,-.26,.07),(.20,-.88,-.62,.05)],.05),.08)                                       # надбровья, скулы
+    s=ss(s,ell(q,*EYEH),.04); s=ss(s,chain(q,[(0,-.98,-.64,.026),(.13,-.88,-.63,.026),(.32,-.68,-.52,.014)],.02),.025)
+    for i in range(3): s=ss(s,cone(q,(.36+.07*i,-.72+.10*i,-.44+.10*i),(.20+.10*i,-.80+.10*i,-.86+.13*i),.020,.010),.02)                                                                                                    # резьба
+    s=np.maximum(s,np.maximum(y+.30-.25*st(.2,-.9,q[...,2]),q[...,2]-.74)); s=np.maximum(s,-(ell(q,(0,-.10,-.10),(.70,.74,1.16))+.13))
+    a=chain(q,[(.40,-.60,.56,.085),(.60,-.60,.92,.065),(.56,-.74,1.30,.05),(.72,-.66,1.72,.010)],.03); a=np.minimum(a,np.minimum(chain(q,[(.59,-.60,.90,.05),(.86,-.52,1.12,.035),(.94,-.56,1.36,.008)],.02),chain(q,[(.57,-.72,1.26,.04),(.38,-.88,1.44,.008)],.02))); return su(s,a,.05)
+MK=lambda V: hq(sym(V))
+def pmask(V,c,r,m,e):   # роспись: золото по прорезям, зелёные полосы, тёмные глазницы
+    q=MK(V); h=np.abs(ell(q,*EYEH)); f=q[:,1]<-.3; rim=st(.05,.03,h)*f*(ell(q,*EYEH)>.004); hole=st(.01,-.02,ell(q,*EYEH))*f; c=mix(c,C(10,16,12),hole); c=mix(c,C(30,26,20),st(.04,.02,chain(q,[(0,-.98,-.64,.01),(.13,-.88,-.63,.01),(.32,-.68,-.52,.006)],.02))*.9); c=mix(c,C(34,96,66),st(.02,-.03,np.linalg.norm((q-A(0,-1.15,-.44))/A(1,1,.8),axis=1)-.15))
+    g=np.minimum.reduce([cone(q,(.44,-.70,-.10),(.24,-.90,-.50),.030,.008),cone(q,(0,-.84,.62),(0,-.98,.10),.055,.010),cone(q,(.13,-.86,.56),(.07,-.98,.16),.024,.006),cone(q,(.54,-.60,-.02),(.40,-.72,-.46),.022,.006)]); w=st(.012,-.006,g)*f*(1-hole); c=mix(c,C(28,112,74),w*.95)
+    c=mix(c,C(226,172,78),rim); tip=st(1.15,1.6,q[:,2]); c=mix(c,C(108,176,84),tip*.8); return c,r+(.35-r)*rim,m+.7*rim,e*(1-hole)
 def bare(p): d=body(p,SH,EL,WR,HP,KN,AN,(0,.02,4.14),male=0,waist=.92,bust=.8,arm=.92,leg=.98); return d
+HANDS=lambda p0: two(p0,lambda p:grip(p,(1.04,-.30,2.2),(1.01,-.17,2.45),.037,.055,.068,n=4,claw=False),lambda p:talon(p,(1.02,-.18,2.40),(.02,-.5,-1),(-1,-.3,.0),.037,n=4,curl=(22,42,34),spread=6,wr=.066,flip=-1,claw=1.9,arm=(.985,-.10,2.56)))
 def fbody(p0):
-    p=sym(p0); d=bare(p); d=su(d,face(hq(p),**FACE)*U,.05); d=su(d,su(cone(p,WR,(1.11,-.15,2.27),.062,.075),hand(p,(1.115,-.15,2.25),(.12,-1,-.12),(-1,-.12,0),.5,(58,66,48),(40,55),flip=-1),.04),.03); return su(d,foot(p,AN),.05)
+    p=sym(p0); d=bare(p); d=su(d,HF(hq(p))*U,.05); a,b=HANDS(p0); d=np.minimum(su(d,a,.03),b); return su(d,foot(p,AN),.05)
 def torso(p): return body(p,SH,EL,WR,HP,KN,AN,(0,.02,4.14),male=0,waist=.88,arm=.5)
 def suit(p0):
     p=sym(p0); x,y,z=p[...,0],p[...,1],p[...,2]; t=bare(p); top=3.80-.10*np.exp(-(x/.07)**2)-.25*st(.0,.35,y)+.05*np.cos((x-.2)*9)*(y<0); a=np.where(x<.56,t,9)     # корсет с фигурным верхом
@@ -49,8 +63,9 @@ for c,l,ph in AR:
 def arrows(p): return np.minimum(ribbons(p,VN,0),np.minimum.reduce([cone(p,c-AX*.1,c+AX*(l+.02),.017,.017) for c,l,_ in AR]))
 def carr(V): d,t,x,i=nearest(V,VN); c=mix(np.broadcast_to(C(214,176,120),V.shape).copy(),C(196,56,44),st(.012,.0,d)); return mix(c,C(244,232,204),st(.012,0,d)*st(.55,.6,t)*st(.8,.75,t))
 GM=[(0,-.505,2.62,.05),(0,-.225,4.27,.035)]
+GY=(lambda Y:float(Y[np.argmax(fmask(np.stack([Y*0,Y,Y*0+.56],-1))<0)]))(np.linspace(-1.6,0,801))
 def fgems(p0):
-    p=sym(p0); d=np.minimum(ell(p,(0,-.53,2.62),(.05,.035,.065)),ell(p,(0,-.205,4.25),(.034,.03,.05))); d=np.minimum(d,ell(p-HC,(0,-.70*U,.62*U),(.030,.026,.05))); return np.minimum(d,ell(p0-BOW,(0,-.08,0),(.045,.05,.09)))
+    p=sym(p0); d=np.minimum(ell(p,(0,-.53,2.62),(.05,.035,.065)),ell(p,(0,-.205,4.25),(.034,.03,.05))); return np.minimum(d,ell(p-HC,(0,GY*U,.56*U),(.032,.022,.052)))   # камень сидит на лбу маски
 def crown(p0):   # венец из веточек
     p=sym(p0); q=hq(p); P=[(0,-.70,.58),(.30,-.66,.66),(.58,-.40,.62),(.74,.02,.44)]; d=chain(q,[(*c,.026) for c in spline(P,12)],.01)*U
     return np.minimum(d,ribbons(p,CR,0))
@@ -61,8 +76,7 @@ def cskin(V):
 def dressed(V):   # рубашка под корсетом и штаны
     p=sym(V); u=((p-A(*SH))@(A(*EL)-A(*SH)))/((A(*EL)-A(*SH))@(A(*EL)-A(*SH))); return np.maximum(st(4.06,4.03,V[:,2]+.25*V[:,1]*(V[:,1]<0))*st(.93,.90,np.where(p[:,0]>.55,u,0)),st(2.60,2.54,V[:,2])*(p[:,0]<.72))
 def pbody(V,c,r,m,e):
-    q=hq(sym(V)); h=st(4.28,4.34,V[:,2]); c1,r1=makeup(c,r,q,lip=(206,96,92),shadow=(168,124,92),brow=(134,82,38),blush=(232,120,100),smile=.5); c=mix(c,c1,h); r=r+(r1-r)*h
-    k=np.minimum.reduce([cone(q,(.30,-.68,-.13),(.50,-.42,-.32),.026,.006),cone(q,(.22,-.70,-.19),(.34,-.60,-.40),.02,.005),ell(q,(0,-.72,.42),(.03,.06,.09))]); c=mix(c,C(34,132,96),st(.012,-.006,k)*h*.9)   # лесной узор на щеках
+    q=hq(sym(V)); h=st(4.28,4.34,V[:,2]); g=(np.abs(V[:,0])>.8)*st(2.62,2.56,V[:,2])*(V[:,2]>1.6); c=mix(c,C(62,84,50),g); c=mix(c,C(196,150,72),g*st(.018,.010,np.abs(V[:,2]-2.47))); c=mix(c,C(168,128,104),h*st(-.1,-.5,q[:,1])); c,r,m,e=clawpaint(HANDS,(150,112,70),(60,40,28))(V,c,r,m,e)      # перчатки; под маской тень
     return c,r,m,e
 def csuit(V):
     p=sym(V); x,y,z=p.T; c=np.broadcast_to(C(116,70,42),V.shape).copy(); c=mix(c,C(74,46,34),st(2.0,1.7,z)*.7); a=np.arctan2(x,-y-.05); return mix(c,C(46,88,58),st(.30,.33,a)*st(.92,.89,a)*(z>2.72)*(z<3.9)*(x<.55)*.92)
@@ -85,7 +99,8 @@ PARTS=[part('Body',fbody,(-1.3,-.75,-.03),(1.3,.65,5.4),.0085,4000,cskin,(None,s
  part('Bow',bow,(.85,-.85,.2),(1.25,.35,4.2),.007,900,cbow,(None,wood(fibre,.010,14,ro=.6)),post=pbow),part('String',W1.string,(.98,0,.5),(1.1,.21,3.9),.005,90,(236,236,214),(None,plain(.6))),
  part('Quiver',quiver,(-.6,.2,2.8),(.65,.95,4.5),.009,380,(120,74,44),(None,leather()),post=lambda V,c,r,m,e:(mix(c,C(226,176,80),(np.abs(np.sin((V-QA)@((QB-QA)/np.linalg.norm(QB-QA))*9))>.93)*1.),r,m+.7*(np.abs(np.sin((V-QA)@((QB-QA)/np.linalg.norm(QB-QA))*9))>.93),e)),part('Arrows',arrows,(-.05,.25,3.95),(.85,1.1,5.1),.0055,380,carr,(None,plain(.7))),
  part('Gems',fgems,(-.15,-.6,2.0),(1.15,-.1,5.3),.006,170,(96,255,176),(None,glowing(.55,.1))),
- part('Eyes',lambda p:cut(hq(sym(p)))*U,(-.3,-.50,4.66),(.3,-.33,4.92),.004,160,(255,255,255),(None,plain(.1)),post=lambda V,c,r,m,e:paint_eye(hq(sym(V)),(64,220,130),(14,70,50)))]
+ part('Mask',lambda p:fmask(hq(sym(p)))*U,(-.5,-.75,4.1),(.5,.1,5.65),.0045,1100,(236,224,194),(None,bone(amp=.003,ks=.6)),post=pmask),
+ part('Eyes',lambda p:ell(hq(sym(p)),(.30,-.70,.05),(.14,.05,.055),(0,-10,26))*U,(-.3,-.50,4.66),(.3,-.33,4.92),.004,120,(120,255,170),(None,glowing(1.,.2)))]
 AOK=.32
 CUTS={'Body':150,'Suit':90,'Skirt':150,'Cape':150,'Hair':110}
 def DENSE(n,p):

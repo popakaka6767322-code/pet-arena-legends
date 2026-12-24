@@ -1,9 +1,12 @@
 # Минотавр: мышцы под короткой шерстью, бычья морда в складках, лохматая грива, кованые наплечники, секира с горящими рунами
-from human import *
+from mon import *
 W1=old('minotaur'); from minotaur import SH,EL,WR,HA,LG,HC,MN,TL,CL,axv,HB,poly; from anim_minotaur import B as BN
 MQ=[s for s in quills(MN,1.05,.06,'lock',7,.12)]; CQ=quills(CL,1.0,.035,'leaf',7)
 for s in MQ: s['seg']=4
 for s in CQ: s['seg']=5; s['o']='band'
+W1.ell=(lambda e:lambda p,c,r,*a: FAR_(p) if c is HA else e(p,c,r,*a))(W1.ell); W1.chain=(lambda f:lambda p,P,k=.12: FAR_(p) if len(P)==3 and tuple(P[1][:2])==(2.08,-.72) else f(p,P,k))(W1.chain)   # старые кулаки-кубики убраны
+HANDS=lambda p0: two(p0,lambda p:talon(p,(1.93,-.33,2.24),(.04,-.42,-1),(-1,-.25,.1),.108,n=3,curl=(16,30,24),wr=.22,flip=-1),lambda p:grip(p,(1.94,-.46,2.05),(1.92,-.22,2.42),.100,.088,.22,n=4))
+HR_=lambda V: st(2.52,2.36,V[:,2])*(np.abs(V[:,0])>1.45)*(V[:,2]>.8)
 def fbody(p0):
     p=sym(p0); d=W1.body(p0); a,b=A(*SH),A(*EL); u=b-a; f=A(*WR)-b; q=p-HC
     d=su(d,cone(p,a+u*.30+A(-.02,-.20,0),a+u*.85+A(-.02,-.14,0),.24,.15),.06); d=su(d,cone(p,a+u*.22+A(.12,.20,0),a+u*.85+A(.05,.14,0),.22,.13),.06); d=su(d,cone(p,b+f*.05+A(.14,.02,0),b+f*.65+A(.07,-.02,0),.19,.13),.06)     # руки
@@ -12,7 +15,7 @@ def fbody(p0):
     d=su(d,cone(p,(.10,-.62,4.72),(1.02,-.16,4.86),.08,.10),.08); d=su(d,chain(p,[(.10,-.70,4.62,.07),(.24,-.80,5.0,.08)],.03),.07)
     for i in range(4): d=su(d,cone(q,(.04,-.62-.10*i,.20-.12*i),(.24,-.50-.11*i,.12-.12*i),.040,.03),.045)                                        # складки носа
     d=su(d,cone(q,(.08,-.56,.27),(.46,-.28,.30),.07,.09),.05); d=su(d,chain(q,[(.04,-1.27,-.24,.05),(.20,-1.24,-.24,.055),(.27,-1.16,-.38,.045),(.16,-1.22,-.50,.04)],.03),.04)      # бровь, край ноздри
-    d=su(d,chain(q,[(.10,-1.16,-.62,.05),(.28,-.92,-.56,.055),(.36,-.60,-.42,.04)],.03),.05); return np.maximum(d,-p0[...,2])
+    d=su(d,chain(q,[(.10,-1.16,-.62,.05),(.28,-.92,-.56,.055),(.36,-.60,-.42,.04)],.03),.05); a,b=HANDS(p0); return np.maximum(np.minimum(su(d,a,.05),b),-p0[...,2])
 cb=grade(W1.cbody,1.3,.95,1.1); fl=boneflow(BN); MZ=lambda V:(lambda q:inside(ell(q,(0,-1.08,-.40),(.44,.40,.36)),.12))(sym(V)-HC)
 def cm(V): t=nearest(V,MQ)[1]; return mix(mix(np.broadcast_to(C(52,26,24),V.shape).copy(),C(116,56,34),st(.2,.9,t)),C(196,104,52),st(.8,1.05,t)*.6)
 def ccl(V): t=nearest(V,CQ)[1]; return mix(np.broadcast_to(C(168,30,28),V.shape).copy(),C(76,14,24),st(.3,1,t))
@@ -25,7 +28,7 @@ def pax(V,c,r,m,e):
 def cax(V): y,z,x=axv(V); b=poly(np.abs(y),z,HB); h=(np.hypot(x,y)<.135)*(b>.02); return mix(np.broadcast_to(C(118,112,124),V.shape).copy(),C(112,64,40)*(.7+.6*noise(V*A(14,14,3),3))[:,None],h*1.)
 def par(V,c,r,m,e):   # золочёная кромка на поясе и наплечниках
     p=sym(V); k=np.maximum((np.abs(np.abs(V[:,2]-2.98)-.13)<.035)*(p[:,0]<1.2)*1.,(V[:,1]<-.55)*(np.hypot(V[:,0]/.3,(V[:,2]-2.95)/.27)<1.08)*(np.abs(V[:,2]-2.95)<.5)*1.); rg=st(.08,.05,np.linalg.norm((V-A(0,-2.2,4.86))*A(1,.6,1),axis=1)-.18); k=np.clip(np.maximum(k,rg),0,1); return mix(c,C(232,166,66)*(.8+.3*noise(V*12,3))[:,None],k*.95),r-.08*k,m,e
-PARTS=[part('Body',fbody,(-2.5,-2.5,-.02),(2.5,1.2,6.1),.0135,6200,cb,(None,fur(r=.075,amp=.016,flow=fl,ro=.8,tip=.25,var=.22,dark=.6)),(MZ,hide(13,.010,.42,kd=.6))),
+PARTS=[part('Body',fbody,(-2.5,-2.5,-.02),(2.5,1.2,6.1),.0135,7000,lambda V:mix(cb(V),C(112,66,48),HR_(V)*.8),(None,fur(r=.075,amp=.016,flow=fl,ro=.8,tip=.25,var=.22,dark=.6)),(lambda V:np.maximum(MZ(V),HR_(V)),hide(19,.006,.46,kd=.6)),post=clawpaint(HANDS,(74,58,54),(26,20,22))),
  part('JawBone',lambda p0:W1.jaw(sym(p0)),(-.5,-2.3,4.4),(.5,-.8,5.2),.0085,300,(196,140,104),(None,hide(13,.010,.45))),
  part('Hoofs',W1.hoof,(-1.2,-.6,-.03),(1.2,.5,.4),.0085,460,(62,46,44),(None,horn(lambda V:V[:,2]*1.4,24,.010,.45))),
  part('Horns',W1.horns,(-1.9,-1.9,5.4),(1.9,-.5,7.0),.0095,760,lambda V:mix(np.broadcast_to(C(222,198,152),V.shape).copy(),C(58,40,38),st(1.0,1.9,np.linalg.norm(sym(V)-A(.36,-.86,5.72),axis=1))),(None,horn(lambda V:np.linalg.norm(sym(V)-A(.36,-.86,5.72),axis=1)*.5,24,.022,.38))),

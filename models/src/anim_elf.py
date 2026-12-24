@@ -37,12 +37,12 @@ def fix(V,W,names):
     k=st(4.42,4.62,V[:,2])[:,None]; W=W*(1-k)+one(names,'Head')*k; return W/W.sum(1,keepdims=True)
 def bind(o,v,near,inv,names):
     n=len(v); z=v[:,2]; O=lambda q: one(names,q)
-    if o in('Eyes','Hood'): k=st(4.12,4.5,z)[:,None] if o=='Hood' else np.ones((n,1)); return O('Chest')*(1-k)+O('Head')*k
+    if o in('Eyes','Hood','Mask'): k=st(4.12,4.5,z)[:,None] if o=='Hood' else np.ones((n,1)); return O('Chest')*(1-k)+O('Head')*k
     if o=='Hair': k=st(5.0,4.3,z)[:,None]; return O('Head')*(1-k)+O('Lock')*k
     if o=='Bow': return np.tile(O('Bow'),(n,1))
     if o=='String': k=np.clip(1-abs(z-BOW[2])/1.62,0,1)[:,None]; return O('Bow')*(1-k)+O('String')*k
     if o in('Quiver','Arrows'): return np.tile(O('Chest'),(n,1))
-    if o=='Gems': return islands(v,inv,lambda q,i: O('Bow' if q[:,0].mean()>.6 else 'Chest' if q[:,2].mean()>3 else 'Hips'))
+    if o=='Gems': return islands(v,inv,lambda q,i: O('Bow' if q[:,0].mean()>.6 else 'Head' if q[:,2].mean()>4.6 else 'Chest' if q[:,2].mean()>3 else 'Hips'))
     if o=='Cape': a=st(3.9,3.5,z)[:,None]; b=st(3.2,2.4,z)[:,None]; return O('Chest')*(1-a)+(O('Cape1')*(1-b)+O('Cape2')*b)*a
     if o=='Skirt':
         a=st(2.6,2.1,z)[:,None]; b=st(-.35,.35,v[:,1])[:,None]; l=st(-.3,.3,v[:,0])[:,None]

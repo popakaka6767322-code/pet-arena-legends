@@ -1,6 +1,8 @@
 # Гоблин-налётчик: бородавчатая шкура, жилы, ирокез, жилет в стежках, ржавое железо и раскалённый тесак
-from human import *
+from mon import *
 W1=old("goblin"); from goblin import SH,EL,WR,HA,UR,BW
+from goblin import FR,HR,M,W
+GR=lambda p: grip(p,HR,A(*WR)*M,.064,.055,.10,UR,3,W*M); W1.handR=lambda p: GR(p)[0]   # правый кулак с пальцами и когтями
 from goblin import FLAP,TAIL,LP,blc,scarf,EDGE,BL
 MH=[]; g_=np.random.RandomState(5)
 for i in range(13):
@@ -13,7 +15,7 @@ def fbody(p0):
     d=su(d,cone(p,(.05,-.33,2.68),(.48,-.18,2.78),.035,.04),.04); d=su(d,cone(p,(.10,-.36,2.74),(.20,-.72,3.0),.04,.035),.05)                                                 # ключица, жила на шее
     for k in range(3): d=su(d,cone(p,(.13,-1.26+.09*k,3.40-.03*k),(.24,-1.10+.06*k,3.46+.005*k),.018,.012),.025)                                                              # морщины носа
     d=su(d,chain(p,[(.24,-1.12,3.14,.03),(.37,-1.0,3.06,.035),(.43,-.88,2.95,.02)],.03),.04); d=ss(d,e((.43,-.62,3.12),(.07,.12,.10)),.06)                                    # складка у рта, впалые щёки
-    return np.maximum(d,.012-p0[...,2])
+    return np.maximum(np.minimum(d,GR(p0)[1]),.012-p0[...,2])
 def body0(p0):   # прежнее тело без гребня
     h=W1.hair; W1.hair=lambda p: np.full(p.shape[:-1],9.); d=W1.body(p0); W1.hair=h; return d
 W1.body0=body0
@@ -29,7 +31,7 @@ def pcl(V,c,r,m,e):   # край и знак на набедренной пов�
 def cmetal(V): return grade(W1.cmetal,1.25,1.1,1.0)(V)
 def pmet(V,c,r,m,e): a,b,cc_=blc(V); s=W1.poly(a,b,BL); k=(np.abs(cc_)<.08)&(s<.02)&(a>0); f=st(.05,.02,-s)*k*(b>.04*a)*st(.3,.5,S.c0*0+.5); rn=np.where(k,stroke(a,b,[(.2,0,.32,.08),(.32,.08,.44,0),(.44,0,.56,.08),(.7,.1,.7,-.04),(.7,.03,.84,.1),(.98,.14,.98,-.02),(.9,.06,1.06,.06)]),9); g=np.maximum(f*.35,st(.03,.012,rn)); return mix(c,C(255,150,40),g*.85),r,m*(1-g),e+.95*g
 def eyes(p0): return W1.eyes(p0)
-PARTS=[part('Body',fbody,(-1.7,-1.65,0),(1.7,.75,4.6),.0095,5200,cbody,(None,hide(16,.007,.52,3.4,kd=.55)),(lambda V:st(.012,.0,nearest(V,MH)[0]),strips(MH,f=13,amp=.014,ro=.6,root=.8,var=.25)),strips=MH),
+PARTS=[part('Body',fbody,(-1.7,-1.65,0),(1.7,.75,4.6),.0095,5400,cbody,(None,hide(16,.007,.52,3.4,kd=.55)),(lambda V:st(.012,.0,nearest(V,MH)[0]),strips(MH,f=13,amp=.014,ro=.6,root=.8,var=.25)),strips=MH,post=clawpaint(GR,(96,78,48),(40,28,20))),
  part('Cloth',cloth0,(-1.6,-1.0,.25),(1.4,1.0,3.15),.009,3000,cc,(None,leather(20,.006,.6,.016)),(lambda V:np.maximum(wr(V),fl(V)),cloth(.03,DOWN,110,.92)),(wrap,cloth(.02,const(1,.3,.2),120,.95)),post=pcl,strips=FQ),
  part('Metal',W1.metal,(-2.0,-2.4,.95),(1.5,.35,3.65),.0085,2300,cmetal,(None,metal(.4,.75,.012,.55,(120,60,30)))  ,post=pmet),
  part('Bone',W1.bone,(-.95,-1.3,0),(1.6,-.2,3.3),.0055,1100,(232,214,170),(None,bone(amp=.003,ks=.8))),

@@ -1,5 +1,5 @@
 # Крылатый страж: белые латы с золотой каймой, шлем с крыльями, синяя накидка с солнцем, четыре ряда перьев
-from human import *
+from mon import *
 W1=old('angel'); from angel import SH,EL,WR,LG,SW,ARM,FE,HC
 HP,KN,AN=LG[0],LG[1],LG[3]; BK=dict(r=1.42,male=1.,waist=.92,arm=1.05,leg=1.1)
 def bod(p,only): return body(p,SH,EL,WR,HP,KN,(.45,.04,.42),(0,.02,4.5),only=only,**BK)
@@ -15,16 +15,17 @@ def plates(p):   # возвращает листы и золотую кайму
     l=bod(p,'l'); w=along_(p,HP,KN); put(l,np.maximum(.16-w,w-.84)*.95,off=.05); g=along_(p,KN,(.45,.04,.42)); put(l,np.maximum(.17-g-.10*np.exp(-((x-.43)/.08)**2)*(y<0),g-.93)*1.1,off=.045)
     k=su(ell(p,(.42,-.26,1.66),(.19,.15,.22)),cone(p,(.42,-.36,1.68),(.42,-.52,1.86),.07,.012),.05); P.append(k); R_.append(np.maximum(np.abs(ell(p,(.42,-.26,1.66),(.19,.15,.22)))-.022,np.abs(y+.27)-.03))
     f=foot(p,(.45,.04,.3),(.02,-.62),1.35); fy=-y; P.append(np.maximum(lames(f,fy,-.3,.66,6,.02,.03,-1),-z)); return np.minimum.reduce(P),np.minimum.reduce(R_)
-def gaunt(p): return fist(p,WR,(1.37,-.42,2.36),.68,.10,thick=1.12)
+HANDS=lambda p0: two(p0,lambda p:talon(p,(1.35,-.30,2.46),(.02,-.45,-1),(-1,-.3,.0),.058,n=4,curl=(30,46,36),spread=6,wr=.10,flip=-1,claw=0),lambda p:grip(p,(1.37,-.42,2.36),(1.35,-.24,2.56),.060,.06,.10,n=4,claw=False))
+def gaunt(p0): return HANDS(p0)[0]
 def fbody(p0):
-    p=sym(p0); a,b=plates(p); d=np.minimum(bod(p,'tal')-.0,np.minimum(a,b)); d=su(d,helm(p),.02); d=np.minimum(d,ribbons(p,WG,0)); return np.minimum(d,gaunt(p))
+    p=sym(p0); a,b=plates(p); d=np.minimum(bod(p,'tal')-.0,np.minimum(a,b)); d=su(d,helm(p),.02); d=np.minimum(d,ribbons(p,WG,0)); return np.minimum(d,gaunt(p0))
 def cbody(V):
-    p=sym(V); a,b=plates(p); c=np.broadcast_to(C(222,226,238),V.shape).copy(); un=np.minimum(np.minimum(a,b),np.minimum(helm(p),np.minimum(gaunt(p),ribbons(p,WG,0)))); return mix(c,C(40,48,88),st(.012,.03,un))
+    p=sym(V); a,b=plates(p); c=np.broadcast_to(C(222,226,238),V.shape).copy(); un=np.minimum(np.minimum(a,b),np.minimum(helm(p),np.minimum(gaunt(V),ribbons(p,WG,0)))); return mix(c,C(40,48,88),st(.012,.03,un))
 def pbody(V,c,r,m,e):
     p=sym(V); x,y,z=p.T; a,b=plates(p); wg=ribbons(p,WG,0); q=p-HC; vis=np.maximum(np.abs(np.abs(q[:,2]-.06-.18*q[:,0])-.075)-.02,np.maximum(q[:,1]+.16,q[:,0]-.38)); crest=np.maximum(np.abs(q[:,0])-.055,helm(p)-.012)
     g=np.maximum.reduce([st(.010,.0,b),st(.012,.0,wg),st(.012,.0,vis),st(.01,.0,crest)*(z>4.8)*(q[:,2]>.12)])
     ph=np.arctan2(x,-y); fil=st(.10,.05,np.abs(np.sin(ph*7+2.2*np.sin(z*8))))*(z>3.5)*(z<4.42)*(x<.6)*(y<0)*.8*st(.02,.0,a); g=np.maximum(g,fil)
-    n=noise(V*A(9,9,9),4); un=st(.012,.03,np.minimum.reduce([a,b,helm(p),gaunt(p),wg])); c=mix(c,C(236,182,82)*(.8+.4*n)[:,None],g); r=r+(.28-r)*g; m=m+(.85-m)*g
+    n=noise(V*A(9,9,9),4); un=st(.012,.03,np.minimum.reduce([a,b,helm(p),gaunt(V),wg])); c=mix(c,C(236,182,82)*(.8+.4*n)[:,None],g); r=r+(.28-r)*g; m=m+(.85-m)*g
     ch=.62+.38*np.abs(np.sin(V[:,0]*62)*np.sin(V[:,2]*62)); c=c*(1-un+un*ch)[:,None]; sl=st(.02,.0,np.maximum(np.abs(q[:,2]-.06-.18*q[:,0])-.05,np.maximum(q[:,1]+.2,q[:,0]-.34)))*(z>4.8); return mix(c,C(16,18,34),sl),r+(.8-r)*np.maximum(un,sl),m*(1-un)*(1-sl),e
 def armor(p0):   # золотые наплечники, ворот, пояс
     p=sym(p0); x,y,z=p.reshape(-1,3).T.reshape(3,*p.shape[:-1]); d=np.full(x.shape,9.)

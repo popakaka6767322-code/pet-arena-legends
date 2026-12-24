@@ -15,6 +15,14 @@ def verts(o): return np.array([v.co for v in o.data.vertices])
 body=bpy.data.objects['Body']; V=verts(body)
 E=np.array([e.vertices for e in body.data.edges])
 W=a.weights(V,names,H,T)
+try: HANDS=importlib.import_module(N+'2').HANDS      # кисти и когти целиком идут за костью кисти, даже если касаются бедра
+except (ImportError,AttributeError): HANDS=None
+def fix(V,W,names):
+    W=a.fix(V,W,names)
+    if HANDS:
+        d=np.minimum(*HANDS(V))
+        for q,s in (('HandL',1),('HandR',-1)): i=names.index(q); u=T[i]-H[i]; t=(V-H[i])@u/(u@u); g=np.array([n[-1]==q[-1] and n[:-1] in('Arm','Fore','Hand') for n in names]); m=np.where((W*g).sum(1)>.5,np.clip((.09-d)/.05,0,1),d<.035)*(V[:,0]*s>0); X=W*g+1e-9*(np.arange(len(names))==names.index('Fore'+q[-1])); X/=X.sum(1,keepdims=True); k=np.clip((t+.25)/.45,0,1)[:,None]; X=X*(1-k); X[:,i]+=k[:,0]; W=W*(1-m[:,None])+X*m[:,None]
+    return W
 up=lambda n: [n]+(up(a.BONES[n][0]) if a.BONES[n][0] else [])
 def hop(p,q): x,y=up(p),up(q); k=next(i for i in x if i in y); return x.index(k)+y.index(k)
 FAR=np.array([[hop(p,q)>=5 for q in names] for p in names])      # кости, между которыми пять и больше суставов: их части тела просто соприкоснулись
@@ -23,10 +31,10 @@ def split(o,L):                # разрезаем слипшееся: кула
     b=bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table(); f=[f for f in b.faces if any(FAR[L[p.index],L[q.index]] for p in f.verts for q in f.verts)]
     if f: bmesh.ops.delete(b,geom=f,context='FACES'); b.to_mesh(o.data); print('CUT',o.name,len(f))
     b.free()
-L=a.fix(V,W,names).argmax(1); E=E[~FAR[L[E[:,0]],L[E[:,1]]]]; deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
+L=fix(V,W,names).argmax(1); E=E[~FAR[L[E[:,0]],L[E[:,1]]]]; deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
 for _ in range(a.SMOOTH):      # сглаживаем веса по сетке, чтобы сгибы не ломались
     S=np.zeros_like(W); np.add.at(S,E[:,0],W[E[:,1]]); np.add.at(S,E[:,1],W[E[:,0]]); W=.5*W+.5*S/deg
-W=a.fix(V,W,names); W=top4(W)
+W=fix(V,W,names); W=top4(W)
 def parts(o):                  # отдельные кусочки сетки
     p=np.arange(len(o.data.vertices)); e=np.array([e.vertices for e in o.data.edges])
     while True:
