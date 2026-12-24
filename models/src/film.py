@@ -10,7 +10,7 @@ def sun(rot,e,col,ang): l=bpy.data.lights.new('s','SUN'); l.energy=e; l.color=co
 sun((48,0,-38),3.2,(1,.94,.84),.12); sun((60,0,150),1.0,(.8,.9,1),.3)
 cam=bpy.data.cameras.new('c'); cam.lens=70; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); sc.camera=co
 az=math.radians(float(az)); e=math.radians(10); p=Vector((0,.1,cz)); co.location=p+Vector((math.sin(az)*math.cos(e),-math.cos(az)*math.cos(e),math.sin(e)))*cd; co.rotation_euler=(p-co.location).to_track_quat('-Z','Y').to_euler()
-sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycles.samples=6; sc.cycles.max_bounces=3; sc.cycles.use_denoising=True; sc.render.use_persistent_data=True; sc.view_settings.view_transform='Standard'
+[setattr(x.cycles,'emission_sampling','NONE') for x in bpy.data.materials]; sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycles.samples=6; sc.cycles.max_bounces=3; sc.cycles.use_denoising=True; sc.render.use_persistent_data=True; sc.view_settings.view_transform='Standard'
 sc.render.resolution_x=int(n); sc.render.resolution_y=int(int(n)*.75)//2*2; sc.render.image_settings.file_format='PNG'
 for spec in sys.argv[5:]:
     act,fr=spec.split('='); A=bpy.data.actions[act]; rig.animation_data.action=A; rig.animation_data.action_slot=A.slots[0]; end=int(A.frame_range[1]); os.makedirs(out+'/'+act,exist_ok=True)

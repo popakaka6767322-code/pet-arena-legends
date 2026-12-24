@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
 local Shop = require(ReplicatedStorage.Shared.Shop)
+local Skin = require(script.Parent.Skin)
 
 local Creature = {}
 Creature.__index = Creature
@@ -92,14 +93,8 @@ local function brightness(color: Color3): number
 	return color.R * 0.3 + color.G * 0.59 + color.B * 0.11
 end
 
--- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
 local function repaint(color: Color3, paint, middle: number): Color3
-	local light = math.clamp(brightness(color) / middle - 0.5, 0, 1)
-	local mid = Color3.fromHex(paint.mid)
-	local shade = if light < 0.5
-		then Color3.fromHex(paint.dark):Lerp(mid, light * 2)
-		else mid:Lerp(Color3.fromHex(paint.light), light * 2 - 1)
-	return shade:Lerp(color, paint.keep)
+	return Skin.shade(brightness(color), paint, middle):Lerp(color, paint.keep)
 end
 
 -- Снег на предметах: чем ровнее место смотрит вверх, тем оно белее.
@@ -110,8 +105,29 @@ local function snowed(color: Color3, normal: Vector3): Color3
 	return color:Lerp(SNOW.white, math.clamp((up - 0.35) / 0.4, 0, 1) * 0.92)
 end
 
-local function buildMesh(data, info, paint): MeshPart
-	local source = decode(info.data)
+-- Простая сетка (предметы и часть существ): цвет хранится прямо в точках.
+local function readPlain(info)
+	local source, count = decode(info.data), info.verts
+	local bonesAt = count * 9
+	local form = { places = {}, shades = {}, faces = {}, ids = {}, weights = {} }
+	for index = 0, count - 1 do
+		local x, y = buffer.readi16(source, index * 6), buffer.readi16(source, index * 6 + 2)
+		form.places[index + 1] = Vector3.new(x, y, buffer.readi16(source, index * 6 + 4)) / 2000
+		local at = count * 6 + index * 3
+		form.shades[index + 1] =
+			Color3.fromRGB(buffer.readu8(source, at), buffer.readu8(source, at + 1), buffer.readu8(source, at + 2))
+	end
+	for slot = 0, count * 4 - 1 do
+		form.ids[slot + 1] = buffer.readu8(source, bonesAt + slot) + 1
+		form.weights[slot + 1] = buffer.readu8(source, bonesAt + count * 4 + slot) / 255
+	end
+	for corner = 0, info.tris * 3 - 1 do
+		form.faces[corner + 1] = buffer.readu16(source, count * 17 + corner * 2) + 1
+	end
+	return form
+end
+
+local function buildMesh(data, info, paint, form): MeshPart
 	local mesh = AssetService:CreateEditableMesh()
 	assert(mesh, "кончилась память под сетки")
 	local center = Vector3.new(table.unpack(info.center))
@@ -128,71 +144,67 @@ local function buildMesh(data, info, paint): MeshPart
 		})
 	end
 
-	local colorsAt = info.verts * 6
-	local bonesAt = colorsAt + info.verts * 3
-	local weightsAt = bonesAt + info.verts * 4
-	local facesAt = weightsAt + info.verts * 4
-	local shades, middle = table.create(info.verts), 0
-	for index = 0, info.verts - 1 do
-		local at = colorsAt + index * 3
-		shades[index] =
-			Color3.fromRGB(buffer.readu8(source, at), buffer.readu8(source, at + 1), buffer.readu8(source, at + 2))
-		middle += brightness(shades[index]) / info.verts
-	end
-	local places, normals = table.create(info.verts), table.create(info.verts)
-	for index = 0, info.verts - 1 do
-		local x, y = buffer.readi16(source, index * 6), buffer.readi16(source, index * 6 + 2)
-		places[index] = Vector3.new(x, y, buffer.readi16(source, index * 6 + 4)) / 2000
-		normals[index] = Vector3.zero
-	end
+	local places, faces, shades = form.places, form.faces, form.shades
 	local function triangle(index: number)
-		local at = facesAt + index * 6
-		local a, b, c = buffer.readu16(source, at), buffer.readu16(source, at + 2), buffer.readu16(source, at + 4)
+		local a, b, c = faces[index * 3 - 2], faces[index * 3 - 1], faces[index * 3]
 		return a, b, c, (places[b] - places[a]):Cross(places[c] - places[a])
 	end
-	for index = 0, if paint == SNOW then info.tris - 1 else -1 do
+	local normals = table.create(info.verts, Vector3.zero)
+	for index = 1, if paint == SNOW then info.tris else 0 do
 		local a, b, c, normal = triangle(index)
 		normals[a] += normal
 		normals[b] += normal
 		normals[c] += normal
 	end
-	local vertices, colors = table.create(info.verts), table.create(info.verts)
-	for index = 0, info.verts - 1 do
-		local vertex = mesh:AddVertex(places[index])
-		vertices[index] = vertex
-		if not info.glow then
-			local shade = shades[index]
-			colors[index] = mesh:AddColor(
-				if paint == SNOW then snowed(shade, normals[index]) elseif paint then repaint(shade, paint, middle) else shade,
-				1
-			)
-		end
-		local ids, weights = {}, {}
-		for slot = 0, 3 do
-			local weight = buffer.readu8(source, weightsAt + index * 4 + slot)
-			if weight > 0 then
-				table.insert(ids, boneIds[buffer.readu8(source, bonesAt + index * 4 + slot) + 1])
-				table.insert(weights, weight / 255)
-			end
-		end
+	local middle = 0
+	for _, shade in shades or {} do
+		middle += brightness(shade) / info.verts
+	end
+	local vertices, colors, corners = table.create(info.verts), {}, {}
+	for index, place in places do
+		vertices[index] = mesh:AddVertex(place)
 		if skinned then
-			mesh:SetVertexBones(vertex, ids)
-			mesh:SetVertexBoneWeights(vertex, weights)
+			local ids, weights = {}, {}
+			for slot = index * 4 - 3, index * 4 do
+				if form.weights[slot] > 0 then
+					table.insert(ids, boneIds[form.ids[slot]])
+					table.insert(weights, form.weights[slot])
+				end
+			end
+			mesh:SetVertexBones(vertices[index], ids)
+			mesh:SetVertexBoneWeights(vertices[index], weights)
 		end
 	end
-	for index = 0, info.tris - 1 do
+	-- Цвет: у простых сеток по точкам, у существ с картинками по углам треугольников, и то лишь если картинки не собрались.
+	for index, shade in if info.glow or form.surface then {} else shades or form.colors do
+		if paint == SNOW then
+			shade = snowed(shade, normals[index])
+		elseif paint and shades then
+			shade = repaint(shade, paint, middle)
+		end
+		colors[index] = mesh:AddColor(shade, 1)
+	end
+	for index, place in form.uvs or {} do
+		corners[index] = mesh:AddUV(place)
+	end
+	for index = 1, info.tris do
 		local a, b, c, slope = triangle(index)
 		local face = mesh:AddTriangle(vertices[a], vertices[b], vertices[c])
-		if not info.glow then
+		local slots = form.corners
+		if slots then
+			a, b, c = slots[index * 3 - 2], slots[index * 3 - 1], slots[index * 3]
+			mesh:SetFaceUVs(face, { corners[a], corners[b], corners[c] })
+		end
+		if colors[a] then
 			local shown = { colors[a], colors[b], colors[c] }
-			if paint == SNOW and index >= info.flat then -- у гранёных предметов снег лежит по граням
+			if paint == SNOW and index > info.flat then -- у гранёных предметов снег лежит по граням
 				for corner, vertex in { a, b, c } do
 					shown[corner] = mesh:AddColor(snowed(shades[vertex], slope), 1)
 				end
 			end
 			mesh:SetFaceColors(face, shown)
 		end
-		if index >= info.flat then
+		if index > info.flat then
 			local normal = mesh:AddNormal()
 			mesh:SetFaceNormals(face, { normal, normal, normal })
 		end
@@ -207,7 +219,11 @@ local function buildMesh(data, info, paint): MeshPart
 	if baked then
 		mesh:Destroy()
 	end
-	look(part, if not info.glow then "FFFFFF" elseif paint and paint.glow then paint.glow else info.color, info.glow)
+	local neon = info.glow and not form.surface
+	look(part, if not neon then "FFFFFF" elseif paint and paint.glow then paint.glow else info.color, neon)
+	if form.surface then
+		form.surface:Clone().Parent = part
+	end
 	part.Name = info.name
 	part.Size = Vector3.new(table.unpack(info.size))
 	part.PivotOffset = CFrame.new(-center) -- позиция части задаётся от точки между лапами
@@ -282,8 +298,9 @@ local function load(name: string, paintId: string?)
 	end
 	building = true
 	local ok, problem = pcall(function()
-		for _, info in data.meshes do
-			buildMesh(data, info, paint).Parent = template
+		local forms = if data.skin then Skin.open(name, data, paint, decode) else nil
+		for index, info in data.meshes do
+			buildMesh(data, info, paint, if forms then forms[index] else readPlain(info)).Parent = template
 		end
 	end)
 	building = false

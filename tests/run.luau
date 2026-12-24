@@ -8,6 +8,7 @@ local Daily = require("../src/shared/Daily")
 local Season = require("../src/shared/Season")
 local Shop = require("../src/shared/Shop")
 local Trade = require("../src/shared/Trade")
+local Picture = require("../src/shared/Picture")
 local Lock = require("../src/server/Lock")
 
 local function eq(actual, expected, what: string)
@@ -36,6 +37,49 @@ for name, s in Data.species do
 	for _, ability in s.abilities do
 		assert(ability.fx, name .. ": у способности нет вида")
 	end
+end
+-- Существа с текстурами: в Skins должны лежать все сетки и картинки, куски не длиннее предела Roblox
+for name in Data.species do
+	local model = require(`../src/shared/Creatures/{name}`) :: any
+	if model.skin then
+		local text, index = "", 1
+		while true do
+			local ok, piece = pcall(require, `../src/shared/Skins/{name}/{index}`)
+			if not ok then
+				break
+			end
+			assert(#piece < 199000, name .. ": слишком длинный кусок")
+			text ..= piece
+			index += 1
+		end
+		local pieces = string.split(text, "|")
+		eq(#pieces, #model.meshes + 1, name .. ": сетки и картинки")
+		for _, piece in pieces do
+			eq(#piece % 4, 0, name .. ": текст картинок обрезан")
+		end
+	end
+end
+do -- один блок 8×8: общая яркость и две самые плавные волны, вниз и вправо
+	local packed = buffer.create(4)
+	buffer.writeu8(packed, 0, 3) -- записаны три частоты
+	buffer.writei8(packed, 1, 4)
+	local function draw(down: number, across: number)
+		buffer.writei8(packed, 2, down)
+		buffer.writei8(packed, 3, across)
+		local pixels, after = Picture.decode(packed, 0, 8, { { quality = 2, axis = vector.one } }, function() end)
+		eq(after, 4, "картинка: конец данных")
+		return function(x: number, y: number): number
+			local color = buffer.readu32(pixels, (y * 8 + x) * 4)
+			eq(color // 65536, 0xFF00 + color % 256, "картинка: серый без прозрачности")
+			return color % 256
+		end
+	end
+	local flat, down, across = draw(0, 0), draw(9, 0), draw(0, 9)
+	for point = 0, 63 do
+		eq(flat(point % 8, point // 8), 160, "картинка: ровный серый") -- 128 + 4 * 8 * 8 / 8
+		eq(down(point % 8, point // 8), across(point // 8, point % 8), "картинка: волны одинаковы")
+	end
+	assert(down(0, 0) > 185 and down(7, 7) < 135, "картинка: волна сверху вниз")
 end
 for level, row in { [1] = { 60, 12, 10 }, [10] = { 87, 17, 15 }, [25] = { 132, 26, 22 }, [50] = { 207, 41, 35 }, [100] = { 357, 71, 60 } } do
 	local s = Pets.stats({ species = "CelestialStag", rarity = 2, level = level })

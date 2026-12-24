@@ -51,6 +51,22 @@ bash game_all.sh "wolf AshWolf"          # модель и движения дл
 python prop_export.py Hut ../../src/shared/Props/Hut.luau  # дерево, дом и другие предметы карты
 ```
 
+## Существа с текстурами
+
+У существа нового уровня подробная лепка в полтора миллиона треугольников «отпечатана» в картинки лёгкой модели: цвет, рельеф, блеск, металл и свечение. Пока так сделан Пепельный волк, в `AshWolf.fbx` лежит его прежний вид. Сетка и картинки сжаты и лежат в `src/shared/Skins`, собирает их `src/client/Skin.luau`.
+
+Описание лежит в `src/hq/<имя>2.py`, кости и движения берутся прежние. Ещё нужны `pip install scipy zstandard xatlas fast-simplification`.
+
+```
+cd models/src/hq
+export SRC=.. PY=python OUT=../../../src/shared
+bash full.sh wolf2         # лепка, лёгкая сетка, картинки (около трёх минут)
+bash put.sh wolf AshWolf   # кости, движения и всё вместе в игру
+python look.py wolf2 wolf.png 34 900   # посмотреть лепку
+```
+
+`asm.luau` собирает существо настоящим кодом игры на поддельных службах Roblox (нужен [Lune](https://github.com/lune-org/lune)), `asm.py` рисует результат: `lune run asm.luau место.rbxl папка AshWolf Frost`, потом `python asm.py папка wolf.png 34 900`.
+
 ## Скелет и движения
 
 У каждого питомца есть скелет и девять движений в том же файле `.fbx`: `Idle` (стойка), `Walk` (ходьба), `Run` (бег), `Attack` (атака), `Cast` (заклинание), `Buff` (усиление и лечение), `Ultimate` (особая способность), `Hit` (получил удар), `Faint` (поражение). Первые три повторяются по кругу, `Faint` остаётся на последнем кадре.

@@ -1,0 +1,169 @@
+--!native
+--!optimize 2
+-- Текстуры существ: цвет, рельеф, блеск, металл и свечение. Лежат сжатыми в Shared/Skins, картинки собираются на устройстве игрока.
+local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Picture = require(ReplicatedStorage.Shared.Picture)
+
+local Skin = {}
+
+local SIDE = 1024 -- сторона картинки с цветом; рельеф вдвое меньше, остальное вчетверо
+local GLOW = 2 -- во сколько раз раскалённые места ярче обычных
+local BRIGHTNESS = vector.create(0.3, 0.59, 0.11)
+
+-- Каналы картинок: шаг округления (такой же в models/src/hq_export.py) и вклад в красный, зелёный и синий.
+local GRAY = { { quality = 2.5, axis = vector.one } }
+local RELIEF = {
+	{ quality = 2.6, axis = vector.create(1, 0, 0) },
+	{ quality = 2.6, axis = vector.create(0, 1, 0) },
+}
+local COLOR = { -- яркость, синева, краснота
+	{ quality = 2, axis = vector.one },
+	{ quality = 4.5, axis = vector.create(0, -0.344, 1.772) },
+	{ quality = 4.5, axis = vector.create(1.402, -0.714, 0) },
+}
+
+local PAUSE = 0.01 -- столько секунд подряд считаем, потом даём игре показать кадр
+
+local since = 0
+local function rest()
+	if os.clock() - since > PAUSE then
+		task.wait()
+		since = os.clock()
+	end
+end
+
+local function image(pixels: buffer, side: number): Content
+	local size = Vector2.new(side, side)
+	local picture = AssetService:CreateEditableImage({ Size = size })
+	assert(picture, "кончилась память под картинки")
+	picture:WritePixelsBuffer(Vector2.zero, size, pixels)
+	-- как и сетки: готовую картинку «запекаем», рабочую копию удаляем
+	local ok, result, content = pcall(function()
+		return AssetService:CreateDataModelContentAsync(Content.fromObject(picture))
+	end)
+	if ok and result == (Enum :: any).CreateContentResult.Success then
+		picture:Destroy()
+		return content
+	end
+	return Content.fromObject(picture)
+end
+
+-- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
+function Skin.shade(light: number, paint, middle: number): Color3
+	local level, mid = math.clamp(light / middle - 0.5, 0, 1), Color3.fromHex(paint.mid)
+	return if level < 0.5
+		then Color3.fromHex(paint.dark):Lerp(mid, level * 2)
+		else mid:Lerp(Color3.fromHex(paint.light), level * 2 - 1)
+end
+
+-- Цвет для каждой яркости от 0 до 255: шкура и раскалённые места.
+local function palette(paint, middle: number)
+	local skin, hot, glow = {}, {}, Color3.fromHex(paint.glow)
+	for level = 0, 255 do
+		local light = level / 255
+		local fire = if light < 0.5
+			then Color3.new():Lerp(glow, 0.3 + light * 1.4)
+			else glow:Lerp(Color3.new(1, 1, 1), light - 0.5)
+		local fur = Skin.shade((light + middle) / 2, paint, middle) -- у картинок светлого и тёмного больше, поэтому мягче
+		skin[level] = vector.create(fur.R, fur.G, fur.B) * 255
+		hot[level] = vector.create(fire.R, fire.G, fire.B) * 255
+	end
+	return skin, hot
+end
+
+-- Красит цветную картинку под окрас. Где светится, там цвет огня из окраса.
+local function dye(pixels: buffer, glow: buffer, paint, middle: number)
+	local skin, hot = palette(paint, middle)
+	for y = 0, SIDE - 1 do
+		rest()
+		for x = 0, SIDE - 1 do
+			local place = (y * SIDE + x) * 4
+			local old = vector.create(
+				buffer.readu8(pixels, place),
+				buffer.readu8(pixels, place + 1),
+				buffer.readu8(pixels, place + 2)
+			)
+			local level = vector.dot(old, BRIGHTNESS) // 1
+			local fire = math.min(buffer.readu8(glow, (y // 4 * SIDE // 4 + x // 4) * 4) / 170, 1)
+			local new = skin[level] * (1 - fire) + hot[level] * fire
+			new += (old - new) * paint.keep
+			buffer.writeu8(pixels, place, new.x)
+			buffer.writeu8(pixels, place + 1, new.y)
+			buffer.writeu8(pixels, place + 2, new.z)
+		end
+	end
+end
+
+-- Рельеф: записаны наклоны вправо и вверх, третье число восстанавливаем.
+local function deepen(pixels: buffer)
+	for place = 0, buffer.len(pixels) - 4, 4 do
+		if place % 8192 == 0 then
+			rest()
+		end
+		local x, y = buffer.readu8(pixels, place) / 127.5 - 1, buffer.readu8(pixels, place + 1) / 127.5 - 1
+		buffer.writeu8(pixels, place + 2, math.sqrt(math.max(0, 1 - x * x - y * y)) * 127.5 + 127.5)
+	end
+end
+
+-- Готовое покрытие и точки цвета. Если Roblox не дал собрать картинки, покрытия нет: точками красят саму сетку.
+local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer)
+	since = os.clock()
+	local layers, at = {}, 0
+	for _, map in { "EmissiveMask", "RoughnessMap", if info.metal then "MetalnessMap" else nil } do
+		layers[map], at = Picture.decode(data, at, SIDE // 4, GRAY, rest)
+	end
+	layers.NormalMap, at = Picture.decode(data, at, SIDE // 2, RELIEF, rest)
+	deepen(layers.NormalMap)
+	layers.ColorMap = Picture.decode(data, at, SIDE, COLOR, rest)
+	if paint then
+		dye(layers.ColorMap, layers.EmissiveMask, paint, info.middle)
+	end
+	local ok, result = pcall(function(): SurfaceAppearance
+		local maps = {}
+		for map, pixels in layers do
+			maps[map] = image(pixels, math.sqrt(buffer.len(pixels) / 4))
+		end
+		local surface = AssetService:CreateSurfaceAppearanceAsync(maps)
+		surface.EmissiveStrength = GLOW
+		return surface
+	end)
+	if not ok then
+		warn("Текстуры не собрались, крашу саму сетку.", result)
+	end
+	return if ok then result else nil, layers.ColorMap
+end
+
+-- Всё для сборки существа с текстурами, по порядку data.meshes. decode: перевод текста в байты.
+function Skin.open(name: string, data, paint, decode: (string) -> buffer)
+	local folder = ReplicatedStorage.Shared.Skins:FindFirstChild(name)
+	local text = {}
+	for index = 1, #folder:GetChildren() do
+		text[index] = require(folder:FindFirstChild(tostring(index))) :: any
+	end
+	local pieces = string.split(table.concat(text), "|") -- сетки по порядку, последними картинки
+	local function open(index: number): buffer
+		return EncodingService:DecompressBuffer(decode(pieces[index]), Enum.CompressionAlgorithm.Zstd)
+	end
+	local surface, pixels = surfaceOf(open(#pieces), data.skin, paint)
+	local forms = {}
+	for index, info in data.meshes do
+		local form = Picture.mesh(open(index), info)
+		form.surface = surface
+		if not surface then
+			form.colors = {}
+			for corner, place in form.uvs do
+				local x, y = place.X * SIDE // 1, place.Y * SIDE // 1
+				local at = (math.min(y, SIDE - 1) * SIDE + math.min(x, SIDE - 1)) * 4
+				form.colors[corner] =
+					Color3.fromRGB(buffer.readu8(pixels, at), buffer.readu8(pixels, at + 1), buffer.readu8(pixels, at + 2))
+			end
+		end
+		forms[index] = form
+	end
+	return forms
+end
+
+return Skin
