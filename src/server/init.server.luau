@@ -1,4 +1,6 @@
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Data = require(ReplicatedStorage.Shared.Data)
@@ -23,7 +25,7 @@ local REST_SECONDS = 8 -- после боя: прочитать итог, пре
 local AUTOSAVE_SECONDS = 120
 local DAY_SECONDS = 24 * 60 * 60
 
-local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, rest, seek?, duel?, side?, trade? }
+local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, rest, paidTrade?, seek?, duel?, side?, trade? }
 local asks = {} -- [кого позвали] = { from, at, kind }
 local pendingSaves = 0
 
@@ -71,6 +73,29 @@ local function save(player, session, release: boolean?): boolean
 	return saved
 end
 
+-- Пропуска и правила для этого игрока. Roblox не ответил: верим прошлому разу, а обмен купленным закрыт.
+local function checkRights(player, session)
+	local owned = table.clone(session.profile.passes)
+	for _, item in Data.robux do
+		if item.pass and item.product > 0 then
+			local success, has = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, item.product)
+			end)
+			if success then
+				owned[item.id] = has or nil
+			end
+		end
+	end
+	local success, policy = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	session.paidTrade = success and policy.IsPaidItemTradingAllowed == true
+	if sessions[player] == session then
+		Shop.setPasses(session.profile, owned)
+		sendProfile(player, session)
+	end
+end
+
 local function join(player)
 	local profile, saves = Store.load(player.UserId)
 	if not profile then
@@ -78,6 +103,7 @@ local function join(player)
 	elseif player.Parent then
 		sessions[player] = { profile = profile, saves = saves, turn = 0, rest = 0 }
 		sendProfile(player, sessions[player])
+		checkRights(player, sessions[player])
 	elseif saves then
 		Store.save(player.UserId, profile, true) -- ушёл, пока мы загружали: отпускаем запись
 	end
@@ -99,7 +125,38 @@ local function leave(player)
 	end
 end
 
-ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b)
+-- Пропуск куплен в игре. shortcut: верим событию, взломанный клиент может его подделать, но при входе checkRights
+-- переспросит Roblox. Хватает, пока пропуска дают только место и ауры.
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, product, bought)
+	local session = sessions[player]
+	for _, item in Data.robux do
+		if session and bought and item.pass and item.product == product then
+			session.profile.passes[item.id] = true
+			sendProfile(player, session)
+			say(player, `Спасибо! «{item.name}» теперь ваша`)
+		end
+	end
+end)
+
+-- Квитанция за товар. Приходит после покупки, а незакрытая ещё и при каждом входе в игру.
+-- Закрываем её, только когда покупка записана в сохранение: иначе деньги списаны, а товар пропал.
+function MarketplaceService.ProcessReceipt(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	while player and player.Parent and not sessions[player] do
+		task.wait(0.5) -- коллекция ещё загружается
+	end
+	local session = player and sessions[player]
+	if session and Shop.receive(session.profile, receipt.ProductId, receipt.PurchaseId) then
+		sendProfile(player, session)
+		if save(player, session) then
+			say(player, `Спасибо за покупку! Флаконов краски: {session.profile.flasks}. Они в магазине, на вкладке «Окрасы»`)
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b, c)
 	local session = sessions[player]
 	if not session or session.battle or session.trade then
 		return
@@ -117,7 +174,7 @@ ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b)
 	elseif kind == "aura" then
 		Shop.aura(session.profile, a)
 	elseif kind == "paint" then
-		Shop.paint(session.profile, a, b)
+		Shop.paint(session.profile, a, b, c == true)
 	elseif kind == "answer" then
 		answer(player, a == true)
 		return
@@ -516,8 +573,11 @@ TradeEvent.OnServerEvent:Connect(function(player, kind, value)
 	if kind == "cancel" then
 		endTrade(trade, `{player.DisplayName} отменяет обмен`)
 	elseif kind == "toggle" then
+		local pet = Pets.find(session.profile, value)
 		if Trade.toggle(deal, side, value) then
 			sendTrade(trade)
+		elseif pet and pet.paint and not deal.painted then
+			say(player, "По правилам Roblox в этом обмене нельзя отдать перекрашенных. Верните существу родной цвет в магазине")
 		else
 			say(player, `Можно отдать до {Trade.most} существ, и хотя бы одно должно остаться у вас`)
 		end
@@ -564,7 +624,7 @@ function answer(player, agreed: boolean)
 	elseif not mine or not theirs then
 		say(player, "Другой игрок уже занят")
 	elseif ask.kind == "Trade" then
-		local trade = { deal = Trade.new(theirs.profile, mine.profile), players = { ask.from, player }, over = false, final = false }
+		local trade = { deal = Trade.new(theirs.profile, mine.profile, theirs.paidTrade and mine.paidTrade), players = { ask.from, player }, over = false, final = false }
 		theirs.trade, mine.trade = trade, trade
 		sendTrade(trade)
 	else
@@ -654,7 +714,7 @@ task.spawn(World.build, {
 			return
 		end
 		local floor = session.profile.tower + 1
-		if Tower.reward(floor) and #session.profile.pets >= Data.maxPets then
+		if Tower.reward(floor) and #session.profile.pets >= Pets.limit(session.profile) then
 			say(player, "За этот этаж дарят существо, а в коллекции нет места. Отпустите кого-нибудь")
 			return
 		end

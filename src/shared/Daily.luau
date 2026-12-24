@@ -58,7 +58,7 @@ end
 -- Подарок за все задания дня, один раз. nil, если ещё рано или в коллекции нет места.
 function Daily.gift(profile)
 	local daily = profile.daily
-	if not daily or daily.gift or #profile.pets >= Data.maxPets then
+	if not daily or daily.gift or #profile.pets >= Pets.limit(profile) then
 		return nil
 	end
 	for _, task in daily.tasks do

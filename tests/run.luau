@@ -150,7 +150,7 @@ local function owner(count: number, species: string)
 	return result
 end
 local left, right = owner(4, "AshWolf"), owner(2, "SeaSerpent")
-local deal = Trade.new(left, right)
+local deal = Trade.new(left, right, true)
 eq(Trade.agree(deal, 1, deal.version), false, "пустой обмен не подтвердить")
 eq(Trade.toggle(deal, 1, 99), false, "чужое существо не предложить")
 eq(Trade.toggle(deal, 1, nil), false, "мусор от клиента")
@@ -203,6 +203,50 @@ eq(buyer.coins, 9460, "второй раз платить не надо")
 eq(Shop.paint(buyer, 1, "Gold") and buyer.pets[1].paint, "Gold", "окрас лёг")
 eq(Shop.paint(buyer, 1, "Gold"), false, "тот же окрас второй раз не купить")
 eq(Shop.paint(buyer, 1, nil) and buyer.pets[1].paint, nil, "окрас смыт")
+
+-- Покупки за Robux
+eq(Shop.aura(buyer, "Royal"), false, "особую ауру за монеты не купить")
+Shop.setPasses(buyer, { Court = true, Storage = true })
+eq(Shop.aura(buyer, "Royal") and buyer.aura, "Royal", "пропуск открывает ауру")
+eq(Pets.limit(buyer), 400, "пропуск добавляет места")
+Shop.setPasses(buyer, {})
+eq(buyer.aura, nil, "без пропуска аура снята")
+eq(Pets.limit(buyer), 200, "места снова обычные")
+Shop.aura(buyer, "Embers")
+Shop.setPasses(buyer, {})
+eq(buyer.aura, "Embers", "аура за монеты остаётся")
+local flask = Shop.find(Data.robux, "Flask")
+local realProduct = flask.product
+flask.product = 77
+eq(Shop.receive(buyer, 78, "a"), false, "чужой товар")
+eq(Shop.receive(buyer, 77, "a") and Shop.receive(buyer, 77, "a"), true, "квитанция пришла дважды")
+eq(buyer.flasks, 1, "а флакон один")
+for index = 1, 150 do
+	Shop.receive(buyer, 77, "x" .. index)
+end
+eq(#buyer.receipts, 100, "квитанции не копятся без конца")
+flask.product = realProduct
+buyer.flasks = 1
+local painted, wealth = buyer.pets[1], buyer.coins
+eq(Shop.paint(buyer, 1, "Astral", true) and painted.paint, "Astral", "окрас за флакон")
+eq(buyer.flasks, 0, "флакон потрачен")
+eq(Shop.paint(buyer, 1, "Frost", true) and painted.paint, "Frost", "тот же флакон на другой цвет")
+eq(buyer.flasks, 0, "лишний флакон не появился")
+eq(Shop.paint(buyer, 1, "Gold", false) and buyer.flasks, 1, "краска за монеты возвращает флакон")
+eq(buyer.coins, wealth - 3000, "и стоит монет")
+Shop.paint(buyer, 1, nil)
+eq(buyer.flasks, 1, "за краску за монеты флакон не дают")
+Shop.paint(buyer, 1, "Astral", true)
+Pets.add(buyer, Pets.new("AshWolf", 1, 1))
+eq(Shop.paint(buyer, buyer.pets[2].id, "Astral", true), false, "флаконов больше нет")
+buyer.team = { buyer.pets[2].id }
+Pets.release(buyer, 1)
+eq(buyer.flasks, 1, "отпустили существо, флакон вернулся")
+local fan, partner = owner(2, "AshWolf"), owner(2, "SeaSerpent")
+fan.pets[1].paint = "Gold"
+eq(Trade.toggle(Trade.new(fan, partner, false), 1, 1), false, "перекрашенного нельзя")
+eq(Trade.toggle(Trade.new(fan, partner, false), 1, 2), true, "обычного можно")
+eq(Trade.toggle(Trade.new(fan, partner, true), 1, 1), true, "где разрешено, можно всех")
 
 -- Ловушки получше
 local hunt = Battle.new({ Pets.new("AshWolf", 1, 50) }, Pets.new("ShadowPanther", 1, 50))

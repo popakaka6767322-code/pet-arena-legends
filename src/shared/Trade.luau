@@ -1,6 +1,5 @@
 -- Правила обмена: существо на существо, до трёх с каждой стороны. Без Roblox API.
 -- Функции получают данные от клиента и не доверяют им.
-local Data = require("./Data")
 local Pets = require("./Pets")
 
 local Trade = {}
@@ -9,17 +8,18 @@ Trade.most = 3
 Trade.seconds = 5 -- отсчёт после того, как согласились оба
 
 -- offers: списки id с каждой стороны. version растёт при любой правке, согласие дают на конкретную версию.
-function Trade.new(first, second)
-	return { profiles = { first, second }, offers = { {}, {} }, ready = { false, false }, version = 1 }
+-- painted: можно ли отдавать перекрашенных. Окрас куплен, а менять купленное Roblox разрешает не всем игрокам.
+function Trade.new(first, second, painted: boolean)
+	return { painted = painted, profiles = { first, second }, offers = { {}, {} }, ready = { false, false }, version = 1 }
 end
 
 -- Кладёт существо в обмен или забирает обратно. Любая правка снимает оба согласия.
 function Trade.toggle(trade, side: number, id): boolean
 	local offer, profile = trade.offers[side], trade.profiles[side]
-	local slot = table.find(offer, id)
+	local slot, pet = table.find(offer, id), Pets.find(profile, id)
 	if slot then
 		table.remove(offer, slot)
-	elseif #offer < Trade.most and #offer + 1 < #profile.pets and Pets.find(profile, id) then
+	elseif #offer < Trade.most and #offer + 1 < #profile.pets and pet and (trade.painted or not pet.paint) then
 		table.insert(offer, id)
 	else
 		return false
@@ -43,7 +43,7 @@ function Trade.problem(trade): string?
 		local profile, offer = trade.profiles[side], trade.offers[side]
 		if not trade.ready[side] or #offer == 0 or #offer >= #profile.pets then
 			return "обмен ещё не подтверждён"
-		elseif #profile.pets - #offer + #trade.offers[3 - side] > Data.maxPets then
+		elseif #profile.pets - #offer + #trade.offers[3 - side] > Pets.limit(profile) then
 			return "в коллекции одного из игроков нет места"
 		end
 		for _, id in offer do

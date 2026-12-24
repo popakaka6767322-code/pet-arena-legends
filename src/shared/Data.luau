@@ -26,6 +26,10 @@ Data.auras = {
 	{ id = "Mist", name = "Туман теней", price = 2500, look = "smoke", from = "B98CFF", to = "3A1F66", rate = 12, rise = 1, size = 2.4 },
 	{ id = "Stardust", name = "Звёздная пыль", price = 4000, look = "spark", from = "FFF6C0", to = "B66CFF", rate = 26, rise = 2, size = 0.6 },
 	{ id = "Crown", name = "Золотое сияние", price = 7000, look = "spark", from = "FFFFFF", to = "FFC02E", rate = 40, rise = 4, size = 0.8 },
+	-- эти три даёт пропуск за Robux
+	{ id = "DragonFire", name = "Драконий огонь", pass = "Court", look = "fire", from = "B6FFF2", to = "2A6BFF", rate = 22, rise = 6, size = 0.9 },
+	{ id = "Royal", name = "Тёмный пурпур", pass = "Court", look = "smoke", from = "FFD86B", to = "7A1FC9", rate = 14, rise = 1.4, size = 2.2 },
+	{ id = "Starfall", name = "Звездопад", pass = "Court", look = "spark", from = "FFFFFF", to = "FF7AD9", rate = 36, rise = -4, size = 0.7 },
 }
 -- Окрас: тёмные, средние и светлые места существа, свечение глаз и узоров. keep: доля родного цвета.
 Data.paints = {
@@ -35,6 +39,16 @@ Data.paints = {
 	{ id = "Shadow", name = "Теневой", price = 1900, dark = "08060F", mid = "3B2B63", light = "A99BD8", glow = "FF3C6E", keep = 0.08 },
 	{ id = "Gold", name = "Золотой", price = 3000, dark = "5C2E08", mid = "E0A02A", light = "FFF7C4", glow = "FFFFFF", keep = 0.05 },
 	{ id = "Astral", name = "Звёздный", price = 5000, dark = "140A4A", mid = "8A3FD6", light = "8FF6FF", glow = "FF9CF2", keep = 0.05 },
+}
+
+-- Товары за Robux. product: номер из Creator Dashboard, 0 значит «ещё не создан», такой товар показан, но не продаётся.
+-- pass: пропуск, покупается один раз. Цену задаёт Roblox. Монеты, силу и ловушки за Robux не продаём:
+-- покупной шанс поимки по правилам Roblox считается платной случайностью.
+Data.storageBonus = 200
+Data.robux = {
+	{ id = "Storage", product = 0, pass = true, name = "Большая коллекция", about = "Место ещё для 200 существ. Навсегда" },
+	{ id = "Court", product = 0, pass = true, name = "Королевская свита", about = "Три особые ауры для спутника и бойцов. Навсегда" },
+	{ id = "Flask", product = 0, name = "Флакон краски", about = "Любой окрас для любого существа. Смоете краску, и флакон вернётся" },
 }
 
 Data.families = {

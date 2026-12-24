@@ -331,7 +331,7 @@ local function drawPets()
 	if not list or not title or not list.Parent then
 		return
 	end
-	title.Text = `Существа: {#profile.pets}. Отряд {#profile.team} из {Data.teamSize}, способностей в бой до {Data.loadoutSize}`
+	title.Text = `Существа: {#profile.pets} из {Pets.limit(profile)}. Отряд {#profile.team} из {Data.teamSize}, способностей в бой до {Data.loadoutSize}`
 	Ui.clear(list)
 	for index, pet in profile.pets do
 		drawPet(pet, if table.find(profile.team, pet.id) then index - 1000 else -index, list)

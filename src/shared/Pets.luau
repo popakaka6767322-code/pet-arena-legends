@@ -74,7 +74,7 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000, coins = 0, traps = {}, auras = {} }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000, coins = 0, traps = {}, auras = {}, passes = {}, flasks = 0, receipts = {} }
 end
 
 -- Локация открыта, если побеждён хранитель предыдущей.
@@ -97,8 +97,19 @@ function Pets.find(profile, id)
 	return nil
 end
 
+-- Сколько существ помещается в коллекцию.
+function Pets.limit(profile): number
+	return Data.maxPets + (if profile.passes.Storage then Data.storageBonus else 0)
+end
+
+-- Смыть окрас. Флакон, купленный за Robux, возвращается владельцу.
+function Pets.wash(profile, pet)
+	profile.flasks += if pet.flask then 1 else 0
+	pet.paint, pet.flask = nil, nil
+end
+
 function Pets.add(profile, pet): boolean
-	if #profile.pets >= Data.maxPets then
+	if #profile.pets >= Pets.limit(profile) then
 		return false
 	end
 	pet.id = profile.nextId
@@ -135,6 +146,7 @@ end
 function Pets.release(profile, id)
 	local pet = Pets.find(profile, id)
 	if pet and not table.find(profile.team, id) then
+		Pets.wash(profile, pet)
 		table.remove(profile.pets, table.find(profile.pets, pet))
 	end
 end
