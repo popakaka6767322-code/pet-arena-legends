@@ -148,6 +148,7 @@ local function promptOn(part: BasePart, action: string, object: string, reach: n
 	prompt.MaxActivationDistance = reach
 	prompt.RequiresLineOfSight = false
 	prompt.HoldDuration = 0
+	prompt.Style = Enum.ProximityPromptStyle.Custom -- рисует client/Prompts.luau
 	prompt.Parent = part
 	return prompt
 end

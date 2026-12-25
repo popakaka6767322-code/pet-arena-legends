@@ -11,24 +11,31 @@ local TradeEvent = ReplicatedStorage.TradeEvent
 local Exchange = {}
 
 local home: Frame? = nil
-local picks = {} -- [id] = рамка на карточке своего существа
+local picks = {} -- [id] = обводка на карточке своего существа
 local latest = nil -- последнее, что прислал сервер
 
 -- own: своё существо, нажатие кладёт его в обмен или забирает
 local function drawPet(pet, own: boolean, props, parent)
-	local card = Ui.click(props, 12, parent, function()
-		if own then
+	local card = Ui.tile(props, parent, if own
+		then function()
 			TradeEvent:FireServer("toggle", pet.id)
 		end
-	end)
-	Ui.portrait(pet.species, { Size = UDim2.fromScale(1, 0.6), ZIndex = 2 }, card, Pets.look(pet), pet.stage)
+		else nil)
+	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 0.6, -4) }, card, Pets.look(pet), pet.stage)
+	Ui.outline(Ui.text({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 5),
+		Size = UDim2.fromOffset(42, 14),
+		Text = `ур. {pet.level}`,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 2,
+	}, 11, card))
 	Ui.text({
-		Position = UDim2.fromScale(0, 0.6),
-		Size = UDim2.fromScale(1, 0.4),
-		Text = `{Ui.title(pet)}\n{Data.rarities[pet.rarity].name}`,
+		Position = UDim2.new(0, 5, 0.58, 0),
+		Size = UDim2.new(1, -10, 0.42, -5),
+		Text = `{Ui.name(pet)}\n{Data.rarities[pet.rarity].name}`,
 		TextColor3 = Color3.fromHex(Data.rarities[pet.rarity].color),
-		ZIndex = 3,
-	}, 13, card)
+	}, 12, card)
 	return card
 end
 
@@ -55,27 +62,24 @@ local function drawOffers(state)
 	local treasure = false -- отдаём эпическое, легендарное или пробуждённое
 	for side, pets in { state.mine, state.theirs } do
 		local half = Ui.make("Frame", {
-			Position = UDim2.new((side - 1) * 0.5, 8, 0, 48),
-			Size = UDim2.new(0.5, -16, 1, -92),
-			BackgroundColor3 = Ui.card,
+			Position = UDim2.new((side - 1) * 0.5, if side == 1 then 0 else 4, 0, 0),
+			Size = UDim2.new(0.5, -4, 1, -46),
 		}, offers)
-		Ui.corner(half)
+		Ui.skin(half, "slot")
 		if state.ready[side] then
-			Ui.border(half, Ui.green, 3)
+			Ui.border(half, Ui.good)
 		end
 		Ui.text({
-			Position = UDim2.fromOffset(6, 3),
-			Size = UDim2.new(1, -12, 0, 18),
+			Position = UDim2.fromOffset(6, 4),
+			Size = UDim2.new(1, -12, 0, 17),
 			Text = (if side == 1 then "Вы отдаёте" else "Вы получаете") .. (if state.ready[side] then ", согласие есть" else ""),
-			TextColor3 = if state.ready[side] then Color3.fromRGB(130, 240, 140) else Ui.muted,
+			TextColor3 = if state.ready[side] then Ui.good else Ui.muted,
 		}, 14, half)
 		for index, pet in pets do
 			treasure = treasure or (side == 1 and (pet.rarity >= 3 or pet.stage ~= nil or pet.shiny))
 			drawPet(pet, side == 1, {
-				Position = UDim2.new((index - 1) / Trade.most, 4, 0, 23),
+				Position = UDim2.new((index - 1) / Trade.most, 4, 0, 22),
 				Size = UDim2.new(1 / Trade.most, -8, 1, -27),
-				BackgroundColor3 = Ui.panel,
-				Text = "",
 			}, half)
 		end
 	end
@@ -83,8 +87,8 @@ local function drawOffers(state)
 	local both = #state.mine > 0 and #state.theirs > 0
 	local status = Ui.text({
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -2),
-		Size = UDim2.new(0.66, -20, 0, 38),
+		Position = UDim2.new(0, 4, 1, 0),
+		Size = UDim2.new(0.66, -14, 0, 41),
 		Text = if not both
 			then "Нажмите на своё существо внизу, чтобы предложить его. Обе стороны должны что-то отдать"
 			elseif treasure then "Внимание: вы отдаёте редкое или пробуждённое существо! Вернуть его нельзя"
@@ -98,8 +102,8 @@ local function drawOffers(state)
 	local agree
 	agree = Ui.click({
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -8, 1, 0),
-		Size = UDim2.new(0.34, 0, 0, 40),
+		Position = UDim2.fromScale(1, 1),
+		Size = UDim2.new(0.34, 0, 0, 41),
 		BackgroundColor3 = if both then Ui.green else Ui.button,
 		Text = if state.ready[1] then "Вы согласны" else "Согласиться",
 	}, 18, offers, if both and not state.ready[1]
@@ -125,21 +129,15 @@ function Exchange.show(state, open: () -> Frame, profile)
 		local frame = open()
 		home = frame
 		table.clear(picks)
-		Ui.text({
-			Position = UDim2.fromOffset(14, 6),
-			Size = UDim2.new(1, -80, 0, 34),
-			Text = `Обмен с игроком {state.partner}`,
-			TextColor3 = Ui.gold,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, 20, frame)
 		local row = Ui.make("ScrollingFrame", {
-			Position = UDim2.new(0, 8, 0.67, 0),
-			Size = UDim2.new(1, -16, 0.33, -6),
+			Position = UDim2.new(0, 0, 0.66, 6),
+			Size = UDim2.new(1, 0, 0.34, -6),
 			BackgroundTransparency = 1,
 			CanvasSize = UDim2.new(),
 			AutomaticCanvasSize = Enum.AutomaticSize.X,
 			ScrollingDirection = Enum.ScrollingDirection.X,
 			ScrollBarThickness = 6,
+			ScrollBarImageColor3 = Ui.gold,
 		}, frame)
 		Ui.make("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
@@ -149,22 +147,15 @@ function Exchange.show(state, open: () -> Frame, profile)
 		for index, pet in profile.pets do
 			local card = drawPet(pet, true, {
 				LayoutOrder = -index, -- новые впереди
-				Size = UDim2.new(0, 104, 1, -10),
-				BackgroundColor3 = Ui.card,
-				Text = "",
+				Size = UDim2.new(0, 118, 1, -8),
 			}, row)
-			picks[pet.id] = Ui.make("UIStroke", {
-				Color = Ui.green,
-				Thickness = 3,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				Enabled = false,
-			}, card)
+			picks[pet.id] = Ui.border(card, Ui.good)
 		end
 	end
-	for id, stroke in picks do
-		stroke.Enabled = false
+	for id, edge in picks do
+		edge.Visible = false
 		for _, pet in state.mine do
-			stroke.Enabled = stroke.Enabled or pet.id == id
+			edge.Visible = edge.Visible or pet.id == id
 		end
 	end
 	drawOffers(state)

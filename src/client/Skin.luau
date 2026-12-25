@@ -23,7 +23,7 @@ local RELIEF = {
 	{ quality = 2.6, axis = vector.create(1, 0, 0) },
 	{ quality = 2.6, axis = vector.create(0, 1, 0) },
 }
-local COLOR = { -- яркость, синева, краснота
+Skin.COLOR = { -- яркость, синева, краснота
 	{ quality = 2, axis = vector.one },
 	{ quality = 4.5, axis = vector.create(0, -0.344, 1.772) },
 	{ quality = 4.5, axis = vector.create(1.402, -0.714, 0) },
@@ -40,7 +40,7 @@ function Skin.rest()
 end
 local rest = Skin.rest
 
-local function image(pixels: buffer, side: number): Content
+function Skin.image(pixels: buffer, side: number): Content
 	local size = Vector2.new(side, side)
 	local picture = AssetService:CreateEditableImage({ Size = size })
 	assert(picture, "кончилась память под картинки")
@@ -174,7 +174,7 @@ local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer
 	end
 	layers.NormalMap, at = Picture.decode(data, at, stored // 2, POINTS, RELIEF, rest)
 	deepen(layers.NormalMap)
-	layers.ColorMap, at = Picture.decode(data, at, stored, POINTS, COLOR, rest)
+	layers.ColorMap, at = Picture.decode(data, at, stored, POINTS, Skin.COLOR, rest)
 	if paint and paint.white then
 		if info.snow then
 			whiten(layers.ColorMap, (Picture.decode(data, at, stored // 2, POINTS, SNOW, rest)), stored // 8 * POINTS, paint.white)
@@ -187,7 +187,7 @@ local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer
 	local ok, result = pcall(function(): SurfaceAppearance
 		local maps = {}
 		for map, pixels in layers do
-			maps[map] = image(pixels, math.sqrt(buffer.len(pixels) / 4))
+			maps[map] = Skin.image(pixels, math.sqrt(buffer.len(pixels) / 4))
 		end
 		local surface = AssetService:CreateSurfaceAppearanceAsync(maps)
 		surface.EmissiveStrength = GLOW

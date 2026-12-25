@@ -39,7 +39,11 @@ local function decode(text: string): buffer
 		buffer.writeu8(result, index * 3 + 1, bit32.band(bit32.rshift(bits, 8), 255))
 		buffer.writeu8(result, index * 3 + 2, bit32.band(bits, 255))
 	end
-	return result
+	-- «=» в конце означает лишние нули: распаковщик сжатых данных может на них споткнуться
+	local extra = if string.sub(text, -2) == "==" then 2 elseif string.sub(text, -1) == "=" then 1 else 0
+	local exact = buffer.create(size - extra)
+	buffer.copy(exact, 0, result, 0, size - extra)
+	return exact
 end
 Creature.decode = decode
 

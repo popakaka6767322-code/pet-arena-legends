@@ -67,19 +67,22 @@ local function nameplate(part: BasePart, shiny: boolean)
 	local species = Data.species[part:GetAttribute("Species")]
 	local guardian, rare = part:GetAttribute("Guardian"), part:GetAttribute("Rare")
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(220, 46)
+	local times = Ui.scale.Scale
+	gui.Size = UDim2.fromOffset(260 * times, 50 * times)
 	gui.StudsOffsetWorldSpace = Vector3.yAxis * (Creature.data(part:GetAttribute("Species") :: string).height + 0.6)
 	gui.MaxDistance = if shiny then 500 elseif guardian then 160 else 80
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
 	label.RichText = true
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = if guardian or shiny then 20 else 16
+	label.FontFace = Ui.font
+	label.TextSize = (if guardian or shiny then 20 else 16) * times
 	label.TextStrokeTransparency = 0.35
 	label.TextColor3 = Color3.new(1, 1, 1)
 	local note = if shiny then "Сияет! " elseif guardian then "Хранитель, " elseif rare then "Редкая встреча, " else ""
-	local color = if guardian or rare or shiny then "FFD76A" else Data.families[species.family].color
+	local color = if guardian or rare or shiny
+		then "FFD76A"
+		else Color3.fromHex(Data.families[species.family].color):Lerp(Color3.new(1, 1, 1), 0.4):ToHex() -- светлее: стихия земли терялась на траве
 	label.Text = `{if shiny then "✨ " else ""}{species.name}\n<font color="#{color}">{note}ур. {part:GetAttribute("Level")}</font>`
 	label.Parent = gui
 	gui.Parent = part
@@ -224,7 +227,7 @@ local function stepCompanion(player: Player, dt: number)
 end
 
 -- Босс у чёрных врат: сам он, полоса общего здоровья над ним и строка на экране под целью, где бы игрок ни был.
-local function addBoss(part: BasePart, badge: TextLabel)
+local function addBoss(part: BasePart, badge: Frame, words: TextLabel)
 	local species = part:GetAttribute("Species") :: string
 	local lair, name = Layout.lair, Data.species[species].name
 	local at = CFrame.new(lair.x, lair.y, lair.z) * CFrame.Angles(0, lair.yaw, 0)
@@ -236,10 +239,7 @@ local function addBoss(part: BasePart, badge: TextLabel)
 		MaxDistance = 260,
 	}, part)
 	local label = Ui.text({ Size = UDim2.fromScale(1, 0.62), TextColor3 = Ui.gold, TextStrokeTransparency = 0.3 }, 24, gui)
-	local bar = Ui.make("Frame", { Position = UDim2.fromScale(0, 0.68), Size = UDim2.fromScale(1, 0.3), BackgroundColor3 = Ui.panel }, gui)
-	Ui.corner(bar, 6)
-	local fill = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.red }, bar)
-	Ui.corner(fill, 6)
+	local fill = Ui.bar({ Position = UDim2.fromScale(0, 0.66), Size = UDim2.fromScale(1, 0.34) }, 14, gui, Ui.red)
 	badge.Visible = true
 	while part.Parent do
 		local left = part:GetAttribute("Left") :: number
@@ -247,7 +247,7 @@ local function addBoss(part: BasePart, badge: TextLabel)
 		local health, clock = `{math.ceil(left * 100)}%`, string.format("%d:%02d", seconds // 60, seconds % 60)
 		label.Text = `{name}, {health}`
 		fill.Size = UDim2.fromScale(left, 1)
-		badge.Text = `Босс на площади: {name}, здоровье {health}, уйдёт через {clock}`
+		words.Text = `Босс на площади: {name}, здоровье {health}, уйдёт через {clock}`
 		task.wait(0.25)
 	end
 	badge.Visible = false
@@ -256,14 +256,14 @@ local function addBoss(part: BasePart, badge: TextLabel)
 	creature:destroy()
 end
 
--- say: показать игроку короткое сообщение, badge: строка для босса
-function Wild.start(say: (string) -> (), badge: TextLabel)
+-- say: показать игроку короткое сообщение, badge: плашка для босса и надпись на ней
+function Wild.start(say: (string) -> (), badge: Frame, words: TextLabel)
 	Wild.news = say
 	for _, part in CollectionService:GetTagged("Boss") do
-		task.spawn(addBoss, part, badge)
+		task.spawn(addBoss, part, badge, words)
 	end
 	CollectionService:GetInstanceAddedSignal("Boss"):Connect(function(part)
-		addBoss(part, badge)
+		addBoss(part, badge, words)
 	end)
 	for _, altar in Layout.altars do
 		Creature.new(altar.species, CFrame.new(altar.x, altar.y - 0.25, altar.z) * CFrame.Angles(0, altar.yaw, 0), folder)

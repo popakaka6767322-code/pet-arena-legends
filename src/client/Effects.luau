@@ -663,12 +663,12 @@ function Effects.float(creature, text: string, color: Color3, big: boolean?)
 	local at = creature:middle() + Vector3.new(math.random() - 0.5, 1.5, 0)
 	local holder = anchor(at, 1.3)
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(220, 60)
+	gui.Size = UDim2.fromOffset(260, 60)
 	gui.AlwaysOnTop = true
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
+	label.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Heavy)
 	label.Text = text
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.1

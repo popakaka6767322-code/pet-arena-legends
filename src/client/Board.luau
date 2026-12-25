@@ -19,6 +19,7 @@ local function draw(page: Frame, list)
 	local rows = HttpService:JSONDecode(Workspace:GetAttribute("Top") or "{}")[list.id] or {}
 	Ui.text({ Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.065), Text = "Лучшие призыватели", TextColor3 = Ui.gold }, 100, page)
 	Ui.text({ Position = UDim2.fromScale(0.1, 0.185), Size = UDim2.fromScale(0.8, 0.05), Text = list.name }, 70, page)
+	Ui.rule({ Position = UDim2.fromScale(0.06, 0.239), Size = UDim2.fromScale(0.88, 0.002) }, page)
 	for place = 1, PLACES do
 		local row, color = rows[place], MEDALS[place] or Ui.white
 		local y = 0.186 + place * 0.056
@@ -26,7 +27,7 @@ local function draw(page: Frame, list)
 			Position = UDim2.fromScale(0.06, y),
 			Size = UDim2.fromScale(0.64, 0.052),
 			Text = `{place}. {if row then row[1] else "место свободно"}`,
-			TextColor3 = if row then color else Ui.muted,
+			TextColor3 = if row then color else Ui.muted:Lerp(Ui.panel, 0.4),
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}, 64, page)
 		Ui.text({
@@ -42,7 +43,7 @@ local function draw(page: Frame, list)
 		Position = UDim2.fromScale(0.15, 0.82),
 		Size = UDim2.fromScale(0.7, 0.05),
 		Text = if own then `У вас: {own[list.mine].Value}` else "",
-		TextColor3 = Ui.green:Lerp(Ui.white, 0.45),
+		TextColor3 = Ui.good,
 	}, 60, page)
 end
 

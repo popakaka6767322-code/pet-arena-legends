@@ -21,6 +21,7 @@ local Exchange = require(script.Exchange)
 local Fight = require(script.Fight)
 local Market = require(script.Market)
 local Music = require(script.Music)
+local Prompts = require(script.Prompts)
 local Scenery = require(script.Scenery)
 local Ui = require(script.Ui)
 local Wild = require(script.Wild)
@@ -35,66 +36,57 @@ local refreshHud
 
 -- Цель и короткие сообщения
 
-local goal = Ui.text({
+local goal, goalText = Ui.plate({
 	Position = UDim2.new(0.21, 0, 0, 8),
-	Size = UDim2.new(0.58, -128, 0, 34),
-	BackgroundTransparency = 0.25,
-	BackgroundColor3 = Ui.panel,
-	TextColor3 = Ui.gold,
-	Text = "",
+	Size = UDim2.new(0.58, -120, 0, 40),
 	Visible = false,
-}, 17, Ui.gui)
-Ui.corner(goal)
+}, 15, Ui.gui, "scroll")
+goalText.TextColor3 = Ui.gold
 
-local badge = Ui.text({ -- босс на площади: видно, пока видна цель
-	Position = UDim2.new(0, 0, 1, 4),
-	Size = UDim2.new(1, 0, 0, 28),
-	BackgroundTransparency = 0.25,
-	BackgroundColor3 = Color3.fromHex("5A1620"),
-	Text = "",
+local badge, badgeText = Ui.plate({ -- босс на площади: видно, пока видна цель
+	Position = UDim2.new(0, 0, 1, 6),
+	Size = UDim2.new(1, 0, 0, 34),
 	Visible = false,
-}, 16, goal)
-Ui.corner(badge)
+}, 14, goal, "skull")
+Ui.border(badge, Color3.fromRGB(255, 84, 70))
 
-local purse = Ui.text({
-	Position = UDim2.new(0.79, -120, 0, 8),
-	Size = UDim2.fromOffset(120, 34),
-	BackgroundTransparency = 0.25,
-	BackgroundColor3 = Ui.panel,
-	Text = "",
+local purse, purseText = Ui.plate({
+	Position = UDim2.new(0.79, -112, 0, 8),
+	Size = UDim2.fromOffset(112, 40),
 	Visible = false,
-}, 16, Ui.gui)
-Ui.corner(purse)
+}, 17, Ui.gui, "coin")
 
 local musicButton = Ui.click({
-	Position = UDim2.new(0.79, -120, 0, 46),
-	Size = UDim2.fromOffset(120, 30),
-	BackgroundTransparency = 0.25,
-	BackgroundColor3 = Ui.panel,
-	Text = "",
+	Position = UDim2.new(0.79, -48, 0, 54),
+	Size = UDim2.fromOffset(48, 44),
+	Text = "Музыка",
 	Visible = false,
-}, 14, Ui.gui, function()
+}, 12, Ui.gui, function()
 	ProfileEvent:FireServer("quiet", not profile.quiet)
-end)
+end, { icon = "horn", alone = true })
+local silence = Ui.icon("cross", { -- перечёркивает рог, когда музыка выключена
+	AnchorPoint = Vector2.one / 2,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(30, 30),
+	ImageColor3 = Color3.fromRGB(255, 96, 80),
+	Visible = false,
+	ZIndex = 2,
+}, musicButton)
 
-local toast = Ui.text({
+local toast, toastText = Ui.plate({
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 52),
-	Size = UDim2.new(0.7, 0, 0, 40),
-	BackgroundTransparency = 0.1,
-	BackgroundColor3 = Ui.card,
-	Text = "",
+	Position = UDim2.new(0.5, 0, 0, 54),
+	Size = UDim2.new(0.7, 0, 0, 46),
 	Visible = false,
 	ZIndex = 8,
-}, 18, Ui.gui)
-Ui.corner(toast)
-Ui.border(toast, nil, 1.5)
+}, 17, Ui.gui)
+Ui.border(toast)
 
 local toasts = 0
 local function say(text: string)
 	toasts += 1
 	local mine = toasts
-	toast.Text = text
+	toastText.Text = text
 	toast.Visible = true
 	task.delay(4.5, function()
 		if toasts == mine then
@@ -115,27 +107,19 @@ local function mark(place, height: number)
 		CFrame = CFrame.new(place.x, place.y + height, place.z),
 	}, marks)
 	local sign = Ui.make("BillboardGui", { Size = UDim2.fromScale(2.4, 2.4), AlwaysOnTop = true, MaxDistance = 400 }, part)
-	Ui.make("TextLabel", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Font = Enum.Font.GothamBlack,
-		TextScaled = true,
-		Text = "!",
-		TextColor3 = Ui.gold,
-		TextStrokeTransparency = 0,
-	}, sign)
+	Ui.outline(Ui.text({ Size = UDim2.fromScale(1, 1), Text = "!", TextColor3 = Ui.gold }, 100, sign), 3)
 end
 
 local function refreshGoal()
 	marks:ClearAllChildren()
 	if #profile.pets == 0 then
-		goal.Text = "Подойдите к алтарю и выберите первого бойца"
+		goalText.Text = "Подойдите к алтарю и выберите первого бойца"
 		for _, altar in Layout.altars do
 			mark(altar, 9)
 		end
 		return
 	elseif not profile.tutorial then
-		goal.Text = "Поговорите с наставником у фонтана"
+		goalText.Text = "Поговорите с наставником у фонтана"
 		mark(Layout.mentor, 9)
 		return
 	end
@@ -146,13 +130,13 @@ local function refreshGoal()
 				best = math.max(best, Pets.find(profile, id).level)
 			end
 			local guardian = location.guardian
-			goal.Text = if best < guardian.level - 3
+			goalText.Text = if best < guardian.level - 3
 				then `{location.name}: сражайтесь и ловите, растите отряд до уровня {guardian.level - 2}`
 				else `{location.name}: победите хранителя. {Data.species[guardian.species].name}, ур. {guardian.level}`
 			return
 		end
 	end
-	goal.Text = `Все хранители повержены! Башня испытаний ждёт, пройдено этажей: {profile.tower}`
+	goalText.Text = `Все хранители повержены! Башня испытаний ждёт, пройдено этажей: {profile.tower}`
 end
 
 -- Окна
@@ -165,23 +149,31 @@ local function closeWindow()
 	refreshHud()
 end
 
-local function openWindow(size: UDim2, onClose: (() -> ())?): Frame
+-- Возвращает место под содержимое и надпись заголовка.
+local function openWindow(size: UDim2, words: string, icon: string, onClose: (() -> ())?): (Frame, TextLabel)
 	if window then
 		window:Destroy()
 	end
 	toast.Visible = false
-	local frame = Ui.window(size, Ui.gui)
-	window = frame
+	local back = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5 }, Ui.gui)
+	window = back
+	Ui.make("Frame", { -- мир позади темнеет до самых краёв экрана и не ловит нажатия
+		Position = UDim2.fromScale(-1, -1),
+		Size = UDim2.fromScale(3, 3),
+		BackgroundColor3 = Color3.fromRGB(8, 7, 16),
+		BackgroundTransparency = 0.45,
+		Active = true,
+	}, back)
+	local page, head = Ui.window(size, back, words, icon)
 	Ui.click({
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -8, 0, 6),
-		Size = UDim2.fromOffset(44, 38),
+		Position = UDim2.new(1, -20, 0, 12),
+		Size = UDim2.fromOffset(48, 37),
 		BackgroundColor3 = Ui.red,
 		Text = "X",
-		ZIndex = 6,
-	}, 20, frame, onClose or closeWindow)
+	}, 18, page.Parent, onClose or closeWindow, { icon = "cross", alone = true })
 	refreshHud()
-	return frame
+	return page, head :: TextLabel
 end
 
 -- Алтарь: рассказ о существе и выбор первого бойца
@@ -190,39 +182,52 @@ end
 local function openSpecies(species: string, caption: string, onClick: (() -> ())?)
 	local data = Data.species[species]
 	local family = Data.families[data.family]
-	local frame = openWindow(UDim2.fromScale(0.86, 0.86))
-	Ui.portrait(species, { Position = UDim2.fromScale(0.02, 0.06), Size = UDim2.fromScale(0.4, 0.88) }, frame)
+	local page, head = openWindow(UDim2.fromScale(0.94, 0.96), data.name, data.family)
+	head.TextColor3 = Color3.fromHex(family.color):Lerp(Ui.white, 0.3)
+	local niche = Ui.niche(data.family, { Size = UDim2.fromScale(0.36, 1) }, page)
+	Ui.portrait(species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8) }, niche)
 	Ui.text({
-		Position = UDim2.fromScale(0.43, 0.04),
-		Size = UDim2.new(0.55, -56, 0.11, 0),
-		Text = data.name,
-		TextColor3 = Color3.fromHex(family.color),
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, 30, frame)
-	Ui.text({
-		Position = UDim2.fromScale(0.43, 0.16),
-		Size = UDim2.fromScale(0.55, 0.14),
+		Position = UDim2.fromScale(0.385, 0),
+		Size = UDim2.fromScale(0.6, 0.17),
 		Text = `Стихия: {family.name}, сильнее стихии «{Data.families[family.beats].name}». {data.about}`,
 		TextColor3 = Ui.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = true,
-	}, 16, frame)
+	}, 16, page)
 	for index, ability in data.abilities do
-		Ui.text({
-			Position = UDim2.fromScale(0.43, 0.32 + (index - 1) * 0.077),
-			Size = UDim2.fromScale(0.55, 0.068),
-			Text = `ур. {ability.level}  {ability.name}: {Ui.describe(ability)}`,
-			TextColor3 = if index == 6 then Ui.gold else Ui.white,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, 15, frame)
+		local y, color = 0.185 + (index - 1) * 0.1, if index == 6 then Ui.gold else Ui.white
+		if index % 2 == 1 then -- светлее через строку, чтобы глаз не сбивался
+			local stripe = Ui.make("Frame", {
+				Position = UDim2.fromScale(0.375, y),
+				Size = UDim2.fromScale(0.625, 0.098),
+				BackgroundColor3 = Ui.white,
+				BackgroundTransparency = 0.94,
+			}, page)
+			Ui.corner(stripe, 4)
+		end
+		for _, part in
+			{
+				{ 0.385, 0.06, `ур. {ability.level}`, Ui.muted, 13 },
+				{ 0.452, 0.215, ability.name, color, 13 },
+				{ 0.675, 0.32, Ui.describe(ability), Ui.white, 13 },
+			}
+		do
+			Ui.text({
+				Position = UDim2.fromScale(part[1], y + 0.004),
+				Size = UDim2.fromScale(part[2], 0.09),
+				Text = part[3],
+				TextColor3 = part[4],
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, part[5], page)
+		end
 	end
 	Ui.click({
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0.43, 0.96),
-		Size = UDim2.fromScale(0.54, 0.15),
+		Position = UDim2.fromScale(0.38, 1),
+		Size = UDim2.new(0.62, 0, 0.19, 0),
 		BackgroundColor3 = Ui.green,
 		Text = caption,
-	}, 22, frame, onClick)
+	}, 20, page, onClick)
 end
 
 local function openAltar(species: string)
@@ -283,18 +288,24 @@ local function openAwakening(pet)
 	local after = table.clone(pet)
 	after.stage = stage
 	local now, later = Pets.stats(pet), Pets.stats(after)
-	local frame = openWindow(UDim2.fromScale(0.86, 0.9), openPets)
-	Ui.text({
-		Position = UDim2.fromScale(0.04, 0.03),
-		Size = UDim2.new(0.92, -50, 0.1, 0),
-		Text = `{species.name}: пробуждение {stage} из {#Data.awakenings}`,
-		TextColor3 = Ui.gold,
-	}, 26, frame)
-	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.04, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, Pets.look(pet), pet.stage)
-	Ui.text({ Position = UDim2.fromScale(0.45, 0.28), Size = UDim2.fromScale(0.1, 0.14), Text = "→", TextColor3 = Ui.gold }, 50, frame)
-	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.56, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, Pets.look(pet), stage)
+	local words = `{species.name}: пробуждение {stage} из {#Data.awakenings}`
+	local page = openWindow(UDim2.fromScale(0.94, 0.96), words, species.family, openPets)
+	for index, step in { pet.stage or 0, stage } do
+		local niche = Ui.niche(species.family, { Position = UDim2.fromScale((index - 1) * 0.57, 0), Size = UDim2.fromScale(0.43, 0.48) }, page)
+		Ui.portrait(
+			pet.species,
+			{ Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8) },
+			niche,
+			Pets.look(pet),
+			if step > 0 then step else nil
+		)
+		if index == 2 then
+			Ui.border(niche)
+		end
+	end
+	Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Position = UDim2.fromScale(0.5, 0.24), Size = UDim2.new(0.12, 0, 0.3, 0) }, page)
 	local lines = {
-		`Здоровье {now.health} → {later.health}, Сила {now.power} → {later.power}`,
+		`Здоровье {now.health}, станет {later.health}. Сила {now.power}, станет {later.power}`,
 		if item.best > 1
 			then `Особая способность «{best.name}» сильнее на {math.round(item.best * 100 - 100)}%`
 			elseif Pets.open(pet, 6) then `Особая способность «{best.name}» уже открыта`
@@ -302,23 +313,23 @@ local function openAwakening(pet)
 	}
 	for index, line in { lines[1], lines[2], "Существо станет крупнее, ярче и обрастёт кристаллами своей стихии" } do
 		Ui.text({
-			Position = UDim2.fromScale(0.04, 0.5 + index * 0.08),
-			Size = UDim2.fromScale(0.92, 0.07),
+			Position = UDim2.fromScale(0, 0.4 + index * 0.1),
+			Size = UDim2.fromScale(1, 0.09),
 			Text = line,
 			TextColor3 = if index == 3 then Ui.muted else Ui.white,
-		}, 18, frame)
+		}, 17, page)
 	end
 	local ripe, rich = pet.level >= item.level, profile.coins >= item.price
 	Ui.click({
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(0.5, 0.97),
-		Size = UDim2.fromScale(0.6, 0.14),
+		Position = UDim2.fromScale(0.5, 1),
+		Size = UDim2.fromScale(0.62, 0.19),
 		BackgroundColor3 = Ui.green,
 		Text = if not ripe
 			then `Нужен {item.level} уровень, сейчас {pet.level}`
 			elseif not rich then `Нужно {item.price} монет, у вас {profile.coins}`
 			else `Пробудить за {item.price} монет`,
-	}, 22, frame, if ripe and rich
+	}, 20, page, if ripe and rich
 		then function()
 			local gift = if item.best > 1
 				then lines[2]
@@ -327,7 +338,7 @@ local function openAwakening(pet)
 			waking = { pet = pet, lines = { "Пробуждение!", lines[1], gift } }
 			ProfileEvent:FireServer("awaken", pet.id)
 		end
-		else nil)
+		else nil, { icon = if ripe then "coin" else "lock" })
 end
 
 local function drawPet(pet, order: number, parent)
@@ -338,37 +349,47 @@ local function drawPet(pet, order: number, parent)
 
 	local card = Ui.make("Frame", {
 		LayoutOrder = order,
-		Size = UDim2.new(1, -10, 0, 104),
-		BackgroundColor3 = Ui.card,
+		Size = UDim2.new(1, -10, 0, 116),
 	}, parent)
-	Ui.corner(card)
+	Ui.skin(card, "card")
 	if inTeam then
-		Ui.border(card, Ui.green)
+		Ui.border(card, Ui.good)
 	end
 	local next = Data.awakenings[(pet.stage or 0) + 1]
-	local room = if next then -354 else -262 -- место справа под кнопки
+	local room = if next then -379 else -284 -- место справа под кнопки
 	if next then
 		Ui.click({
 			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -160, 0, 8),
-			Size = UDim2.fromOffset(86, 40),
-			BackgroundColor3 = if pet.level >= next.level then Ui.gold:Lerp(Color3.new(), 0.35) else Ui.button,
+			Position = UDim2.new(1, -175, 0, 9),
+			Size = UDim2.fromOffset(90, 42),
+			BackgroundColor3 = if pet.level >= next.level then Ui.bronze else Ui.button,
 			Text = "Пробудить",
-		}, 14, card, function()
+		}, 13, card, function()
 			openAwakening(pet)
 		end)
 	end
-	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card, Pets.look(pet), pet.stage)
+	local niche = Ui.niche(species.family, { Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(92, 100) }, card)
+	Ui.portrait(pet.species, { Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 1, -4) }, niche, Pets.look(pet), pet.stage)
+	Ui.icon(species.family, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, -4), Size = UDim2.fromOffset(24, 24), ZIndex = 2 }, niche)
+	Ui.outline(Ui.text({
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -5, 1, -5),
+		Size = UDim2.fromOffset(61, 15),
+		Text = rarity.name,
+		TextColor3 = Color3.fromHex(rarity.color),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 2,
+	}, 11, niche))
 	Ui.text({
-		Position = UDim2.fromOffset(102, 6),
+		Position = UDim2.fromOffset(108, 8),
 		Size = UDim2.new(1, room, 0, 22),
-		Text = `{Ui.title(pet)}. {Data.families[species.family].name}, редкость {rarity.name}`,
+		Text = Ui.title(pet),
 		TextColor3 = Color3.fromHex(rarity.color),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 16, card)
 	local xp = if pet.level < Data.maxLevel then `, опыт {pet.xp}/{Pets.xpToNext(pet.level)}` else ""
 	Ui.text({
-		Position = UDim2.fromOffset(102, 30),
+		Position = UDim2.fromOffset(108, 32),
 		Size = UDim2.new(1, room, 0, 18),
 		Text = `Здоровье {stats.health}, Сила {stats.power}, Скорость {stats.speed}{xp}`,
 		TextColor3 = Ui.muted,
@@ -376,22 +397,22 @@ local function drawPet(pet, order: number, parent)
 	}, 13, card)
 	Ui.click({
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -8, 0, 8),
-		Size = UDim2.fromOffset(if inTeam then 146 else 84, 40),
+		Position = UDim2.new(1, -9, 0, 9),
+		Size = UDim2.fromOffset(if inTeam then 161 else 72, 42),
 		BackgroundColor3 = if inTeam then Ui.green else Ui.button,
 		Text = if inTeam then "В отряде" else "В отряд",
-	}, 14, card, function()
+	}, 13, card, function()
 		ProfileEvent:FireServer("team", pet.id)
-	end)
+	end, if inTeam then { icon = "check" } else nil)
 	if not inTeam then
 		local sure = false
 		local release
 		release = Ui.click({
 			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -98, 0, 8),
-			Size = UDim2.fromOffset(56, 40),
-			Text = "Отпус-\nтить",
-		}, 12, card, function()
+			Position = UDim2.new(1, -86, 0, 9),
+			Size = UDim2.fromOffset(84, 42),
+			Text = "Отпустить",
+		}, 13, card, function()
 			if sure then
 				ProfileEvent:FireServer("release", pet.id)
 			else
@@ -403,8 +424,8 @@ local function drawPet(pet, order: number, parent)
 	end
 
 	local row = Ui.make("Frame", {
-		Position = UDim2.fromOffset(102, 56),
-		Size = UDim2.new(1, -110, 0, 42),
+		Position = UDim2.fromOffset(108, 58),
+		Size = UDim2.new(1, -117, 0, 50),
 		BackgroundTransparency = 1,
 	}, card)
 	Ui.make("UIListLayout", {
@@ -420,16 +441,17 @@ local function drawPet(pet, order: number, parent)
 				LayoutOrder = index,
 				Size = UDim2.fromScale(0.158, 1),
 				BackgroundColor3 = if chosen then Ui.familyColor(species.family) else Ui.button,
-				Text = if open then ability.name else `{ability.name}\nур. {ability.level}`,
+				Text = ability.name,
 			},
-			13,
+			11,
 			row,
 			if open
 				then function()
 					ProfileEvent:FireServer("ability", pet.id, index)
 					say(`{ability.name}: {Ui.describe(ability)}`)
 				end
-				else nil
+				else nil,
+			if open then nil else { note = `ур. {ability.level}`, share = 0.34 }
 		)
 	end
 end
@@ -453,32 +475,37 @@ local function drawPets()
 			then `Показано: {shown}`
 			else `Отряд {#profile.team} из {Data.teamSize}, способностей в бой до {Data.loadoutSize}`
 	if shown == 0 then
-		Ui.text({ Size = UDim2.new(1, -10, 0, 60), Text = "Таких существ у вас пока нет", TextColor3 = Ui.muted }, 18, list)
+		Ui.text({ Size = UDim2.new(1, -10, 0, 60), Text = "Таких существ у вас пока нет", TextColor3 = Ui.muted }, 17, list)
 	end
 
 	Ui.clear(chips)
-	local function chip(order: number, name: string, color: string, on: boolean, onClick: () -> ())
-		Ui.click({
+	-- icon: стихии обозначены значками. Редкости делят оставшуюся ширину по длине слов.
+	local function chip(order: number, name: string, color: string, on: boolean, icon: string?, onClick: () -> ())
+		local share = ((utf8.len(name) :: number) + 3) / 45
+		local chosen = Ui.click({
 			LayoutOrder = order,
-			Size = UDim2.fromScale(((utf8.len(name) :: number) + 2) / 87, 1), -- вместе десять кнопок занимают всю ширину
+			Size = if icon then UDim2.new(0, 48, 1, 0) else UDim2.new(share, -math.ceil(share * 6 * 53 + 5), 1, 0),
 			BackgroundColor3 = if on then Color3.fromHex(color):Lerp(Color3.new(), 0.4) else Ui.button,
 			TextColor3 = if on then Ui.white else Color3.fromHex(color):Lerp(Ui.white, 0.3),
 			Text = name,
-		}, 14, chips, function()
+		}, 13, chips, function()
 			onClick()
 			list.CanvasPosition = Vector2.zero
 			drawPets()
-		end)
+		end, if icon then { icon = icon, alone = true } else nil)
+		if on then
+			Ui.border(chosen)
+		end
 	end
 	for index, id in FAMILIES do
 		local on = filter.family == id
-		chip(index, Data.families[id].name, Data.families[id].color, on, function()
+		chip(index, Data.families[id].name, Data.families[id].color, on, id, function()
 			filter.family = if on then nil else id
 		end)
 	end
 	for index, rarity in Data.rarities do
 		local on = filter.rarity == index
-		chip(10 + index, rarity.name, rarity.color, on, function()
+		chip(10 + index, rarity.name, rarity.color, on, nil, function()
 			filter.rarity = if on then nil else index
 		end)
 	end
@@ -487,7 +514,7 @@ end
 local menu = Ui.make("Frame", { -- внизу посередине: слева джойстик, справа прыжок, сверху чат и список игроков
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -8),
-	Size = UDim2.fromOffset(500, 46),
+	Size = UDim2.fromOffset(470, 64),
 	BackgroundTransparency = 1,
 	Visible = false,
 }, Ui.gui)
@@ -497,42 +524,40 @@ Ui.make("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 	Padding = UDim.new(0, 8),
 }, menu)
-local function menuButton(order: number, words: string, onClick: () -> ()): TextButton
-	local button = Ui.click({ LayoutOrder = order, Size = UDim2.fromOffset(93, 46), Text = words }, 18, menu, onClick)
-	Ui.border(button)
+local function menuButton(order: number, words: string, icon: string, onClick: () -> ()): TextButton
+	local button = Ui.click(
+		{ LayoutOrder = order, Size = UDim2.fromOffset(86, 64), BackgroundColor3 = Color3.fromRGB(56, 56, 84), Text = words },
+		13,
+		menu,
+		onClick,
+		{ icon = icon, above = true }
+	)
 	return button
 end
 
 function openPets()
-	local frame = openWindow(UDim2.fromScale(0.94, 0.94))
-	title = Ui.text({
-		Position = UDim2.fromOffset(16, 8),
-		Size = UDim2.new(1, -90, 0, 32),
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, 18, frame)
+	local page
+	page, title = openWindow(UDim2.fromScale(0.96, 0.97), "", "claw")
 	filter = {}
-	chips = Ui.make("Frame", {
-		Position = UDim2.fromOffset(10, 50),
-		Size = UDim2.new(1, -20, 0, 36),
-		BackgroundTransparency = 1,
-	}, frame)
+	chips = Ui.make("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1 }, page)
 	Ui.make("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0.007, 0),
+		Padding = UDim.new(0, 5),
 	}, chips)
 	list = Ui.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(10, 94),
-		Size = UDim2.new(1, -20, 1, -104),
+		Position = UDim2.fromOffset(0, 45),
+		Size = UDim2.new(1, 0, 1, -45),
 		BackgroundTransparency = 1,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 6,
-	}, frame)
+		ScrollBarImageColor3 = Ui.gold,
+	}, page)
 	Ui.make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 	drawPets()
 end
-local petsButton = menuButton(1, "Существа", openPets)
+local petsButton = menuButton(1, "Существа", "claw", openPets)
 
 -- Книга существ: кто уже пойман, а кого и где ещё искать
 
@@ -541,66 +566,72 @@ local openBook
 local function drawPage(order: number, species: string, place: string, known: boolean, parent)
 	local shiny = profile.shiny[species]
 	local data = Data.species[species]
-	local cell = Ui.click({ LayoutOrder = order, Text = "", BackgroundColor3 = Ui.card }, 14, parent, function()
+	local cell = Ui.tile({ LayoutOrder = order }, parent, function()
 		if known then
 			openSpecies(species, "Назад к книге", openBook)
 		else
 			say((place:gsub("\n", ", ")))
 		end
 	end)
+	if shiny then
+		Ui.border(cell)
+	end
+	local niche = Ui.niche(data.family, { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0.58, -8) }, cell)
 	Ui.portrait(species, {
-		Size = UDim2.fromScale(1, 0.6),
-		ImageColor3 = if known then Ui.white else Color3.new(), -- непойманные видны силуэтом
-	}, cell, if shiny then "Shiny" else nil)
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.new(1, -4, 1, -4),
+		ImageColor3 = if known then Color3.new(1, 1, 1) else Color3.new(), -- непойманные видны силуэтом
+	}, niche, if shiny then "Shiny" else nil)
+	Ui.icon(if known then data.family else "lock", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 4, 1, -4),
+		Size = UDim2.fromOffset(22, 22),
+		ZIndex = 2,
+	}, niche)
 	Ui.text({
-		Position = UDim2.fromScale(0, 0.6),
-		Size = UDim2.fromScale(1, 0.15),
+		Position = UDim2.new(0, 8, 0.59, 0),
+		Size = UDim2.new(1, -16, 0.15, 0),
 		Text = if known then `{if shiny then "✨ " else ""}{data.name}` else "???",
-		TextColor3 = if known then Color3.fromHex(Data.families[data.family].color) else Ui.muted,
-	}, 15, cell)
-	Ui.text({ Position = UDim2.fromScale(0, 0.75), Size = UDim2.fromScale(1, 0.25), Text = place, TextColor3 = Ui.muted }, 12, cell)
+		TextColor3 = if known then Color3.fromHex(Data.families[data.family].color):Lerp(Ui.white, 0.35) else Ui.muted,
+	}, 14, cell)
+	Ui.text({ Position = UDim2.new(0, 8, 0.74, 0), Size = UDim2.new(1, -16, 0.26, -8), Text = place, TextColor3 = Ui.muted }, 12, cell)
 end
 
 function openBook()
-	local frame = openWindow(UDim2.fromScale(0.94, 0.94))
-	local head = Ui.text({
-		Position = UDim2.fromOffset(16, 8),
-		Size = UDim2.new(1, -90, 0, 32),
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, 18, frame)
+	local page, head = openWindow(UDim2.fromScale(0.96, 0.97), "", "book")
 	local pages = Ui.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(10, 50),
-		Size = UDim2.new(1, -20, 1, -60),
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 6,
-	}, frame)
+		ScrollBarImageColor3 = Ui.gold,
+	}, page)
 	Ui.make("UIGridLayout", {
-		CellSize = UDim2.new(0.2, -10, 0, 150),
+		CellSize = UDim2.new(0.2, -10, 0, 158),
 		CellPadding = UDim2.fromOffset(8, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, pages)
 	local found, total, shiny = 0, 0, 0
-	local function page(species: string, place: string, known: boolean?)
+	local function add(species: string, place: string, known: boolean?)
 		total += 1
 		found += if known then 1 else 0
 		drawPage(total, species, place, known == true, pages)
 	end
 	for _, species in Data.starters do
-		page(species, "Алтарь на площади", profile.known[species])
+		add(species, "Алтарь на площади", profile.known[species])
 	end
 	for _, location in Data.locations do
 		for _, species in location.wild do
-			page(species, `{location.name}\nур. {location.min}–{location.max}`, profile.known[species])
+			add(species, `{location.name}\nур. {location.min}–{location.max}`, profile.known[species])
 		end
 		for _, species in location.rares do
-			page(species, `{location.name}\nредкое`, profile.known[species])
+			add(species, `{location.name}\nредкое`, profile.known[species])
 		end
-		page(location.guardian.species, `{location.name}\nхранитель`, profile.guardians[location.id])
+		add(location.guardian.species, `{location.name}\nхранитель`, profile.guardians[location.id])
 	end
 	for _, event in Data.events do
-		page(event.species, `{event.name}\n{event.dates}`, profile.known[event.species])
+		add(event.species, `{event.name}\n{event.dates}`, profile.known[event.species])
 	end
 	for _ in profile.shiny do
 		shiny += 1
@@ -608,21 +639,14 @@ function openBook()
 	head.Text = `Книга существ: открыто {found} из {total}, ✨ сияющих: {shiny}`
 end
 
-menuButton(2, "Книга", function()
+menuButton(2, "Книга", "book", function()
 	openBook()
 end)
 
 -- Ежедневные задания
 
-menuButton(3, "Задания", function()
-	local frame = openWindow(UDim2.fromScale(0.7, 0.8))
-	Ui.text({
-		Position = UDim2.fromScale(0.03, 0.04),
-		Size = UDim2.new(0.94, -56, 0.12, 0),
-		Text = "Задания на сегодня",
-		TextColor3 = Ui.gold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, 24, frame)
+menuButton(3, "Задания", "scroll", function()
+	local page = openWindow(UDim2.fromScale(0.78, 0.94), "Задания на сегодня", "scroll")
 	local daily, season = profile.daily, profile.season
 	local rows = {}
 	for _, task in if daily then daily.tasks else {} do
@@ -635,50 +659,48 @@ menuButton(3, "Задания", function()
 	end
 	for index, task in rows :: { any } do
 		local done = task.have >= task.need
-		local row = Ui.click({
-			Position = UDim2.fromScale(0.03, 0.18 + (index - 1) * 0.16),
-			Size = UDim2.fromScale(0.94, 0.14),
-			BackgroundColor3 = Ui.card,
-			Text = "",
-		}, 18, frame, task.onClick)
-		row.BackgroundTransparency = 0
+		local row = Ui.tile({ Position = UDim2.fromScale(0, (index - 1) * 0.205), Size = UDim2.new(1, 0, 0.205, -6) }, page, task.onClick)
 		if done or task.onClick then
-			Ui.border(row, if done then Ui.green else Ui.gold)
+			Ui.border(row, if done then Ui.good else Ui.gold)
 		end
 		Ui.text({
-			Position = UDim2.fromScale(0.03, 0.1),
-			Size = UDim2.fromScale(0.72, 0.8),
+			Position = UDim2.fromOffset(14, 5),
+			Size = UDim2.new(0.68, -20, 1, -10),
 			Text = task.text,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextWrapped = true,
-		}, 18, row)
-		Ui.text({
-			Position = UDim2.fromScale(0.77, 0.1),
-			Size = UDim2.fromScale(0.2, 0.8),
-			Text = if done then "Готово" else `{task.have} из {task.need}`,
-			TextColor3 = if done then Color3.fromRGB(130, 240, 140) else Ui.muted,
-		}, 18, row)
+		}, 17, row)
+		if done then
+			Ui.icon("check", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(28, 28) }, row)
+		end
+		local fill, words = Ui.bar({
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, if done then -46 else -12, 0.5, 0),
+			Size = UDim2.new(0.32, if done then -46 else -12, 0, 20),
+		}, 13, row, if done then Ui.green else Ui.bronze)
+		fill.Size = UDim2.fromScale(math.min(1, task.have / task.need), 1)
+		words.Text = if done then "Готово" else `{task.have} из {task.need}`
 	end
 	Ui.text({
-		Position = UDim2.fromScale(0.03, 0.82),
-		Size = UDim2.fromScale(0.94, 0.15),
+		Position = UDim2.fromScale(0, 0.83),
+		Size = UDim2.fromScale(1, 0.17),
 		Text = if not daily
 			then "Задания появятся после боя с наставником"
 			elseif daily.gift then "Всё выполнено! Новые задания завтра"
 			else "За каждое задание опыт отряду и монеты, за все три сразу эпическое существо в подарок",
 		TextColor3 = Ui.muted,
 		TextWrapped = true,
-	}, 16, frame)
+	}, 15, page)
 end)
 
 local function openMarket()
 	if profile and #profile.pets > 0 then
-		Market.open(openWindow(UDim2.fromScale(0.94, 0.94)), profile)
+		Market.open(openWindow(UDim2.fromScale(0.96, 0.97), "", "pouch"), profile)
 	else
 		say("Сначала выберите первого бойца у одного из четырёх алтарей")
 	end
 end
-menuButton(4, "Магазин", openMarket)
+menuButton(4, "Магазин", "pouch", openMarket)
 
 local function watchShop(part: Instance)
 	(part:WaitForChild("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(openMarket)
@@ -690,18 +712,20 @@ local me = Players.LocalPlayer
 local arenaFrame: Frame? = nil
 
 local function drawArena()
-	local frame = arenaFrame
-	if not frame or not frame.Parent then
+	local page = arenaFrame
+	if not page or not page.Parent then
 		return
 	end
-	Ui.clear(frame.Page)
-	local page, seeking, team = frame.Page, me:GetAttribute("Seek"), {}
+	Ui.clear(page)
+	local seeking, team = me:GetAttribute("Seek"), {}
 	for index, id in profile.team do
-		team[index] = Pets.find(profile, id)
-		Ui.portrait(team[index].species, {
-			Position = UDim2.fromScale((index - 1) * 0.16, 0),
-			Size = UDim2.fromScale(0.16, 0.5),
-		}, page, team[index].paint, team[index].stage)
+		local pet = Pets.find(profile, id)
+		team[index] = pet
+		local niche = Ui.niche(Data.species[pet.species].family, {
+			Position = UDim2.fromScale((index - 1) * 0.17, 0),
+			Size = UDim2.new(0.17, -6, 0.52, 0),
+		}, page)
+		Ui.portrait(pet.species, { Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 1, -4) }, niche, pet.paint, pet.stage)
 	end
 	local level, others = Match.level(team), 0
 	for _, player in Players:GetPlayers() do
@@ -721,57 +745,44 @@ local function drawArena()
 		}
 	do
 		Ui.text({
-			Position = UDim2.fromScale(0.51, (index - 1) * 0.125),
-			Size = UDim2.fromScale(0.49, 0.11),
+			Position = UDim2.fromScale(0.53, (index - 1) * 0.13),
+			Size = UDim2.fromScale(0.47, 0.12),
 			Text = line,
 			TextColor3 = if index == 1 then Ui.gold else Ui.white,
 			TextXAlignment = Enum.TextXAlignment.Left,
-		}, if index == 1 then 22 else 16, page)
+		}, if index == 1 then 20 else 15, page)
 	end
 	Ui.text({
-		Position = UDim2.fromScale(0, 0.54),
-		Size = UDim2.fromScale(1, 0.2),
+		Position = UDim2.fromScale(0, 0.55),
+		Size = UDim2.fromScale(1, 0.21),
 		Text = problem
 			or if seeking
 				then "Ищем. Окно можно закрыть: гуляйте, ловите, сражайтесь. Дуэль начнётся сама, как только найдётся соперник"
 				else "Дуэль меняет рейтинг. Опыта и монет за неё нет, существа не теряются",
 		TextColor3 = if problem then Ui.gold else Ui.muted,
 		TextWrapped = true,
-	}, 17, page)
+	}, 16, page)
 	Ui.click(
 		{
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 1),
-			Size = UDim2.fromScale(0.5, 0.2),
+			Size = UDim2.fromScale(0.54, 0.21),
 			BackgroundColor3 = if seeking then Ui.red else Ui.green,
 			Text = if seeking then "Отменить поиск" else "Найти соперника",
 		},
-		22,
+		20,
 		page,
 		if seeking or not problem
 			then function()
 				ProfileEvent:FireServer("seek", not seeking)
 			end
-			else nil
+			else nil,
+		{ icon = if seeking then "cross" else "swords" }
 	)
 end
 
-local arenaButton = menuButton(5, "Арена", function()
-	local frame = openWindow(UDim2.fromScale(0.8, 0.8))
-	arenaFrame = frame
-	Ui.text({
-		Position = UDim2.fromScale(0.03, 0.03),
-		Size = UDim2.new(0.94, -56, 0.12, 0),
-		Text = "Арена призывателей",
-		TextColor3 = Ui.gold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, 24, frame)
-	Ui.make("Frame", {
-		Name = "Page",
-		Position = UDim2.fromScale(0.03, 0.18),
-		Size = UDim2.fromScale(0.94, 0.78),
-		BackgroundTransparency = 1,
-	}, frame)
+local arenaButton = menuButton(5, "Арена", "swords", function()
+	arenaFrame = openWindow(UDim2.fromScale(0.86, 0.94), "Арена призывателей", "swords")
 	drawArena()
 end)
 
@@ -779,7 +790,7 @@ local function followSeek(player: Player)
 	player:GetAttributeChangedSignal("Seek"):Connect(function()
 		if player == me then
 			arenaButton.Text = if me:GetAttribute("Seek") then "Ищем…" else "Арена"
-			arenaButton.BackgroundColor3 = if me:GetAttribute("Seek") then Ui.green else Ui.button
+			arenaButton.BackgroundColor3 = if me:GetAttribute("Seek") then Ui.green else Color3.fromRGB(56, 56, 84)
 		end
 		drawArena()
 	end)
@@ -818,17 +829,17 @@ end
 local function drawInvite(ask)
 	local frame = Ui.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 52),
-		Size = UDim2.fromOffset(360, 104),
-		BackgroundColor3 = Ui.panel,
+		Position = UDim2.new(0.5, 0, 0, 54),
+		Size = UDim2.fromOffset(390, 116),
 		ZIndex = 9,
 	}, Ui.gui)
-	Ui.corner(frame)
+	Ui.skin(frame, "card")
 	Ui.border(frame)
 	invite = frame
+	Ui.icon(if ask.kind == "Trade" then "pouch" else "swords", { Position = UDim2.fromOffset(12, 10), Size = UDim2.fromOffset(42, 42) }, frame)
 	Ui.text({
-		Position = UDim2.fromOffset(10, 6),
-		Size = UDim2.new(1, -20, 0, 40),
+		Position = UDim2.fromOffset(62, 9),
+		Size = UDim2.new(1, -74, 0, 44),
 		Text = if ask.kind == "Trade"
 			then `{ask.name} предлагает обменяться существами`
 			else `{ask.name} вызывает вас на дуэль! Рейтинг {ask.rating}`,
@@ -836,11 +847,11 @@ local function drawInvite(ask)
 	}, 17, frame)
 	for index, agreed in { true, false } do
 		Ui.click({
-			Position = UDim2.new((index - 1) * 0.5, 10, 0, 52),
-			Size = UDim2.new(0.5, -20, 0, 44),
+			Position = UDim2.new((index - 1) * 0.5, if index == 1 then 12 else 5, 0, 60),
+			Size = UDim2.new(0.5, -17, 0, 46),
 			BackgroundColor3 = if agreed then Ui.green else Ui.button,
 			Text = if agreed then "Принять" else "Отказаться",
-		}, 18, frame, function()
+		}, 17, frame, function()
 			frame:Destroy()
 			ProfileEvent:FireServer("answer", agreed)
 		end)
@@ -870,12 +881,13 @@ ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, a
 		task.spawn(Fight.awaken, woken, waking.lines)
 	end
 	waking = nil
-	petsButton.Text = if saves then "Существа" else "Существа (без сохранения)"
+	petsButton.Text = if saves then "Существа" else "Без сохранения"
 	Scenery.setProfile(profile)
 	refreshGoal()
 	refreshHud()
-	purse.Text = `Монеты: {profile.coins}`
-	musicButton.Text = if profile.quiet then "Музыка выключена" else "Музыка включена"
+	purseText.Text = tostring(profile.coins)
+	musicButton.Text = if profile.quiet then "Без музыки" else "Музыка"
+	silence.Visible = profile.quiet == true
 	Music.set(not profile.quiet)
 	drawPets()
 	Market.refresh(profile)
@@ -888,7 +900,7 @@ TradeEvent.OnClientEvent:Connect(function(state)
 			if invite then
 				invite:Destroy()
 			end
-			return openWindow(UDim2.fromScale(0.94, 0.96), function()
+			return openWindow(UDim2.fromScale(0.96, 0.97), `Обмен с игроком {state.partner}`, "pouch", function()
 				TradeEvent:FireServer("cancel")
 			end)
 		end, profile)
@@ -899,7 +911,8 @@ end)
 
 Fight.start()
 Board.start()
-Wild.start(say, badge)
+Prompts.start()
+Wild.start(say, badge, badgeText)
 for _, part in CollectionService:GetTagged("Altar") do
 	task.spawn(watchAltar, part)
 end

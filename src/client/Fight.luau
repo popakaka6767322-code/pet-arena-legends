@@ -85,73 +85,79 @@ local THEMES = {
 
 local stage = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, Ui.gui)
 
+-- Панель бойца: знак стихии у края экрана, имя, здоровье и действующие эффекты. У соперника всё отражено.
 local function fighterPanel(right: boolean)
 	local x = if right then 1 else 0
+	local side = if right then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
+	local left = if right then 12 else 62 -- где начинаются надписи: с другой стороны знак
 	local frame = Ui.make("Frame", {
 		AnchorPoint = Vector2.new(x, 0),
-		Position = UDim2.new(x, if right then -12 else 12, 0, 8),
-		Size = UDim2.new(0.38, 0, 0, 68),
-		BackgroundColor3 = Ui.panel,
-		BackgroundTransparency = 0.12,
+		Position = UDim2.new(x, if right then -12 else 12, 0, 6),
+		Size = UDim2.new(0.39, 0, 0, 72),
 	}, stage)
-	Ui.corner(frame)
-	Ui.border(frame, nil, 1.5)
-	local name = Ui.text({
-		Position = UDim2.fromOffset(10, 4),
-		Size = UDim2.new(1, -20, 0, 20),
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, 15, frame)
-	local back = Ui.make("Frame", {
-		Position = UDim2.fromOffset(10, 27),
-		Size = UDim2.new(1, -20, 0, 16),
-		BackgroundColor3 = Color3.fromRGB(64, 36, 48),
-	}, frame)
-	Ui.corner(back, 6)
-	local fill = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.green }, back)
-	Ui.corner(fill, 6)
-	local health = Ui.text({ Size = UDim2.fromScale(1, 1), ZIndex = 2 }, 13, back)
+	Ui.make("UISizeConstraint", { MaxSize = Vector2.new(330, 72) }, frame)
+	Ui.skin(frame, "card")
+	local crest = Ui.make("Frame", { Position = UDim2.new(x, if right then -57 else 9, 0, 12), Size = UDim2.fromOffset(48, 48) }, frame)
+	Ui.skin(crest, "slot")
+	local name = Ui.text({ Position = UDim2.fromOffset(left, 7), Size = UDim2.new(1, -74, 0, 20), TextXAlignment = side }, 15, frame)
+	local fill, health = Ui.bar({ Position = UDim2.fromOffset(left, 29), Size = UDim2.new(1, -74, 0, 19) }, 13, frame, Ui.green)
+	fill.AnchorPoint, fill.Position = Vector2.new(x, 0), UDim2.fromScale(x, 0) -- тает от середины экрана к краю
 	local effects = Ui.text({
-		Position = UDim2.fromOffset(10, 46),
-		Size = UDim2.new(1, -20, 0, 18),
+		Position = UDim2.fromOffset(left, 49),
+		Size = UDim2.new(1, -74, 0, 17),
 		TextColor3 = Color3.fromRGB(255, 214, 130),
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextXAlignment = side,
 	}, 12, frame)
-	return { frame = frame, name = name, fill = fill, health = health, effects = effects }
+	return { frame = frame, crest = crest, name = name, fill = fill, health = health, effects = effects }
 end
 
 local panels = { fighterPanel(false), fighterPanel(true) }
-local timerLabel = Ui.text({
+local timer = Ui.icon("gem", { -- камень с секундами на ход
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 10),
-	Size = UDim2.new(0.16, 0, 0, 40),
-	TextStrokeTransparency = 0.4,
+	Position = UDim2.new(0.5, 0, 0, 2),
+	Size = UDim2.fromOffset(78, 78),
+	Visible = false,
+}, stage)
+local timerLabel = Ui.text({
+	AnchorPoint = Vector2.one / 2,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(0.5, 0.42),
 	Text = "",
-}, 30, stage)
+}, 24, timer)
+Ui.outline(timerLabel, 2)
 local message = Ui.text({
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -92),
 	Size = UDim2.new(0.8, 0, 0, 30),
-	TextStrokeTransparency = 0.3,
 	Text = "",
-}, 20, stage)
-local tip = Ui.text({ -- подсказка обучающего боя
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 84),
-	Size = UDim2.new(0.62, 0, 0, 46),
-	BackgroundTransparency = 0.1,
-	BackgroundColor3 = Ui.panel,
-	TextColor3 = Ui.gold,
-	Text = "",
+}, 19, stage)
+Ui.outline(message, 2)
+local tip, tipText = Ui.plate({ -- подсказка обучающего боя: над кнопками, чтобы не закрывать бойцов
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -90),
+	Size = UDim2.new(0.7, 0, 0, 44),
 	Visible = false,
-}, 17, stage)
-Ui.corner(tip)
-Ui.border(tip, nil, 1.5)
+}, 15, stage)
+tipText.TextColor3 = Ui.gold
+Ui.border(tip)
+
+local function setTimer(left: number?)
+	timer.Visible = left ~= nil
+	timerLabel.Text = if left then tostring(left) else ""
+end
+
+-- Подсказка встаёт на место строки о ходе боя.
+local function setTip(words: string?)
+	tip.Visible, message.Visible = words ~= nil, words == nil
+	tipText.Text = words or ""
+end
 local actions = Ui.make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -10),
-	Size = UDim2.new(0.97, 0, 0, 74),
+	Position = UDim2.new(0.5, 0, 1, -8),
+	Size = UDim2.new(0.98, 0, 0, 78),
 	BackgroundTransparency = 1,
 }, stage)
+Ui.make("UISizeConstraint", { MaxSize = Vector2.new(800, 78) }, actions)
 Ui.make("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
 	HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -211,6 +217,9 @@ local function setPanel(side: number, health: number)
 	local pet = state.sides[side].pets[shown[side].index]
 	local panel = panels[side]
 	panel.name.Text = `{Ui.title(pet)}, {Data.families[pet.family].name}`
+	Ui.clear(panel.crest)
+	Ui.skin(panel.crest, "slot")
+	Ui.icon(pet.family, { Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10) }, panel.crest)
 	panel.name.TextColor3 = Color3.fromHex(Data.rarities[pet.rarity].color)
 	panel.health.Text = `{health}/{pet.maxHealth}`
 	TweenService:Create(panel.fill, TweenInfo.new(0.35), { Size = UDim2.fromScale(health / pet.maxHealth, 1) }):Play()
@@ -398,7 +407,7 @@ local function exit()
 	dismiss(2)
 	arena:Destroy()
 	stage.Visible = false
-	tip.Visible = false
+	setTip(nil)
 	Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
 	Workspace.CurrentCamera.FieldOfView = wide
 	Fight.active = false
@@ -409,8 +418,8 @@ local waiting = nil -- ход, на который ждём ответ игро�
 
 local function send(kind: string, index: number?)
 	waiting = nil
-	timerLabel.Text = ""
-	tip.Visible = false
+	setTimer(nil)
+	setTip(nil)
 	Ui.clear(actions)
 	message.Text = if state.duel then "Ждём, что решит соперник" else ""
 	BattleEvent:FireServer(state.turn, kind, index)
@@ -425,15 +434,16 @@ local function drawSwitch()
 				LayoutOrder = index,
 				Size = UDim2.fromScale(0.24, 1),
 				BackgroundColor3 = Ui.familyColor(pet.family),
-				Text = `{pet.name}, ур. {pet.level}\n{pet.health}/{pet.maxHealth}`,
+				Text = `{pet.name}, ур. {pet.level}`,
 			},
-			16,
+			14,
 			actions,
 			if usable
 				then function()
 					send("switch", index)
 				end
-				else nil
+				else nil,
+			{ icon = pet.family, note = `Здоровье {pet.health}/{pet.maxHealth}` }
 		)
 	end
 end
@@ -441,17 +451,20 @@ end
 -- Выбор ловушки: обычных сколько угодно, хорошие куплены в магазине.
 local function drawTraps(back: () -> ())
 	Ui.clear(actions)
-	local function choice(order: number, words: string, color: Color3, onClick: (() -> ())?)
-		Ui.click({ LayoutOrder = order, Size = UDim2.fromScale(0.26, 1), BackgroundColor3 = color, Text = words }, 15, actions, onClick)
+	local function choice(order: number, icon: string, words: string, note: string, color: Color3, onClick: (() -> ())?)
+		local props = { LayoutOrder = order, Size = UDim2.fromScale(0.27, 1), BackgroundColor3 = color, Text = words }
+		Ui.click(props, 14, actions, onClick, { icon = icon, note = note })
 	end
-	choice(0, `Обычная ловушка\n{math.floor(state.trapChance * 100)}%`, Ui.green, function()
+	choice(0, "trap", "Обычная ловушка", `Шанс {math.floor(state.trapChance * 100)}%`, Ui.green, function()
 		send("trap")
 	end)
 	for index, trap in Data.traps do
 		local own = state.traps[index]
 		choice(
 			index,
-			`{trap.name}: {own.count}\n{if own.works then `{math.floor(own.chance * 100)}%` else "не для эпических"}`,
+			"trap" .. trap.id,
+			`{trap.name}: {own.count}`,
+			if own.works then `Шанс {math.floor(own.chance * 100)}%` else "Не для эпических",
 			Color3.fromHex(trap.color):Lerp(Color3.new(), 0.45),
 			if own.count > 0 and own.works
 				then function()
@@ -460,12 +473,7 @@ local function drawTraps(back: () -> ())
 				else nil
 		)
 	end
-	Ui.click({ LayoutOrder = 9, Size = UDim2.fromScale(0.14, 1), Text = "Назад" }, 16, actions, back)
-end
-
-local function strength(ability, family: string, foeFamily: string): string
-	local mul = Data.familyMultiplier(family, foeFamily)
-	return if not ability.power or mul == 1 then "" elseif mul > 1 then " ▲" else " ▼"
+	Ui.click({ LayoutOrder = 9, Size = UDim2.fromScale(0.14, 1), Text = "Назад" }, 14, actions, back)
 end
 
 local function drawActions()
@@ -485,11 +493,15 @@ local function drawActions()
 		else "Ваш ход"
 	local pet = state.sides[1].pets[state.sides[1].active]
 	local foe = state.sides[2].pets[state.sides[2].active]
+	local mul = Data.familyMultiplier(pet.family, foe.family)
 	if state.tutorial then
-		tip.Visible = true
-		tip.Text = if state.trapChance > 0
-			then "Соперник ослаблен! Бросьте ловушку, и существо станет вашим"
-			else "Нажмите на способность, чтобы ударить. Знак ▲ значит, что ваша стихия сильнее"
+		setTip(
+			if state.trapChance > 0
+				then "Соперник ослаблен! Бросьте ловушку, и существо станет вашим"
+				elseif mul > 1 then "Нажмите на способность, чтобы ударить. Зелёная стрелка: ваша стихия сильнее"
+				elseif mul < 1 then "Нажмите на способность, чтобы ударить. Красная стрелка: стихия соперника сильнее"
+				else "Нажмите на способность, чтобы ударить соперника"
+		)
 	end
 	for slot, index in pet.abilities do
 		local ability = Data.species[pet.species].abilities[index]
@@ -499,20 +511,29 @@ local function drawActions()
 				LayoutOrder = slot,
 				Size = UDim2.fromScale(0.2, 1),
 				BackgroundColor3 = Ui.familyColor(pet.family),
-				Text = `{ability.name}{strength(ability, pet.family, foe.family)}\n{if left > 0
-					then `через {left}`
-					else Ui.describe(ability)}`,
+				Text = ability.name,
 			},
-			15,
+			14,
 			actions,
 			if left == 0
 				then function()
 					send("ability", slot)
 				end
-				else nil
+				else nil,
+			{ note = if left > 0 then `через {left}` else Ui.describe(ability) }
 		)
 		if index == 6 then
 			Ui.border(button)
+		end
+		if ability.power and mul ~= 1 then -- стихия сильнее или слабее соперника
+			Ui.icon("up", {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, 3, 0, -5),
+				Size = UDim2.fromOffset(24, 24),
+				Rotation = if mul > 1 then 0 else 180,
+				ImageColor3 = if mul > 1 then Color3.fromRGB(110, 240, 90) else Color3.fromRGB(255, 90, 76),
+				ZIndex = 3,
+			}, button)
 		end
 	end
 	local canSwitch = false
@@ -520,24 +541,25 @@ local function drawActions()
 		canSwitch = canSwitch or (index ~= state.sides[1].active and other.health > 0)
 	end
 	Ui.click(
-		{ LayoutOrder = 4, Size = UDim2.fromScale(0.11, 1), Text = "Сменить" },
-		15,
+		{ LayoutOrder = 4, Size = UDim2.fromScale(0.105, 1), Text = "Сменить" },
+		12,
 		actions,
 		if canSwitch
 			then function()
 				drawSwitch()
-				Ui.click({ LayoutOrder = 9, Size = UDim2.fromScale(0.14, 1), Text = "Назад" }, 16, actions, drawActions)
+				Ui.click({ LayoutOrder = 9, Size = UDim2.fromScale(0.14, 1), Text = "Назад" }, 14, actions, drawActions)
 			end
-			else nil
+			else nil,
+		{ icon = "claw", above = true }
 	)
 	local trap = not state.duel and Ui.click(
 		{
 			LayoutOrder = 5,
-			Size = UDim2.fromScale(0.11, 1),
+			Size = UDim2.fromScale(0.125, 1),
 			BackgroundColor3 = Ui.green,
-			Text = if state.noTrap then "Не поймать" else `Ловушка\n{math.floor(state.trapChance * 100)}%`,
+			Text = if state.noTrap then "Не поймать" else `Ловушка {math.floor(state.trapChance * 100)}%`,
 		},
-		15,
+		12,
 		actions,
 		if state.trapChance > 0
 			then function()
@@ -549,39 +571,39 @@ local function drawActions()
 				end
 				send("trap")
 			end
-			else nil
+			else nil,
+		{ icon = "trap", above = true }
 	)
 	if trap and state.tutorial and state.trapChance > 0 then
-		Ui.border(trap, nil, 4)
+		Ui.border(trap)
 	end
-	Ui.click({ LayoutOrder = 6, Size = UDim2.fromScale(0.11, 1), BackgroundColor3 = Ui.red, Text = if state.duel then "Сдаться" else "Уйти" }, 15, actions, function()
+	Ui.click({ LayoutOrder = 6, Size = UDim2.fromScale(0.105, 1), BackgroundColor3 = Ui.red, Text = if state.duel then "Сдаться" else "Уйти" }, 12, actions, function()
 		send("flee")
-	end)
+	end, { icon = "cross", above = true })
 end
 
 local function drawResult(lines: { string }, low: boolean?) -- low: внизу экрана, чтобы не закрыть существо
 	message.Text = ""
-	tip.Visible = false
-	local panel = Ui.window(UDim2.new(0.6, 0, 0, 90 + 26 * #lines), stage)
+	setTip(nil)
+	setTimer(nil)
+	local page, head = Ui.window(UDim2.new(0.66, 0, 0, 102 + 25 * #lines), stage, lines[1])
+	local panel = page.Parent :: Frame
+	local title = head :: TextLabel
+	title.Size, title.TextXAlignment = UDim2.new(1, -48, 0, 31), Enum.TextXAlignment.Center
 	if low then
 		panel.AnchorPoint, panel.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -8)
 	end
-	for index, line in lines do
-		Ui.text({
-			Position = UDim2.new(0, 12, 0, 12 + (index - 1) * 26),
-			Size = UDim2.new(1, -24, 0, 24),
-			Text = line,
-			TextColor3 = if index == 1 then Ui.gold else Ui.white,
-		}, if index == 1 then 22 else 17, panel)
+	for index = 2, #lines do
+		Ui.text({ Position = UDim2.fromOffset(0, (index - 2) * 25 + 2), Size = UDim2.new(1, 0, 0, 22), Text = lines[index] }, 16, page)
 	end
 	local done = Instance.new("BindableEvent")
 	Ui.click({
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(150, 44),
+		Position = UDim2.fromScale(0.5, 1),
+		Size = UDim2.fromOffset(170, 46),
 		BackgroundColor3 = Ui.green,
 		Text = "Дальше",
-	}, 18, panel, function()
+	}, 18, page, function()
 		done:Fire()
 	end)
 	done.Event:Wait()
@@ -609,7 +631,7 @@ local function countdown(turn: number)
 		if waiting ~= turn then
 			return
 		end
-		timerLabel.Text = tostring(left)
+		setTimer(left)
 		task.wait(1)
 	end
 end
@@ -671,7 +693,7 @@ function Fight.run()
 		end
 		state = queue[1]
 		waiting = nil
-		timerLabel.Text = ""
+		setTimer(nil)
 		Ui.clear(actions)
 		if not Fight.active then
 			enter()
