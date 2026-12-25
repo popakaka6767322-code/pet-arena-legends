@@ -412,6 +412,12 @@ local function pose(entry, at: CFrame, tint: Color3?): Model
 	return model
 end
 
+-- Части предмета россыпью, для эффектов. Не ждёт: пока сетки нет, отдаёт nil, а сборку начинает.
+function Creature.pieces(name: string): { MeshPart }?
+	local entry = load(name, nil, ITEM)
+	return if entry.skinned then entry.template:Clone():GetChildren() else nil
+end
+
 -- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
 -- paint: окрас из магазина или "Snow", снег сверху. early получает силуэт, если настоящее ещё не собрано.
 function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?, early: ((Model) -> ())?): Model

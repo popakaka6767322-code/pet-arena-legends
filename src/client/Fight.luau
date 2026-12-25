@@ -263,7 +263,6 @@ local function play(event)
 		local melee = show.fx == "slash" or show.fx == "slam"
 		if show.best then
 			zoomTo = 0.8
-			Effects.enter(actor, pet.family)
 		end
 		if melee then
 			local reach = Creature.data(target.species).front + Creature.data(actor.species).front * 0.7
@@ -273,13 +272,16 @@ local function play(event)
 			slide(actor, CFrame.lookAt(spot, spot + toward), 0.3)
 		end
 		local length = math.min(actor:length(clip), if show.best then 1.6 else 1.1)
+		if show.best then
+			Effects.charge(actor, pet.family, length * HIT_AT)
+		end
 		actor:play(clip, actor:length(clip) / length)
 		task.wait(length * HIT_AT)
 		Sfx.play(if show.missed then "miss" else show.fx)
 		if show.missed then
 			Effects.float(target, "Мимо", Ui.muted)
 		else
-			Effects.cast(show.fx, actor, target, pet.family)
+			Effects.cast(show.fx, actor, target, pet.family, show.best)
 		end
 		if show.dealt then
 			target:play("Hit")
@@ -649,6 +651,7 @@ local function run()
 end
 
 function Fight.start()
+	Effects.ready()
 	BattleEvent.OnClientEvent:Connect(function(newState)
 		table.insert(queue, newState)
 		if #queue == 1 then

@@ -1,0 +1,10 @@
+-- Собрано models/src/fx/fx_meshes.py, руками не менять.
+return {
+	height = 1.60,
+	bones = { { "Root", 0, 0, 0, 0 } },
+	moving = {},
+	meshes = {
+		{ name = "Glow", glow = true, color = "FFFFFF", center = { 0.000, 0.000, 0.000 }, size = { 0.840, 3.200, 0.840 }, verts = 10, tris = 16, flat = 0, data = "uPwAAAAA6P4AAOj+6P4AABgBAACA8wAAAAAAALj8AAAAAEgDAACADAAAGAEAAOj+GAEAABgBSAMAAAAA6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6OjoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAAGAAgACQADAAkACAAGAAUACAADAAgABQAGAAIABQADAAUAAgAGAAAAAgADAAIAAAAGAAEAAAADAAAAAQAGAAQAAQADAAEABAAGAAcABAADAAQABwAGAAkABwADAAcACQAA" },
+	},
+	shapes = { { 0, true, true, "FFFFFF", 0.000, 0.000, 0.000, 0, 0, 0, 1, 0.840, 3.200, 0.840 } },
+}

@@ -96,3 +96,9 @@ for i,(q,hg) in AUTO.items():      # чистый вид на существо, 
     C[i]=(best[1],t,C[i][2]); d=best[2]; me.rotation_euler=(0,0,math.atan2(d.x,-d.y)+(.55 if i%2 else -.55)); print('ракурс',q[0],'чистых лучей',best[3],'из 7')
 cam=bpy.data.cameras.new('c'); cam.clip_end=4000; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); sc.camera=co
 for i,(p,t,lens) in enumerate(C): cam.lens=lens; co.location=p; co.rotation_euler=(t-p).to_track_quat('-Z','Y').to_euler(); sc.render.filepath=os.path.abspath(out.replace('.jpg',f'{i}.jpg') if len(C)>1 else out); bpy.ops.render.render(write_still=True)
+if os.environ.get('DEPTH'):      # второй проход: расстояние до камеры, 24 бита в цветах png, даль 200 стадов
+    m=bpy.data.materials.new('z'); nt=m.node_tree; nt.nodes.clear(); o_=nt.nodes.new('ShaderNodeOutputMaterial'); e=nt.nodes.new('ShaderNodeEmission'); cd=nt.nodes.new('ShaderNodeCameraData'); dv=nt.nodes.new('ShaderNodeMath'); dv.operation='DIVIDE'; dv.inputs[1].default_value=200; nt.links.new(cd.outputs['View Z Depth'],dv.inputs[0]); nt.links.new(dv.outputs[0],e.inputs[0]); nt.links.new(e.outputs[0],o_.inputs[0])
+    sc.view_layers[0].material_override=m; bg.inputs[1].default_value=0; sc.cycles.samples=1; sc.cycles.use_denoising=False; sc.view_settings.view_transform='Raw'; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_depth='32'; sc.cycles.pixel_filter_type='BOX'; sc.cycles.filter_width=.01
+    f=os.path.abspath(out.replace('.jpg','.exr')); sc.render.filepath=f; bpy.ops.render.render(write_still=True); im=bpy.data.images.load(f); im.colorspace_settings.name='Non-Color'; w_,h_=im.size; z=np.empty(w_*h_*4,'f4'); im.pixels.foreach_get(z); z=z.reshape(h_,w_,4)[::-1,:,0]; z=np.where(z<=0,1,z).clip(0,1); q=(z*16777215).astype(np.int64)
+    from PIL import Image; Image.fromarray(np.stack([q>>16,q>>8&255,q&255],-1).astype('u1')).save(out.replace('.jpg','_z.png')); os.remove(f)
+

@@ -1,5 +1,7 @@
--- Как выглядят способности: удары, снаряды, лучи, вихри, щиты. Только картинка, на исход боя не влияет.
+-- Как выглядят способности: удары, снаряды, лучи, вихри, щиты. Собраны из деталей Fx* (пластины, кристаллы, руны).
+-- Только картинка, на исход боя не влияет.
 local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -7,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
 local Shop = require(ReplicatedStorage.Shared.Shop)
+local Creature = require(script.Parent.Creature)
 
 local Effects = {}
 
@@ -15,27 +18,36 @@ local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local FIRE = "rbxasset://textures/particles/fire_main.dds"
 
--- Из чего состоят снаряды и вихри каждой стихии.
+-- Из чего состоит каждая стихия: цвет пластин, свечение, самое яркое место, частицы и деталь, которой она бьёт.
+local function matterOf(plate: string, glow: string, light: string, texture: string, shard: string)
+	return {
+		plate = Color3.fromHex(plate),
+		color = Color3.fromHex(glow),
+		light = Color3.fromHex(light),
+		texture = texture,
+		shard = shard,
+	}
+end
 local MATTER = {
-	Fire = { color = Color3.fromRGB(255, 132, 44), light = Color3.fromRGB(255, 220, 120), texture = FIRE, shape = "Ball" },
-	Water = { color = Color3.fromRGB(56, 160, 240), light = Color3.fromRGB(170, 230, 255), texture = SPARK, shape = "Ball" },
-	Air = { color = Color3.fromRGB(150, 236, 226), light = Color3.fromRGB(235, 255, 250), texture = SMOKE, shape = "Block" },
-	Earth = { color = Color3.fromRGB(150, 122, 92), light = Color3.fromRGB(120, 230, 140), texture = SMOKE, shape = "Block" },
-	Light = { color = Color3.fromRGB(255, 214, 96), light = Color3.fromRGB(255, 250, 214), texture = SPARK, shape = "Ball" },
-	Shadow = { color = Color3.fromRGB(136, 74, 220), light = Color3.fromRGB(226, 160, 255), texture = SMOKE, shape = "Ball" },
+	Fire = matterOf("4A3A36", "FF6414", "FFC24A", FIRE, "Rock"),
+	Water = matterOf("4F9CC8", "1FA2FF", "8FE2FF", SPARK, "Spire"),
+	Air = matterOf("C4D6DE", "2CC4B4", "9CF5E4", SMOKE, "Blade"),
+	Earth = matterOf("84705A", "52C93A", "C0F56A", SMOKE, "Rock"),
+	Light = matterOf("E2BC5C", "FFA41E", "FFE07A", SPARK, "Spire"),
+	Shadow = matterOf("43305F", "9A40FF", "D48CFF", SMOKE, "Spire"),
 }
 
 local folder = Instance.new("Folder")
 folder.Name = "Effects"
 folder.Parent = Workspace
 
-local function piece(shape: string, size: Vector3, cframe: CFrame, color: Color3, seconds: number, solid: boolean?): Part
+local function piece(shape: string, size: Vector3, cframe: CFrame, color: Color3, seconds: number): Part
 	local part = Instance.new("Part")
 	part.Shape = (Enum.PartType :: any)[shape]
 	part.Size = size
 	part.CFrame = cframe
 	part.Color = color
-	part.Material = if solid then Enum.Material.Slate else Enum.Material.Neon
+	part.Material = Enum.Material.Neon
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -59,7 +71,7 @@ local function puff(at: Vector3, matter, count: number, size: number, speed: num
 	emitter.Texture = matter.texture
 	emitter.Color = ColorSequence.new(matter.light, matter.color)
 	emitter.LightEmission = if matter.texture == SMOKE then 0.35 else 0.9
-	emitter.Lifetime = NumberRange.new(0.45, 1)
+	emitter.Lifetime = NumberRange.new(0.3, 0.75)
 	emitter.Speed = NumberRange.new(speed * 0.4, speed)
 	emitter.SpreadAngle = Vector2.new(180, 180)
 	emitter.Rotation = NumberRange.new(0, 360)
@@ -90,238 +102,544 @@ local function shake(power: number)
 	shaking = math.max(shaking, power)
 end
 
--- Осколки разлетаются от точки и падают.
-local function shards(at: Vector3, matter, count: number, spread: number, solid: boolean?)
-	for index = 1, count do
-		local angle = index / count * 2 * math.pi + math.random()
-		local size = Vector3.new(math.random(), math.random(), math.random()) * 0.6 + Vector3.one * 0.25
-		local turn = CFrame.Angles(math.random() * 6, math.random() * 6, 0)
-		local part = piece("Block", size, CFrame.new(at) * turn, if index % 3 == 0 then matter.light else matter.color, 0.9, solid)
-		local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * spread * (0.6 + math.random() * 0.6)
-		tween(part, 0.4, { CFrame = CFrame.new(at + out + Vector3.yAxis * (1 + math.random() * 2.5)) * turn * turn })
-		task.delay(0.4, function()
-			tween(part, 0.45, {
-				CFrame = CFrame.new(at + out * 1.35 - Vector3.yAxis * 1.5) * turn,
-				Size = Vector3.one * 0.05,
-			}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		end)
+-- Детали Fx* живут здесь: каждый кадр спрашиваем у look место, размер и прозрачность. t идёт от 0 до 1.
+type Look = (t: number) -> (CFrame, number | Vector3, number?)
+local live = {}
+
+local function step()
+	local now = os.clock()
+	for index = #live, 1, -1 do
+		local item = live[index]
+		local t = (now - item.began) / item.seconds
+		if t >= 1 then
+			table.remove(live, index)
+			for _, part in item.parts do
+				part:Destroy()
+			end
+			continue
+		end
+		local at, scale, fade = item.look(math.max(t, 0))
+		local grow = if typeof(scale) == "number" then Vector3.one * scale else scale
+		for place, part in item.parts do
+			part.Size = item.sizes[place] * grow
+			part.CFrame = at * CFrame.new(item.centers[place] * grow)
+			part.Transparency = if t < 0 then 1 else fade or 0
+		end
 	end
 end
 
--- Кольцо по земле.
-local function wave(at: Vector3, matter, radius: number)
-	local ring = piece("Cylinder", Vector3.new(0.25, 1, 1), CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2), matter.light, 0.6)
-	ring.Transparency = 0.35
-	tween(ring, 0.55, { Size = Vector3.new(0.05, radius * 2, radius * 2), Transparency = 1 })
+-- Показывает деталь. wait: через сколько секунд она появится. Нет сеток: вместо неё светящийся брусок.
+local function show(kind: string, matter, seconds: number, look: Look, wait: number?)
+	local info = Creature.data("Fx" .. kind)
+	local parts, sizes, centers = Creature.pieces("Fx" .. kind) :: any, {}, {}
+	if not parts then
+		parts = { Instance.new("Part") }
+		info = { meshes = { { glow = true, center = { 0, info.height / 2, 0 }, size = { 0.4, info.height, 0.4 } } } }
+	end
+	for index, part in parts do
+		local mesh = info.meshes[index]
+		sizes[index], centers[index] = Vector3.new(table.unpack(mesh.size)), Vector3.new(table.unpack(mesh.center))
+		part.Color = if mesh.glow then matter.color else matter.plate
+		part.Material = if mesh.glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+		part.CastShadow = false
+		part.Transparency = 1
+		part.PivotOffset = CFrame.new()
+		part.Parent = folder
+	end
+	table.insert(live, {
+		parts = parts,
+		sizes = sizes,
+		centers = centers,
+		began = os.clock() + (wait or 0),
+		seconds = seconds,
+		look = look,
+	})
+end
+
+-- Та же стихия, но деталь целиком цвета самого яркого места: сердцевина вспышек и лезвий.
+local function bright(matter)
+	local copy = table.clone(matter)
+	copy.color = matter.light
+	return copy
+end
+
+local function out(t: number): number
+	return 1 - (1 - t) ^ 3
+end
+-- Быстро вырастает с перехлёстом, держится и исчезает. up, down: доли времени на рост и уход.
+local function pop(t: number, up: number, down: number): number
+	if t < up then
+		local x = t / up
+		return x * (1 + 0.6 * (1 - x))
+	end
+	return math.min(1, (1 - t) / down)
+end
+local function around(angle: number, radius: number, height: number?): Vector3
+	return Vector3.new(math.cos(angle) * radius, height or 0, math.sin(angle) * radius)
+end
+local function roll(): CFrame
+	return CFrame.Angles(math.random() * 6, math.random() * 6, 0)
 end
 
 local function foot(creature): Vector3
 	return creature.cframe.Position + Vector3.yAxis * 0.2
 end
+-- Во сколько раз эффект больше обычного: крупным существам крупный.
+local function sizeOf(creature): number
+	return math.clamp(creature:height() / 5.5, 0.75, 1.9)
+end
 
-local function claws(target, matter)
+-- Обломки: вылетают, падают, подскакивают на полу и тают. toward: куда их несёт удар.
+local function debris(at: Vector3, floor: number, matter, count: number, power: number, toward: Vector3?)
+	for index = 1, count do
+		local angle = index / count * 2 * math.pi + math.random()
+		local push = around(angle, power * (0.35 + math.random() * 0.65), power * (0.6 + math.random() * 0.8))
+			+ (toward or Vector3.zero) * power * (0.5 + math.random())
+		local spark = index % 2 == 0
+		local size = if spark then 0.25 + math.random() * 0.2 else 0.16 + math.random() * 0.26
+		local seconds, turn, spin = 0.75 + math.random() * 0.45, roll(), math.random(6, 14)
+		local kind = if spark then "Star" elseif matter.shard == "Rock" then "Rock" else "Spire"
+		show(kind, if spark then bright(matter) else matter, seconds, function(t)
+			local time = t * seconds
+			local y = at.Y + push.Y * time - 24 * time * time
+			local low = floor + size * 0.5
+			if y < low then
+				y = low + math.abs(math.sin((low - y) * 0.9)) * 0.5 * (1 - t)
+			end
+			local place = Vector3.new(at.X + push.X * time, y, at.Z + push.Z * time)
+			return CFrame.new(place) * CFrame.Angles(time * spin, time * spin * 0.7, 0) * turn, size * math.min(1, (1 - t) * 3)
+		end)
+	end
+end
+
+-- Рваная волна: гребень, яркая жила и бледнеющий след. Обычно по земле, at поворачивает её лицом куда нужно.
+local function wave(at: CFrame, matter, radius: number, seconds: number?, wait: number?)
+	for index = 1, 3 do
+		show("Ring", if index == 2 then bright(matter) else matter, seconds or 0.5, function(t)
+			local wide = radius / 5 * (0.1 + 0.9 * out(t)) * (1 - (index - 1) * 0.13 * (1 - t * 0.5))
+			return at * CFrame.Angles(0, t * (2 - index) + index, 0),
+				Vector3.new(wide, (1 - t) * radius * 0.45 / index + 0.05, wide),
+				math.min(1, (index - 1) * 0.3 + t * t)
+		end, wait)
+	end
+end
+
+-- Светящиеся трещины по земле.
+local function crack(at: Vector3, matter, radius: number, seconds: number, wait: number?)
+	local turn = CFrame.new(at + Vector3.yAxis * 0.06) * CFrame.Angles(0, math.random() * 6, 0)
+	show("Crack", matter, seconds, function(t)
+		local wide = radius / 4 * math.min(1, 0.25 + t * 9)
+		return turn, Vector3.new(wide, 1, wide), math.max(0, t * 2 - 1)
+	end, wait)
+end
+
+-- Четырёхконечная вспышка лицом к камере.
+local function flare(at: Vector3, matter, size: number, seconds: number?)
+	local facing = CFrame.lookAt(at, Workspace.CurrentCamera.CFrame.Position) * CFrame.new(0, 0, -1.5)
+	local tilt = math.random() * 0.8
+	for index, angle in { 0, math.pi / 2, math.pi / 4, -math.pi / 4 } do
+		local long = if index < 3 then size else size * 0.55
+		show("Star", bright(matter), seconds or 0.28, function(t)
+			local thin = long * (1 - t) ^ 2
+			return facing * CFrame.Angles(0, 0, angle + tilt + t * 0.5), Vector3.new(thin * 0.8, long * (0.4 + 0.6 * out(t)), thin * 0.3)
+		end)
+	end
+end
+
+-- Кристаллы вырываются из земли кругом, стоят миг и уходят обратно.
+local function spikes(at: Vector3, matter, count: number, radius: number, tall: number, seconds: number)
+	for index = 1, count do
+		local angle = index / count * 2 * math.pi + math.random() * 0.4
+		-- камера смотрит с +Z: ближние к ней ниже, чтобы не закрывали существо
+		local high = tall / 5 * (0.55 + math.random() * 0.6) * (1 - math.max(0, math.sin(angle)) * 0.45)
+		local place = CFrame.new(at + around(angle, radius * (0.8 + math.random() * 0.35), -0.3))
+			* CFrame.Angles(0, -angle, 0)
+			* CFrame.Angles(0, 0, -math.rad(16 + math.random() * 20))
+			* CFrame.Angles(0, math.random() * 6, 0)
+		show("Spire", matter, seconds, function(t)
+			local grow = pop(t, 0.16, 0.3)
+			return place, Vector3.new(high * math.min(1, grow + 0.15), high * grow, high * math.min(1, grow + 0.15))
+		end, math.random() * 0.08)
+	end
+end
+
+-- Рунный круг: раскрывается, медленно вращается и гаснет.
+local function seal(at: CFrame, matter, radius: number, seconds: number)
+	for index, wide in { 1, 0.62 } do
+		show("Seal", if index == 1 then matter else bright(matter), seconds, function(t)
+			local grow = radius / 5 * wide * math.min(1, out(math.min(1, t * 3)) + 0.05)
+			return at * CFrame.new(0, 0.05 * index, 0) * CFrame.Angles(0, (if index == 1 then 1.6 else -2.4) * t, 0),
+				Vector3.new(grow, 1, grow),
+				math.max(0, t * 3 - 2)
+		end)
+	end
+end
+
+-- Искры слетаются в точку перед выстрелом.
+local function gather(at: Vector3, matter, size: number, seconds: number)
+	for index = 1, 9 do
+		local from = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5).Unit * size * 2.6
+		local facing = CFrame.lookAt(at + from, at) * CFrame.Angles(math.pi / 2, 0, 0)
+		show("Star", bright(matter), seconds, function(t)
+			return facing - from * t * t, Vector3.new(0.5, 0.9, 0.5) * size * 0.5 * math.min(1, t * 4)
+		end, (index % 3) * 0.03)
+	end
+	show("Rock", matter, seconds + 0.06, function(t)
+		return CFrame.new(at) * CFrame.Angles(t * 5, t * 7, 0), size * 0.5 * t
+	end)
+end
+
+-- Летящая деталь: остриём вперёд, вращается, за ней светящийся хвост. arc: насколько подбросить.
+local function throw(kind: string, from: Vector3, to: Vector3, matter, size: number, seconds: number, arc: number, wait: number?)
+	local turn = if kind == "Spire" then CFrame.Angles(-math.pi / 2, 0, 0) else CFrame.new()
+	local function place(t: number): Vector3
+		return from:Lerp(to, t) + Vector3.yAxis * arc * 4 * t * (1 - t)
+	end
+	show(kind, matter, seconds, function(t)
+		local at = place(t)
+		return CFrame.lookAt(at, place(t + 0.03)) * CFrame.Angles(if kind == "Rock" then t * 9 else 0, 0, t * 14) * turn,
+			size * math.min(1, 0.3 + t * 5)
+	end, wait)
+	for index = 1, 5 do -- хвост: искры летят следом и сужаются
+		local late = index * 0.055
+		show("Star", if index % 2 == 0 then matter else bright(matter), seconds + late, function(t)
+			local time = math.max(0, (t * (seconds + late) - late) / seconds)
+			local at = place(time)
+			local side = CFrame.lookAt(at, place(time + 0.03)) * CFrame.Angles(-math.pi / 2, 0, 0)
+			local wide = size * (1.1 - index * 0.17)
+			return side, Vector3.new(wide * 1.5, wide * math.min(1, t * 4) * 1.1, wide * 1.5), index * 0.12
+		end, wait)
+	end
+end
+
+-- Молния между точками: дважды вспыхивает, каждый раз другой стороной.
+local function lightning(from: Vector3, to: Vector3, matter, wide: number, wait: number?)
+	local along = CFrame.lookAt(from, to)
+	local long = (to - from).Magnitude / 10
+	for index = 1, 3 do
+		local side = along * CFrame.Angles(0, 0, math.random() * 6)
+		show("Bolt", if index == 2 then bright(matter) else matter, 0.16, function(t)
+			local thin = wide * (1 - t * 0.7)
+			return side, Vector3.new(thin, thin, long), t * t
+		end, (wait or 0) + (index - 1) * 0.07)
+	end
+end
+
+-- Вихрь: спиральные ленты вокруг существа, внутри кружат обломки.
+local function whirl(at: Vector3, matter, size: number, tall: number, seconds: number, shards: number)
+	for index = 1, 4 do
+		local wide, spin = size * (0.62 + index * 0.14), 9 + index * 1.5
+		show("Swirl", if index % 2 == 0 then bright(matter) else matter, seconds, function(t)
+			local grow = math.min(1, out(math.min(1, t * 2.5)) + 0.05)
+			return CFrame.new(at + around(index * 2 + t * 5, 0.3)) * CFrame.Angles(0, index * 1.3 - t * seconds * spin, 0),
+				Vector3.new(wide * grow, tall / 6 * grow * (0.75 + index * 0.08), wide * grow),
+				math.max(0.15 + index * 0.08, t * 4 - 3)
+		end)
+	end
+	for index = 1, shards do
+		local share, scale = index / shards, 0.14 + math.random() * 0.2
+		local turn = roll()
+		show(matter.shard, matter, seconds, function(t)
+			local angle = share * 6 * math.pi - t * seconds * 10
+			local place = around(angle, size * (1.4 + share * 1.7) * math.min(1, t * 4), share * tall * math.min(1, t * 3))
+			return CFrame.new(at + place) * turn * CFrame.Angles(t * 12, t * 8, 0), size * scale * pop(t, 0.2, 0.25)
+		end)
+	end
+end
+
+-- Столб света над рунным кругом: узкие языки разной высоты, существо остаётся видно.
+local function column(creature, matter)
+	local size, tall, at = sizeOf(creature), creature:height(), foot(creature)
+	for index = 1, 9 do
+		local place = CFrame.new(at + around(index * 2.4, size * (2.2 + index % 3 * 0.35))) * CFrame.Angles(math.pi / 2, 0, index)
+		show("Ray", if index % 2 == 0 then bright(matter) else matter, 0.6, function(t)
+			local thin = size * 0.2 * math.sin(math.min(1, t * 1.1) * math.pi) + 0.01
+			return place, Vector3.new(thin, thin, (tall + 3) / 10 * (0.4 + index * 5 % 9 * 0.09) * out(t)), 0.25 + t * 0.6
+		end, index % 3 * 0.09)
+	end
+end
+
+-- Искры и мелкие кристаллы поднимаются вокруг существа.
+local function rise(creature, matter, count: number, kind: string)
+	local size, tall, at = sizeOf(creature), creature:height(), foot(creature)
+	for index = 1, count do
+		local star = index % 3 == 0 or kind == "Star"
+		local angle, lift = index * 2.4, 0.6 + math.random() * 0.6
+		show(if star then "Star" else kind, if index % 2 == 0 then bright(matter) else matter, 0.8, function(t)
+			local place = at + around(angle + t * 2.6, size * (2.7 - t * 0.8), (0.1 + t * lift) * (tall + 2))
+			return CFrame.new(place) * CFrame.Angles(0, t * 9, 0), size * (if star then 0.55 else 0.3) * pop(t, 0.2, 0.4)
+		end, index / count * 0.4)
+	end
+end
+
+local HEAL = matterOf("8FD694", "30C860", "A8F5A0", SPARK, "Star")
+
+-- Куда смотрит удар: от нападающего к цели, вдоль земли.
+local function toward(actor, target): Vector3
+	local way = target.cframe.Position - actor.cframe.Position
+	return Vector3.new(way.X, 0, way.Z).Unit
+end
+
+-- Попадание в тело: вспышка, волна навстречу удару, обломки уносит дальше.
+local function hit(target, matter, size: number, way: Vector3)
 	local middle = target:middle()
-	local toCamera = CFrame.lookAt(middle, Workspace.CurrentCamera.CFrame.Position) * CFrame.new(0, 0, -2.4)
-	for index = -1, 1 do
-		local cut = piece(
-			"Block",
-			Vector3.new(0.16, 0.3, 0.08),
-			toCamera * CFrame.Angles(0, 0, math.rad(-38)) * CFrame.new(index * 0.85, 0, 0),
-			if index == 0 then matter.light else matter.color,
-			0.45
-		)
-		tween(cut, 0.12, { Size = Vector3.new(0.34, 5 - math.abs(index), 0.08) })
-		task.delay(0.14, tween, cut, 0.26, { Size = Vector3.new(0.02, 5.4, 0.08), Transparency = 1 })
-	end
+	flare(middle, matter, 2.6 * size)
+	wave(CFrame.lookAt(middle, middle + way) * CFrame.Angles(math.pi / 2, 0, 0), matter, 3.4 * size, 0.32)
+	debris(middle, foot(target).Y, matter, 10, 6 * size, way)
+	puff(middle, matter, 10, 0.9 * size, 10)
 end
-
--- Снаряд с хвостом летит по дуге.
-local function throw(from: Vector3, to: Vector3, matter, size: number, seconds: number, arc: number, solid: boolean?): Part
-	local ball = piece(matter.shape, Vector3.one * size, CFrame.new(from), if solid then matter.color else matter.light, seconds, solid)
-	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
-	a.Position, b.Position = Vector3.yAxis * size * 0.45, -Vector3.yAxis * size * 0.45
-	a.Parent, b.Parent = ball, ball
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = a, b
-	trail.Color = ColorSequence.new(matter.light, matter.color)
-	trail.Transparency = NumberSequence.new(0.15, 1)
-	trail.LightEmission = 0.8
-	trail.Lifetime = 0.3
-	trail.Parent = ball
-	local began = os.clock()
-	local connection
-	connection = RunService.Heartbeat:Connect(function()
-		local t = (os.clock() - began) / seconds
-		if t >= 1 or not ball.Parent then
-			connection:Disconnect()
-			ball:Destroy()
-			return
-		end
-		local at = from:Lerp(to, t) + Vector3.yAxis * arc * 4 * t * (1 - t)
-		ball.CFrame = CFrame.new(at) * CFrame.Angles(t * 9, t * 6, 0)
-	end)
-	return ball
-end
-
--- Молния из ломаных кусочков.
-local function lightning(from: Vector3, to: Vector3, color: Color3)
-	local last = from
-	for step = 1, 6 do
-		local jitter = if step == 6 then 0 else 1.3
-		local point = from:Lerp(to, step / 6) + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2 * jitter
-		local length = (point - last).Magnitude
-		local part = piece("Block", Vector3.new(0.35, 0.35, length), CFrame.lookAt(last:Lerp(point, 0.5), point), color, 0.35)
-		tween(part, 0.32, { Transparency = 1, Size = Vector3.new(0.05, 0.05, length) })
-		last = point
-	end
-end
-
--- Кусочки кружат вокруг цели и поднимаются.
-local function whirl(target, matter, seconds: number, count: number)
-	local center = foot(target)
-	local height = target:height()
-	local parts = {}
-	for index = 1, count do
-		local size = if matter.shape == "Block" then Vector3.new(0.9, 0.12, 0.45) else Vector3.one * (0.35 + math.random() * 0.4)
-		parts[index] = piece(matter.shape, size, CFrame.new(center), if index % 3 == 0 then matter.light else matter.color, seconds)
-	end
-	local began = os.clock()
-	local connection
-	connection = RunService.Heartbeat:Connect(function()
-		local t = (os.clock() - began) / seconds
-		if t >= 1 then
-			connection:Disconnect()
-			return
-		end
-		for index, part in parts do
-			local share = index / count
-			local angle = share * 6 * math.pi + t * 13
-			local radius = 1.4 + 2.6 * share * math.sin(math.pi * math.min(1, t * 1.6 + 0.2))
-			local at = center + Vector3.new(math.cos(angle) * radius, share * (height + 2) * math.min(1, t * 3), math.sin(angle) * radius)
-			part.CFrame = CFrame.new(at) * CFrame.Angles(0, -angle, 0.4)
-			part.Transparency = math.max(0, t * 3 - 2)
-		end
-	end)
-end
-
--- Искры поднимаются вокруг существа.
-local function rise(creature, matter, count: number)
-	local at = foot(creature)
-	wave(at, matter, 4)
-	for index = 1, count do
-		local angle = index / count * 2 * math.pi
-		local spot = at + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (2 + math.random())
-		local part = piece("Block", Vector3.new(0.14, 0.9, 0.14), CFrame.new(spot), matter.light, 1)
-		task.delay(math.random() * 0.3, tween, part, 0.65, {
-			CFrame = CFrame.new(spot + Vector3.yAxis * (creature:height() + 1)),
-			Transparency = 1,
-		})
-	end
-	puff(creature:middle(), matter, 18, 0.8, 7, 6)
-end
-
-local HEAL = { color = Color3.fromRGB(80, 220, 120), light = Color3.fromRGB(214, 255, 190), texture = SPARK, shape = "Ball" }
 
 local shows = {}
 
-function shows.slash(_, target, matter)
-	claws(target, matter)
-	puff(target:middle(), matter, 14, 0.9, 12)
+function shows.slash(actor, target, matter, size)
+	local camera = Workspace.CurrentCamera.CFrame.Position
+	local middle = target:middle()
+	local lean = math.rad(-34) * (if math.random() < 0.5 then 1 else -1)
+	local facing = CFrame.lookAt(middle, camera) * CFrame.new(0, 0, -2 * size) * CFrame.Angles(0, 0, lean)
+	for index = -1, 1 do
+		local long = size * (1.3 - math.abs(index) * 0.22)
+		for layer, paint in { matter, bright(matter) } do -- цветное лезвие и яркая жила внутри
+			local wide = if layer == 1 then 1.5 else 0.7
+			show("Blade", paint, 0.34, function(t)
+				local cut = math.min(1, t * 4)
+				return facing * CFrame.new(index * 1.5 * size + 0.35 * t, (1 - cut) * long * 1.6, -0.12 * layer),
+					Vector3.new(long * wide * (1 - t * t) + 0.02, long * (0.15 + 0.85 * cut), long * wide * (1 - t))
+			end, (index + 1) * 0.05)
+		end
+	end
+	task.delay(0.08, hit, target, matter, size, toward(actor, target))
 	shake(0.5)
 end
 
-function shows.slam(_, target, matter)
+function shows.slam(_, target, matter, size)
 	local at = foot(target)
-	wave(at, matter, 9)
-	shards(at, matter, 14, 6, true)
-	puff(at, matter, 26, 1.8, 14, 2)
+	crack(at, matter, 6.5 * size, 1.3)
+	wave(CFrame.new(at), matter, 9 * size, 0.55)
+	spikes(at, matter, 9, 3.4 * size, 3.6 * size, 0.85)
+	debris(at + Vector3.yAxis, at.Y, matter, 16, 9 * size)
+	puff(at, matter, 16, 1.8 * size, 13, 2)
 	shake(1)
 end
 
-function shows.bolt(actor, target, matter, family)
-	local from = actor:middle() + actor.cframe.LookVector * 1.5
-	throw(from, target:middle(), matter, 1.3, 0.4, 1.6, family == "Earth")
-	task.wait(0.4)
-	puff(target:middle(), matter, 24, 1.3, 13)
-	shards(target:middle(), matter, 6, 3, family == "Earth")
+function shows.bolt(actor, target, matter, size, family)
+	local own = sizeOf(actor)
+	local from = actor:middle() + actor.cframe.LookVector * 2 * own
+	gather(from, matter, own, 0.16)
+	task.wait(0.14)
+	local big = if matter.shard == "Rock" then 0.95 elseif matter.shard == "Spire" then 0.62 else 0.6
+	throw(matter.shard, from, target:middle(), matter, big * size, 0.32, 1.2)
+	for side = -1, 1, 2 do -- два малых по бокам
+		local drift = Vector3.new(0, side * 0.7, side * 1.3) * size
+		throw(matter.shard, from + drift, target:middle(), matter, big * size * 0.45, 0.32, 1.2 + side * 0.5)
+	end
+	if family == "Air" or family == "Light" then
+		lightning(from, target:middle(), matter, 0.8 * size, 0.22)
+	end
+	task.wait(0.32)
+	hit(target, matter, size * 1.1, toward(actor, target))
 	shake(0.55)
 end
 
-function shows.beam(actor, target, matter)
-	local from, to = actor:middle() + actor.cframe.LookVector * 1.5, target:middle()
-	local length = (to - from).Magnitude
-	local facing = CFrame.lookAt(from:Lerp(to, 0.5), to) * CFrame.Angles(0, math.pi / 2, 0)
-	for index, color in { matter.color, matter.light } do
-		local beam = piece("Cylinder", Vector3.new(length, 0.1, 0.1), facing, color, 0.75)
-		beam.Transparency = if index == 1 then 0.45 else 0
-		local width = if index == 1 then 1.7 else 0.7
-		tween(beam, 0.12, { Size = Vector3.new(length, width, width) })
-		task.delay(0.42, tween, beam, 0.3, { Size = Vector3.new(length, 0.02, 0.02), Transparency = 1 })
+function shows.beam(actor, target, matter, size)
+	local own = sizeOf(actor)
+	local from, to = actor:middle() + actor.cframe.LookVector * 2 * own, target:middle()
+	local long, along = (to - from).Magnitude, CFrame.lookAt(from, to)
+	gather(from, matter, own * 1.2, 0.14)
+	task.wait(0.1)
+	-- у истока шар шире луча, сам луч вытягивается из точки и к концу сужается
+	show("Rock", bright(matter), 0.6, function(t)
+		return CFrame.new(from) * CFrame.Angles(t * 9, t * 7, 0), size * (0.75 + math.sin(t * 40) * 0.08) * pop(t, 0.12, 0.3)
+	end)
+	for layer, wide in { 1.15, 0.75, 0.4 } do
+		show("Ray", if layer == 3 then bright(matter) else matter, 0.56, function(t)
+			local reach = math.min(1, 0.1 + t * 7)
+			local thick = wide * size * pop(t, 0.16, 0.45) * (1 + math.sin(t * 60 + layer) * 0.08)
+			return along * CFrame.Angles(0, 0, t * (layer - 2) * 9), Vector3.new(thick, thick, long / 10 * reach), if layer == 1 then 0.65 else 0
+		end)
 	end
-	task.wait(0.15)
-	puff(to, matter, 30, 1.1, 15)
+	for index = 1, 2 do -- ленты обвивают луч
+		show("Swirl", if index == 1 then bright(matter) else matter, 0.5, function(t)
+			local thick = size * 0.42 * pop(t, 0.2, 0.4)
+			return along * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, index * math.pi - t * 11, 0),
+				Vector3.new(thick, long / 6 * math.min(1, t * 6), thick),
+				t * t
+		end)
+	end
+	for index = 1, 5 do
+		lightning(from, to, matter, size, index * 0.07)
+		show("Ring", if index % 2 == 0 then bright(matter) else matter, 0.3, function(t)
+			local grow = size * (0.22 + t * 0.2)
+			return along * CFrame.new(0, 0, -long * t) * CFrame.Angles(math.pi / 2, 0, 0), Vector3.new(grow, grow, grow), t * t
+		end, index * 0.06)
+	end
+	task.wait(0.09)
+	hit(target, matter, size, toward(actor, target))
+	task.delay(0.2, debris, to, foot(target).Y, matter, 8, 6 * size, toward(actor, target))
 	shake(0.6)
 end
 
-function shows.burst(_, target, matter)
-	local middle = target:middle()
-	local ball = piece("Ball", Vector3.one, CFrame.new(middle), matter.light, 0.55)
-	tween(ball, 0.5, { Size = Vector3.one * 11, Transparency = 1, Color = matter.color })
-	wave(foot(target), matter, 7)
-	shards(foot(target), matter, 12, 5)
-	puff(middle, matter, 30, 1.5, 17)
+function shows.burst(_, target, matter, size)
+	local at, middle = foot(target), target:middle()
+	seal(CFrame.new(at), matter, 5 * size, 0.9)
+	show("Rock", bright(matter), 0.24, function(t) -- ядро набухает и лопается
+		return CFrame.new(middle) * CFrame.Angles(t * 6, t * 9, 0), size * (0.3 + 1.5 * t * t)
+	end)
+	task.wait(0.16)
+	for index = 1, 16 do -- языки во все стороны
+		local up = 1 - 1.5 * (index - 0.5) / 16
+		local way = CFrame.lookAt(Vector3.zero, around(index * 2.4, math.sqrt(1 - up * up), up))
+		local reach = size * (0.42 + math.random() * 0.34)
+		show("Ray", if index % 3 == 0 then bright(matter) else matter, 0.42, function(t)
+			local thin = size * 0.5 * (1 - t) ^ 1.5
+			return CFrame.new(middle) * way * CFrame.new(0, 0, -reach * 4 * t), Vector3.new(thin, thin, reach * out(math.min(1, t * 2.5)))
+		end)
+	end
+	flare(middle, matter, 4.4 * size, 0.34)
+	wave(CFrame.new(at), matter, 8.5 * size, 0.5)
+	spikes(at, matter, 11, 4 * size, 4.4 * size, 0.8)
+	debris(middle, at.Y, matter, 18, 10 * size)
+	puff(middle, matter, 16, 1.5 * size, 16)
 	shake(0.8)
 end
 
-function shows.rain(_, target, matter, family)
+function shows.rain(_, target, matter, size, family)
 	local at = foot(target)
-	for index = 1, 7 do
-		local spot = at + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * (if index == 4 then 0 else 7)
-		local top = spot + Vector3.new(-3, 17, 0)
-		task.delay((index - 1) * 0.09, function()
-			if family == "Air" or family == "Light" then
-				lightning(top + Vector3.xAxis * 3, spot, matter.light)
-			else
-				throw(top, spot, matter, if family == "Earth" then 1.7 else 1.2, 0.28, 0, family == "Earth")
-				task.wait(0.28)
+	local high = target:height() + 8
+	seal(CFrame.new(at), matter, 5 * size, 1.15)
+	local strike = family == "Air" or family == "Light"
+	for index = 1, 8 do
+		local spot = at + around(index * 2.4, if index == 3 then 0 else (1.2 + index * 0.28) * size)
+		local top = spot + Vector3.new(-1.5, high, 0)
+		local wait = 0.12 + index * 0.07
+		if strike then
+			lightning(top + Vector3.xAxis * 1.5, spot, matter, 0.75 * size, wait + 0.12)
+		else
+			throw(matter.shard, top, spot, matter, (if matter.shard == "Rock" then 0.85 else 0.62) * size, 0.2, 0, wait)
+		end
+		task.delay(wait + 0.2, function()
+			wave(CFrame.new(spot), matter, 2.8 * size, 0.35)
+			crack(spot, matter, 2.4 * size, 0.7)
+			debris(spot + Vector3.yAxis * 0.4, at.Y, matter, 4, 5 * size)
+			if not strike and matter.shard == "Spire" then -- кристалл остаётся торчать в земле
+				local lean = CFrame.new(spot - Vector3.yAxis * 0.4) * CFrame.Angles(0, index, 0.35)
+				show("Spire", matter, 0.55, function(t)
+					return lean, size * 0.55 * math.min(1, (1 - t) * 4)
+				end)
 			end
-			puff(spot, matter, 10, 1.3, 11)
-			shards(spot, matter, 4, 2.6, family == "Earth")
 			shake(0.6)
 		end)
 	end
-	task.wait(0.45)
+	task.wait(0.5)
+	flare(target:middle(), matter, 3 * size)
 end
 
-function shows.storm(_, target, matter)
-	whirl(target, matter, 1.15, 34)
+function shows.storm(_, target, matter, size, family)
+	local at = foot(target)
+	wave(CFrame.new(at), matter, 7 * size, 0.5)
+	whirl(at, matter, size, target:height() + size, 1.15, 14)
+	if family == "Air" or family == "Light" then
+		for index = 1, 3 do
+			lightning(at + around(index * 2, 2, target:height() + 6), at + around(index * 3, 1.5), matter, 1.1 * size, index * 0.18)
+		end
+	end
 	task.wait(0.35)
-	puff(target:middle(), matter, 26, 1.2, 12, 5)
+	flare(target:middle(), matter, 3 * size)
+	debris(target:middle(), at.Y, matter, 12, 8 * size)
+	puff(at, matter, 14, 1.4 * size, 11, 5)
 	shake(0.6)
 end
 
-function shows.aura(actor, _, matter)
-	rise(actor, matter, 14)
+function shows.aura(actor, _, matter, size)
+	seal(CFrame.new(foot(actor)), matter, 4.2 * size, 1.1)
+	whirl(foot(actor), matter, size * 0.8, actor:height(), 0.8, 0)
+	rise(actor, matter, 14, if matter.shard == "Blade" then "Star" else matter.shard)
+	puff(actor:middle(), matter, 12, 0.7, 7, 6)
 end
 
-function shows.heal(actor)
-	rise(actor, HEAL, 16)
+function shows.heal(actor, _, _, size)
+	seal(CFrame.new(foot(actor)), HEAL, 4.2 * size, 1.2)
+	column(actor, HEAL)
+	rise(actor, HEAL, 26, "Star")
+	puff(actor:middle(), HEAL, 14, 0.8, 6, 6)
 end
 
-function shows.shield(actor, _, matter)
-	wave(foot(actor), matter, 5)
-	puff(actor:middle(), matter, 12, 0.7, 6)
+-- Пластины слетаются со всех сторон и смыкаются вокруг середины. Дальше их держит сам щит из Effects.sync.
+local function dome(middle: Vector3, matter, radius: number, seconds: number)
+	local paint = table.clone(matter)
+	paint.plate = matter.plate:Lerp(matter.color, 0.35)
+	local count = 26
+	for index = 1, count do
+		local up = 1 - 1.75 * (index - 0.5) / count
+		local side = math.sqrt(1 - up * up)
+		local way = around(index * 2.4, side, up)
+		show("Plate", paint, seconds, function(t)
+			local shut = out(math.clamp(t * 2.6 - index / count * 0.5, 0, 1))
+			local at = middle + way * radius * (2.3 - 1.3 * shut)
+			local scale = radius * 0.4 * math.min(1, shut * 1.5 + 0.05)
+			return CFrame.lookAt(at, at + way) * CFrame.Angles(0, 0, (1 - shut) * 4), scale, math.max(0.12, t * 4 - 3)
+		end)
+	end
 end
 
--- Показ способности. Возвращается в тот миг, когда она попадает.
-function Effects.cast(fx: string, actor, target, family: string)
-	shows[fx](actor, target, MATTER[family], family)
+function shows.shield(actor, _, matter, size)
+	seal(CFrame.new(foot(actor)), matter, 3.8 * size, 0.9)
+	dome(actor:middle(), matter, actor:height() * 0.62 + 0.6, 0.95)
+	puff(actor:middle(), matter, 8, 0.6, 6)
+end
+
+RunService.Heartbeat:Connect(step)
+
+-- Собирает детали заранее, чтобы первый удар в бою уже был настоящим.
+function Effects.ready()
+	for _, kind in { "Rock", "Spire", "Plate", "Blade", "Ring", "Seal", "Crack", "Swirl", "Star", "Bolt", "Ray" } do
+		Creature.pieces("Fx" .. kind)
+	end
+end
+
+-- Мир на миг темнеет и окрашивается в цвет стихии, чтобы особую способность было видно лучше всего.
+local function dim(matter, seconds: number)
+	local shade = Instance.new("ColorCorrectionEffect")
+	shade.Parent = Lighting
+	Debris:AddItem(shade, seconds + 0.6)
+	tween(shade, 0.25, { Brightness = -0.03, Contrast = 0.08, TintColor = WHITE:Lerp(matter.light, 0.3) })
+	task.delay(seconds, tween, shade, 0.45, { Brightness = 0, Contrast = 0, TintColor = WHITE })
+end
+
+-- Показ способности. Возвращается в тот миг, когда она попадает. best: особая, всё крупнее и с ударной волной на всю арену.
+function Effects.cast(fx: string, actor, target, family: string, best: boolean?)
+	local matter = MATTER[family]
+	local own = fx == "aura" or fx == "heal" or fx == "shield"
+	local size = sizeOf(if own then actor else target) * (if best then 1.35 else 1)
+	shows[fx](actor, target, matter, size, family)
+	if best and not own then
+		local at = foot(target)
+		flare(target:middle(), matter, 4.6 * size, 0.4)
+		wave(CFrame.new(at), matter, 7 + 5 * size, 0.75)
+		wave(CFrame.new(at), matter, 4 + 3 * size, 0.6, 0.12)
+		crack(at, matter, 4 + 4 * size, 1.4)
+		debris(target:middle(), at.Y, matter, 14, 13)
+		shake(1.3)
+	end
+end
+
+-- Существо собирает силу перед особой способностью: круг рун, кристаллы вокруг, искры слетаются к груди.
+function Effects.charge(actor, family: string, seconds: number)
+	local matter, size = MATTER[family], sizeOf(actor)
+	dim(matter, seconds + 0.5)
+	seal(CFrame.new(foot(actor)), matter, 6 * size, seconds + 0.5)
+	spikes(foot(actor), matter, 8, 4.6 * size, 2.6 * size, seconds + 0.3)
+	whirl(foot(actor), matter, size, actor:height(), seconds + 0.3, 10)
+	gather(actor:middle(), matter, 1.7 * size, seconds)
 end
 
 function Effects.enter(creature, family: string)
-	local matter = MATTER[family]
-	wave(foot(creature), matter, 6)
-	puff(creature:middle(), matter, 26, 1.4, 12)
+	local matter, size, at = MATTER[family], sizeOf(creature), foot(creature)
+	seal(CFrame.new(at), matter, 4.4 * size, 1.1)
+	wave(CFrame.new(at), matter, 6 * size)
+	column(creature, matter)
+	rise(creature, matter, 10, if matter.shard == "Blade" then "Star" else matter.shard)
+	puff(creature:middle(), matter, 18, 1.4, 12)
 end
 
 function Effects.flash(creature)
@@ -367,28 +685,40 @@ function Effects.trap(actor, target, caught: boolean, kind: number?)
 	if kind then
 		matter.color = Color3.fromHex(Data.traps[kind].color)
 	end
-	local place = foot(target) + Vector3.yAxis * 1.2
-	throw(actor:middle(), target:middle(), matter, 1.1, 0.4, 5)
+	local place = foot(target) + Vector3.yAxis * 1.7
+	throw("Rock", actor:middle(), target:middle(), matter, 0.6, 0.4, 5)
 	task.wait(0.4)
 	Effects.flash(target)
 	puff(target:middle(), matter, 30, 1.2, 12)
 	target:hide(true)
-	local orb = piece("Ball", Vector3.one * 2, CFrame.new(place), matter.color, 2)
-	orb.Material = Enum.Material.ForceField
-	local core = piece("Ball", Vector3.one * 1.1, CFrame.new(place), matter.light, 2)
-	for turn = 1, 3 do
-		tween(orb, 0.12, { CFrame = CFrame.new(place + Vector3.xAxis * (if turn % 2 == 0 then 0.5 else -0.5)) })
-		task.wait(0.22)
+	-- пластины смыкаются в шар с сердцевиной, шар трижды вздрагивает
+	local function sway(time: number): Vector3
+		return place + Vector3.xAxis * (if time > 0.22 and time < 0.88 then math.sin((time - 0.22) / 0.22 * math.pi) * 0.5 else 0)
 	end
+	for index = 1, 12 do
+		local up = 1 - 2 * (index - 0.5) / 12
+		local way = around(index * 2.4, math.sqrt(1 - up * up), up)
+		show("Plate", matter, 1, function(t)
+			local shut = out(math.min(1, t * 5))
+			local at = sway(t) + way * (4.6 - 3 * shut)
+			return CFrame.lookAt(at, at + way) * CFrame.Angles(0, 0, (1 - shut) * 4), 0.88 * math.min(1, shut + 0.05)
+		end)
+	end
+	show("Rock", bright(matter), 1, function(t)
+		return CFrame.new(sway(t)) * CFrame.Angles(t * 5, t * 7, 0), 1.05
+	end)
+	task.wait(0.96)
 	if caught then
-		tween(orb, 0.4, { Size = Vector3.one * 7, Transparency = 1 })
-		tween(core, 0.4, { CFrame = CFrame.new(place + Vector3.yAxis * 6), Transparency = 1 })
-		puff(place, matter, 50, 1.4, 20, 6)
+		show("Rock", bright(matter), 0.5, function(t) -- сердцевина улетает к хозяину вверх
+			return CFrame.new(place + Vector3.yAxis * 7 * t * t) * CFrame.Angles(0, t * 9, 0), 1.05 * (1 - t)
+		end)
+		flare(place, matter, 5, 0.45)
+		wave(CFrame.new(foot(target)), matter, 9)
+		puff(place, matter, 40, 1.2, 18, 6)
 	else
-		orb:Destroy()
-		core:Destroy()
 		target:hide(false)
-		shards(place, matter, 14, 5)
+		debris(place, foot(target).Y, matter, 18, 9)
+		wave(CFrame.new(foot(target)), matter, 7)
 		shake(0.5)
 	end
 end

@@ -86,6 +86,8 @@ python ../hq/hq_export.py xowl Owlbear ../../../src/shared  # всё вмест�
 
 Пол арены боя делает `src/ai/floor.py Локация` из картинки сверху: четверть кольца (`Floor…`, ставится четыре раза с поворотом) и герб (`Seal…`), потом `prop_skin.py` кладёт их в игру. Снимок боя: `bash duel.sh бой.jpg Ruins Lich Manticore`, расстановку и камеру `arena.py` берёт из `Fight.luau`.
 
+Эффекты способностей собраны из одиннадцати деталей `Fx…` (камень, кристалл, пластина, лезвие, волна, круг рун, трещины, вихрь, искра, молния, луч). Делает их `src/fx/fx_meshes.py путь/src/shared`, цвет стихии им даёт `Effects.luau`. Посмотреть показ без Студии: `lune run rec эффект.json slam Fire AshWolf StoneGolem камера` проигрывает настоящий `Effects.luau` и пишет кадры, `node shoot.js` рисует их поверх снимка арены (`DEPTH=1 bash duel.sh`; в `web` нужен пакет `three`). Свечение и частицы там приближённые.
+
 Скрипты прямо в `src` и `src/hq` остались от прежних моделей. Из них новый конвейер берёт `rig.py`, `show.py`, `hq/bake.py`, `hq/hq_export.py` и `hq/tears.py`.
 
 `asm.luau` собирает существо настоящим кодом игры на поддельных службах Roblox (нужен [Lune](https://github.com/lune-org/lune)), `asm.py` рисует результат: `lune run asm.luau место.rbxl папка AshWolf Frost`, потом `python asm.py папка wolf.png 34 900`. С `PHONE=1` картинки собираются как на телефоне.
