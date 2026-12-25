@@ -5,7 +5,7 @@ NAMES=dict(x.split(':') for x in 'owl:Owlbear kobold:KoboldMiner rdrake:RiverDra
 SNOWY='Altar Portal Fountain Stall HouseRed HouseBlue Lamp Banner TrialTower Cart Oak Pine Bush Rocks Ruin Column'.split()
 #      солнце: угол к горизонту, азимут, сила, цвет; небо внизу, вверху, сила; дымка, даль
 M=dict(Square=((24,130),3.2,(1,.86,.7),(.72,.80,.92),(.30,.44,.72),.8,(.80,.86,.95),420),GreenHills=((38,-40),3.6,(1,.94,.82),(.70,.82,.95),(.18,.40,.78),.8,(.72,.84,.95),480),OldForest=((22,-60),2.4,(1,.86,.62),(.45,.62,.66),(.14,.24,.40),.65,(.46,.62,.62),260),
- Ruins=((26,-45),3.6,(1,.80,.56),(.95,.80,.60),(.40,.52,.72),.75,(.93,.78,.58),380),FireMountains=((14,-60),1.9,(1,.55,.35),(.75,.32,.20),(.16,.08,.12),.6,(.55,.24,.16),300),SkyLimit=((42,-35),3.6,(1,.95,.88),(.84,.88,1),(.30,.46,.88),.9,(.86,.90,1),620))[ID]
+ Ruins=((26,-45),3.6,(1,.80,.56),(.95,.80,.60),(.40,.52,.72),.75,(.93,.78,.58),380),FireMountains=((14,-60),3.0,(1,.55,.35),(.75,.32,.20),(.16,.08,.12),1.6,(.55,.24,.16),300),SkyLimit=((42,-35),3.6,(1,.95,.88),(.84,.88,1),(.30,.46,.88),.9,(.86,.90,1),620))[ID]
 COL=dict(Grass=(104,158,74),LeafyGrass=(82,138,66),Ground=(146,112,78),Sand=(222,204,158),Rock=(122,122,130),Cobblestone=(168,162,154),Sandstone=(198,146,98),Limestone=(222,208,180),Mud=(84,72,56),Basalt=(62,54,60),Slate=(94,80,80),Asphalt=(134,108,94),CrackedLava=(255,110,36),Snow=(244,247,255),Ice=(150,206,250),Pavement=(232,220,196))
 if SNOW: COL.update({k:(236,241,250) for k in('Grass','LeafyGrass','Ground')})
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; lin=lambda c:tuple((x/255)**2.2 for x in c); g2b=lambda x,y,z:Vector((-x,z,y))
@@ -46,9 +46,12 @@ def pet(sp):
     A=b.actions[0]; rig.animation_data_create(); rig.animation_data.action=A; rig.animation_data.action_slot=A.slots[0]; sc.frame_set(7); dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(parts[0].evaluated_get(dg)); s=hg/top; V=np.empty(len(me.vertices)*3); me.vertices.foreach_get('co',V); me.vertices.foreach_set('co',V*s); me.name=k; me.materials.clear(); me.materials.append(pbr(n)); [bpy.data.objects.remove(o) for o in ob]; return me
 n=J['n']; R=J['reach']; h=np.array(J['h']).reshape(n,n); mt=np.array(J['m']).reshape(n,n)-1; ax=np.arange(n)*J['step']-R; X,Z=np.meshgrid(ax,ax)
 def ground(x,z): i=min(max((x+R)/J['step'],0),n-1.001); j=min(max((z+R)/J['step'],0),n-1.001); a,b=int(i),int(j); u,v=i-a,j-b; return h[b,a]*(1-u)*(1-v)+h[b,a+1]*u*(1-v)+h[b+1,a]*(1-u)*v+h[b+1,a+1]*u*v
-C=[]
+C=[]; AUTO={}
 for a in cams.split(';'):
-    p,_,lens=a.partition('@'); p,t=[[float(x) for x in q.split(',')] for q in p.split('>')]; C.append((g2b(p[0],ground(p[0],p[2])+p[1],p[2]),g2b(t[0],ground(t[0],t[2])+t[1],t[2]),float(lens or 28)))
+    p,_,lens=a.partition('@')
+    if '>' not in p:      # Вид[:номер]: ракурс выберем сами, когда остров собран
+        sp,_,k=p.partition(':'); q=[q for q in J['pets'] if q[0]==sp][int(k or 0)]; hg=float(re.search(r'height = ([\d.]+)',open(f'{G}Creatures/{sp}.luau').read())[1]); t=g2b(q[1],q[2]+hg*.52,q[3]); AUTO[len(C)]=(q,hg); C.append((t+Vector((.1,0,0)),t,float(lens or 28))); continue
+    p,t=[[float(x) for x in q.split(',')] for q in p.split('>')]; C.append((g2b(p[0],ground(p[0],p[2])+p[1],p[2]),g2b(t[0],ground(t[0],t[2])+t[1],t[2]),float(lens or 28)))
 co0=C[0][0]
 # земля
 V=np.stack([-X,Z,h],-1).reshape(-1,3); i=np.arange(n*n).reshape(n,n); F=np.stack([i[:-1,:-1],i[1:,:-1],i[1:,1:],i[:-1,1:]],-1).reshape(-1,4); me=bpy.data.meshes.new('land'); me.from_pydata(V.tolist(),[],F.tolist()); me.polygons.foreach_set('use_smooth',np.ones(len(F),bool)); rn=np.random.default_rng(3); c=np.array([lin(COL.get(x,(128,128,128))) for x in J['names']])[mt].reshape(-1,3)*rn.uniform(.86,1.12,(n*n,1)); a=me.color_attributes.new('c','FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[c,np.ones(len(c))].astype('f4').ravel())
@@ -71,11 +74,24 @@ for kind,x,y,z,yaw,s,tint in J['props']:
         k='disk'+tint
         if k not in bpy.data.materials: m=bpy.data.materials.new(k); nt=m.node_tree; L=nt.links.new; o=next(q for q in nt.nodes if q.type=='OUTPUT_MATERIAL'); e=nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value=(*lin([int(tint[i:i+2],16) for i in(0,2,4)]),1); e.inputs[1].default_value=1.3; tr=nt.nodes.new('ShaderNodeBsdfTransparent'); mx=nt.nodes.new('ShaderNodeMixShader'); w=nt.nodes.new('ShaderNodeTexWave'); w.wave_type='RINGS'; w.rings_direction='Z'; w.inputs['Scale'].default_value=.45; w.inputs['Distortion'].default_value=6; tc=nt.nodes.new('ShaderNodeTexCoord'); L(tc.outputs['Object'],w.inputs['Vector']); r=nt.nodes.new('ShaderNodeMapRange'); r.inputs[3].default_value=.25; r.inputs[4].default_value=.85; L(w.outputs[1],r.inputs[0]); L(r.outputs[0],mx.inputs[0]); L(tr.outputs[0],mx.inputs[1]); L(e.outputs[0],mx.inputs[2]); L(mx.outputs[0],o.inputs[0])
         d=put(me,x,y+7.1,z,yaw,1,bpy.data.materials[k]); d.rotation_euler=(math.pi/2,0,yaw)
-rd=random.Random(4)
+rd=random.Random(4); PUT={}
 for sp,x,y,z,yaw,s in J['pets']:
-    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): d=min((c[0] for c in C),key=lambda q:(g2b(x,y,z)-q).length)-g2b(x,y,z); put(pet(sp),x,y,z,yaw or math.atan2(d.x,-d.y)+rd.uniform(-.7,.7),s)
+    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): d=min((c[0] for c in C),key=lambda q:(g2b(x,y,z)-q).length)-g2b(x,y,z); PUT[sp,x,z]=put(pet(sp),x,y,z,yaw or math.atan2(d.x,-d.y)+rd.uniform(-.7,.7),s)
 w=bpy.data.worlds.new('w'); sc.world=w; nt=w.node_tree; bg=next(x for x in nt.nodes if x.type=='BACKGROUND'); tc=nt.nodes.new('ShaderNodeTexCoord'); s=nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'],s.inputs[0]); cr=nt.nodes.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].color=(*[x**2.2 for x in M[3]],1); cr.color_ramp.elements[0].position=.02; cr.color_ramp.elements[1].color=(*[x**2.2 for x in M[4]],1); cr.color_ramp.elements[1].position=.5; nt.links.new(s.outputs[2],cr.inputs[0]); nt.links.new(cr.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=M[5]
 l=bpy.data.lights.new('s','SUN'); l.energy=M[1]; l.color=M[2]; l.angle=.03; o=bpy.data.objects.new('s',l); o.rotation_euler=(math.radians(90-M[0][0]),0,math.radians(M[0][1])); sc.collection.objects.link(o)
 sc.render.engine='CYCLES'; sc.cycles.samples=int(os.environ.get('SPP',12)); sc.cycles.max_bounces=3; sc.cycles.transparent_max_bounces=4; sc.cycles.use_denoising=True; sc.view_settings.view_transform='Standard'; sc.render.resolution_x,sc.render.resolution_y=int(PX),int(PY); sc.render.image_settings.file_format='JPEG'; sc.render.image_settings.quality=92; sc.render.use_persistent_data=True
+bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); sun=o.matrix_world.to_3x3()@Vector((0,0,1)); sun=Vector((sun.x,sun.y,0)).normalized()
+for i,(q,hg) in AUTO.items():      # чистый вид на существо, по возможности со стороны солнца
+    t=C[i][1]; best=None; me=PUT[q[0],q[1],q[3]]
+    for a in range(48):
+        for far in (2.6,3.2):
+            for up in (.12,.35):
+                d=Vector((math.cos(a*math.pi/24),math.sin(a*math.pi/24),up)); p=t+d*far*hg; side=Vector((-d.y,d.x,0)); free=0
+                for x,z in ((0,0),(.5,0),(-.5,0),(0,.4),(0,-.35),(.9,.1),(-.9,.1)):
+                    e=t+side*x*hg+Vector((0,0,z*hg)); v=e-p; hit=sc.ray_cast(dg,p,v.normalized(),distance=v.length-hg*.55); free+=not hit[0]
+                if sc.ray_cast(dg,p,Vector((0,0,-1)),distance=1.6)[0] or sc.ray_cast(dg,p+Vector((0,0,40)),Vector((0,0,-1)),distance=39)[0]: free-=2
+                w=free+1.6*(Vector((d.x,d.y,0)).normalized().dot(sun))-abs(up-.12)
+                if best is None or w>best[0]: best=(w,p,d,free)
+    C[i]=(best[1],t,C[i][2]); d=best[2]; me.rotation_euler=(0,0,math.atan2(d.x,-d.y)+(.55 if i%2 else -.55)); print('ракурс',q[0],'чистых лучей',best[3],'из 7')
 cam=bpy.data.cameras.new('c'); cam.clip_end=4000; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); sc.camera=co
 for i,(p,t,lens) in enumerate(C): cam.lens=lens; co.location=p; co.rotation_euler=(t-p).to_track_quat('-Z','Y').to_euler(); sc.render.filepath=os.path.abspath(out.replace('.jpg',f'{i}.jpg') if len(C)>1 else out); bpy.ops.render.render(write_still=True)
