@@ -192,6 +192,60 @@ local function wild(id: string, species: string, level: number, x: number, z: nu
 	table.insert(spawns, spawn)
 end
 
+-- Ровно, сухо, рядом нет предметов и других существ.
+local function clear(id: string, x: number, z: number, slope: number): boolean
+	local at = Land.islands[id]
+	x, z = at.x + x, at.z + z
+	local y = Land.height(x, z)
+	if y < 1 or Land.burns(id, x, z) then
+		return false
+	end
+	for angle = 0, 7 do
+		if math.abs(Land.height(x + 4 * math.cos(angle * math.pi / 4), z + 4 * math.sin(angle * math.pi / 4)) - y) > slope then
+			return false
+		end
+	end
+	for _, prop in props do
+		if (prop.x - x) ^ 2 + (prop.z - z) ^ 2 < 49 then
+			return false
+		end
+	end
+	for _, spawn in spawns do
+		if (spawn.x - x) ^ 2 + (spawn.z - z) ^ 2 < 256 then
+			return false
+		end
+	end
+	return true
+end
+
+-- Сбоку от дороги: чем дальше от портала (part от 0 до 1), тем выше уровень. side: 1 или -1, с какой стороны искать место.
+local function besideRoad(id: string, species: string, part: number, side: number)
+	local location = Data.location(id)
+	local x, z = Land.pathAt(id, part)
+	local ahead, along = Land.pathAt(id, part + 0.02)
+	local long = math.sqrt((ahead - x) ^ 2 + (along - z) ^ 2) * side
+	local level = math.floor(location.min + (location.max - location.min) * part + 0.5)
+	for slope = 2.5, 5, 1.25 do -- в горах ровного места может не быть
+		for out = 16, 48, 4 do
+			for _, way in { out, -out } do
+				local px, pz = x - (along - z) / long * way, z + (ahead - x) / long * way
+				if clear(id, px, pz, slope) then
+					wild(id, species, level, px, pz)
+					return
+				end
+			end
+		end
+	end
+	error(`{id}: у дороги нет места для {species}`)
+end
+
+-- По трое каждого вида вдоль всей дороги, то слева, то справа.
+local function roadside(id: string, list: { string })
+	for order = 1, 3 * #list do
+		besideRoad(id, list[(order - 1) % #list + 1], 0.03 + 0.91 * order / (3 * #list), if order % 2 == 0 then 1 else -1)
+	end
+end
+
 do -- площадь
 	add(props, "Square", "Fountain", 0, 0)
 	for index, species in Data.starters do
@@ -280,6 +334,8 @@ do -- Зелёные холмы
 	wild(id, "GoblinRaider", 8, outpost[1] + 6, outpost[2] - 3)
 	wild(id, "ForestSpirit", 9, 44, -108)
 	wild(id, "CelestialStag", 8, hill[1], hill[2], { rare = true })
+	roadside(id, { "Owlbear", "KoboldMiner", "RiverDrake", "RuneRhino" })
+	wild(id, "Sabertooth", 9, 110, -15, { rare = true })
 	wild(id, "MossBoar", 10, arena[1], arena[2] - 6, { guardian = true })
 end
 
@@ -347,6 +403,8 @@ do -- Старый лес
 	wild(id, "Treant", 22, -58, -118)
 	wild(id, "SwampShaman", 20, -30, -70)
 	wild(id, "FairyGuard", 20, circle[1], circle[2], { rare = true })
+	roadside(id, { "Werewolf", "RavenPriest", "Basilisk", "Hydra" })
+	wild(id, "Kitsune", 22, -165, -65, { rare = true })
 	wild(id, "Leshy", 25, arena[1], arena[2] - 6, { guardian = true })
 end
 
@@ -412,6 +470,8 @@ do -- Забытые руины
 	wild(id, "Gargoyle", 42, -68, -132)
 	wild(id, "SkeletonGuard", 40, 34, -52)
 	wild(id, "Sphinx", 38, watch[1], watch[2], { rare = true })
+	roadside(id, { "AnubisGuard", "Lich", "Manticore", "AbyssGuardian" })
+	wild(id, "Qilin", 40, 90, -80, { rare = true })
 	wild(id, "BoneDragon", 45, arena[1], arena[2] - 8, { guardian = true })
 end
 
@@ -489,6 +549,8 @@ do -- Огненные горы
 	wild(id, "Cerberus", 67, -74, -146)
 	wild(id, "Minotaur", 64, -40, -96)
 	wild(id, "Phoenix", 62, nest[1], nest[2] + 8, { rare = true })
+	roadside(id, { "OrcWarlord", "OniWarlord", "Behemoth", "Nightmare" })
+	wild(id, "Wyvern", 66, 150, -90, { rare = true })
 	wild(id, "FlameLord", 70, arena[1], arena[2] - 6, { guardian = true })
 end
 
@@ -571,6 +633,8 @@ do -- Небесный предел
 	wild(id, "WingedGuard", 90, watch[1] + 10, watch[2] + 7)
 	wild(id, "WingedGuard", 96, 34, -108)
 	wild(id, "MoonUnicorn", 90, moon[1], moon[2], { rare = true })
+	roadside(id, { "Thunderbird", "FrostBear", "DeathKnight", "DragonTurtle" })
+	wild(id, "StormTitan", 96, 60, -65, { rare = true })
 	wild(id, "SkyDragon", 100, arena[1], arena[2] - 6, { guardian = true })
 end
 

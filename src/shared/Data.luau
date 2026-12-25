@@ -567,6 +567,406 @@ Data.species = {
 			{ name = "Трескучий мороз", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
 		),
 	},
+	Owlbear = {
+		name = "Совомедведь",
+		family = "Earth",
+		health = 72,
+		power = 12,
+		speed = 8,
+		about = "Тело медведя, голова совы. Нападает молча и ломает строй.",
+		abilities = kit(
+			{ name = "Удар клювом", power = 1, fx = "slash" },
+			{ name = "Медвежья лапа", power = 0.8, effect = "slow", fx = "slam" },
+			{ name = "Рваные когти", power = 1.2, fx = "slash" },
+			{ name = "Ночной ух", effect = "weaken", fx = "aura" },
+			{ name = "Бурелом", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Гнев чащи", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "storm" }
+		),
+	},
+	KoboldMiner = {
+		name = "Кобольд-рудокоп",
+		family = "Earth",
+		health = 54,
+		power = 12,
+		speed = 11,
+		about = "Живёт в штольнях и не расстаётся с киркой. Ловкий и упрямый.",
+		abilities = kit(
+			{ name = "Удар киркой", power = 1, fx = "slash" },
+			{ name = "Горсть щебня", power = 0.75, effect = "weaken", fx = "rain" },
+			{ name = "Укол жилы", power = 1.2, fx = "slash" },
+			{ name = "Шаг в штольню", effect = "dodge", fx = "aura" },
+			{ name = "Подрыв", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Обвал забоя", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "rain" }
+		),
+	},
+	RiverDrake = {
+		name = "Речной дрейк",
+		family = "Water",
+		health = 57,
+		power = 12.6,
+		speed = 10,
+		about = "Молодой водяной дракон. Прячется в омуте и бьёт хвостом.",
+		abilities = kit(
+			{ name = "Бросок из воды", power = 1, fx = "slash" },
+			{ name = "Струя", power = 0.8, effect = "slow", fx = "bolt" },
+			{ name = "Плавник-лезвие", power = 1.2, fx = "slash" },
+			{ name = "Быстрая вода", effect = "haste", fx = "aura" },
+			{ name = "Водоворот", power = 1.6, cooldown = 2, fx = "storm" },
+			{ name = "Большое половодье", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "rain" }
+		),
+	},
+	RuneRhino = {
+		name = "Рунный носорог",
+		family = "Earth",
+		health = 84,
+		power = 12,
+		speed = 6,
+		about = "Древние руны горят на шкуре. Если разбежался, его не остановить.",
+		abilities = kit(
+			{ name = "Удар рогом", power = 1, fx = "slam" },
+			{ name = "Топот", power = 0.75, effect = "slow", fx = "slam" },
+			{ name = "Таран", power = 1.2, fx = "slam" },
+			{ name = "Руна камня", effect = "shield", fx = "shield" },
+			{ name = "Рунный разлом", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Живая лавина", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "slam" }
+		),
+	},
+	Sabertooth = {
+		name = "Саблезуб",
+		family = "Air",
+		health = 48,
+		power = 13.2,
+		speed = 11,
+		about = "Зверь первых бурь. Между клыками пробегает молния.",
+		abilities = kit(
+			{ name = "Клыки-сабли", power = 1, fx = "slash" },
+			{ name = "Искра в загривке", power = 0.7, effect = "stun", cooldown = 2, fx = "bolt" },
+			{ name = "Прыжок из засады", power = 1.2, fx = "slash" },
+			{ name = "Погоня", effect = "haste", fx = "aura" },
+			{ name = "Громовой рык", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Охота бури", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "storm" }
+		),
+	},
+	Werewolf = {
+		name = "Оборотень",
+		family = "Shadow",
+		health = 57,
+		power = 13.8,
+		speed = 9,
+		about = "Разорвал цепи в первое же полнолуние. Чем дольше бой, тем он злее.",
+		abilities = kit(
+			{ name = "Рывок когтями", power = 1, fx = "slash" },
+			{ name = "Кровавый укус", power = 0.8, drain = 0.5, fx = "slash" },
+			{ name = "Обрывок цепи", power = 1.2, fx = "slash" },
+			{ name = "Вой на луну", effect = "empower", fx = "aura" },
+			{ name = "Прыжок полнолуния", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Лунное безумие", power = 2, accuracy = 0.9, drain = 0.4, cooldown = 3, fx = "storm" }
+		),
+	},
+	RavenPriest = {
+		name = "Жрец воронов",
+		family = "Shadow",
+		health = 51,
+		power = 13.8,
+		speed = 10,
+		about = "Слышит, о чём кричат птицы на поле боя. Платит им чужой силой.",
+		abilities = kit(
+			{ name = "Удар посохом", power = 1, fx = "slam" },
+			{ name = "Дурная примета", power = 0.7, effect = "weaken", fx = "bolt" },
+			{ name = "Аметистовый луч", power = 1.2, fx = "beam" },
+			{ name = "Перья тени", effect = "dodge", fx = "aura" },
+			{ name = "Стая", power = 1.6, cooldown = 2, fx = "rain" },
+			{ name = "Чёрное пророчество", power = 2, accuracy = 0.9, effect = "poison", cooldown = 3, fx = "storm" }
+		),
+	},
+	Basilisk = {
+		name = "Василиск",
+		family = "Earth",
+		health = 72,
+		power = 13.2,
+		speed = 7,
+		about = "От его взгляда тело каменеет. Лучше не смотреть в глаза.",
+		abilities = kit(
+			{ name = "Укус василиска", power = 1, fx = "slash" },
+			{ name = "Ядовитый плевок", power = 0.7, effect = "poison", fx = "bolt" },
+			{ name = "Удар хвостом", power = 1.2, fx = "slam" },
+			{ name = "Тяжёлый взгляд", effect = "slow", fx = "aura" },
+			{ name = "Окаменение", power = 1.4, effect = "stun", cooldown = 3, fx = "beam" },
+			{ name = "Сад камней", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "rain" }
+		),
+	},
+	Hydra = {
+		name = "Гидра",
+		family = "Water",
+		health = 78,
+		power = 13.2,
+		speed = 6,
+		about = "Три головы и ни одной доброй. Раны затягиваются прямо в бою.",
+		abilities = kit(
+			{ name = "Укус трёх голов", power = 1, fx = "slash" },
+			{ name = "Болотный яд", power = 0.7, effect = "poison", fx = "bolt" },
+			{ name = "Хлёст шеями", power = 1.2, fx = "slash" },
+			{ name = "Новая голова", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Тройной поток", power = 1.6, cooldown = 2, fx = "beam" },
+			{ name = "Ярость трёх голов", power = 2, accuracy = 0.9, effect = "poison", cooldown = 3, fx = "storm" }
+		),
+	},
+	Kitsune = {
+		name = "Кицунэ",
+		family = "Fire",
+		health = 48,
+		power = 12,
+		speed = 12,
+		about = "Огненная лиса с веером хвостов. Каждый хвост хранит своё пламя.",
+		abilities = kit(
+			{ name = "Лисий огонь", power = 1, fx = "bolt" },
+			{ name = "Блуждающие огоньки", power = 0.7, effect = "burn", fx = "rain" },
+			{ name = "Росчерк хвостов", power = 1.2, fx = "slash" },
+			{ name = "Морок", effect = "dodge", fx = "aura" },
+			{ name = "Танец хвостов", power = 1.6, cooldown = 2, fx = "storm" },
+			{ name = "Пламя тысячи лет", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "burst" }
+		),
+	},
+	AnubisGuard = {
+		name = "Страж Анубиса",
+		family = "Light",
+		health = 63,
+		power = 12.6,
+		speed = 9,
+		about = "Стоит у врат усыпальницы и взвешивает каждого, кто вошёл.",
+		abilities = kit(
+			{ name = "Удар секирой", power = 1, fx = "slash" },
+			{ name = "Весы суда", power = 0.75, effect = "weaken", fx = "beam" },
+			{ name = "Лунная дуга", power = 1.2, fx = "slash" },
+			{ name = "Печать усыпальницы", effect = "shield", fx = "shield" },
+			{ name = "Приговор", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Врата вечности", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "burst" }
+		),
+	},
+	Lich = {
+		name = "Лич",
+		family = "Shadow",
+		health = 54,
+		power = 15,
+		speed = 8.5,
+		about = "Король, который отказался умирать. Тянет жизнь из живых.",
+		abilities = kit(
+			{ name = "Костяной посох", power = 1, fx = "slam" },
+			{ name = "Могильный холод", power = 0.7, effect = "slow", fx = "bolt" },
+			{ name = "Луч души", power = 1.2, fx = "beam" },
+			{ name = "Жатва", power = 0.9, drain = 0.6, cooldown = 2, fx = "beam" },
+			{ name = "Крик черепа", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Последний указ", power = 2, accuracy = 0.9, effect = "weaken", cooldown = 3, fx = "storm" }
+		),
+	},
+	Manticore = {
+		name = "Мантикора",
+		family = "Fire",
+		health = 57,
+		power = 12.6,
+		speed = 10,
+		about = "Лев, дракон и скорпион в одной шкуре. Жало хуже клыков.",
+		abilities = kit(
+			{ name = "Львиный укус", power = 1, fx = "slash" },
+			{ name = "Жало", power = 0.7, effect = "poison", fx = "slash" },
+			{ name = "Удар с крыла", power = 1.2, fx = "slam" },
+			{ name = "Рык пустыни", effect = "empower", fx = "aura" },
+			{ name = "Раскалённый песок", power = 1.5, effect = "burn", cooldown = 2, fx = "rain" },
+			{ name = "Три зверя", power = 2, accuracy = 0.9, effect = "poison", cooldown = 3, fx = "storm" }
+		),
+	},
+	AbyssGuardian = {
+		name = "Страж бездны",
+		family = "Water",
+		health = 69,
+		power = 12.6,
+		speed = 8,
+		about = "Поднялся из глубины вслед за ушедшим морем. Трезубец помнит шторма.",
+		abilities = kit(
+			{ name = "Удар трезубцем", power = 1, fx = "slash" },
+			{ name = "Давление глубин", power = 0.8, effect = "slow", fx = "bolt" },
+			{ name = "Бросок гарпуна", power = 1.2, fx = "bolt" },
+			{ name = "Чешуя бездны", effect = "shield", fx = "shield" },
+			{ name = "Приливный вал", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Зов глубины", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "storm" }
+		),
+	},
+	Qilin = {
+		name = "Цилинь",
+		family = "Light",
+		health = 60,
+		power = 10.8,
+		speed = 11,
+		about = "Приходит к тем, кому скоро повезёт. Копыта не мнут траву.",
+		abilities = kit(
+			{ name = "Золотое копыто", power = 1, fx = "slam" },
+			{ name = "Нефритовое сияние", power = 0.8, effect = "weaken", fx = "beam" },
+			{ name = "Удар рогами", power = 1.2, fx = "slash" },
+			{ name = "Добрый знак", heal = 1.5, cooldown = 2, fx = "heal" },
+			{ name = "Небесный бег", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Благословение дракона", power = 2, accuracy = 0.9, effect = "haste", cooldown = 3, fx = "storm" }
+		),
+	},
+	OrcWarlord = {
+		name = "Вождь орков",
+		family = "Fire",
+		health = 72,
+		power = 13.2,
+		speed = 7,
+		about = "Доспех раскалён изнутри. Ведёт орду с секирой в руке.",
+		abilities = kit(
+			{ name = "Рубящий удар", power = 1, fx = "slash" },
+			{ name = "Горячая сталь", power = 0.7, effect = "burn", fx = "slash" },
+			{ name = "Раскол щита", power = 1.2, fx = "slam" },
+			{ name = "Боевой клич", effect = "empower", fx = "aura" },
+			{ name = "Удар с плеча", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Поступь орды", power = 2, accuracy = 0.9, effect = "weaken", cooldown = 3, fx = "slam" }
+		),
+	},
+	OniWarlord = {
+		name = "Они-воевода",
+		family = "Fire",
+		health = 66,
+		power = 14.4,
+		speed = 7,
+		about = "Рогатый великан с шипастой палицей. Любит, когда земля дрожит.",
+		abilities = kit(
+			{ name = "Удар палицей", power = 1, fx = "slam" },
+			{ name = "Огненный пинок", power = 0.7, effect = "burn", fx = "slam" },
+			{ name = "Размах канабо", power = 1.2, fx = "slash" },
+			{ name = "Хохот они", effect = "weaken", fx = "aura" },
+			{ name = "Прыжок на врага", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Праздник огня", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
+		),
+	},
+	Behemoth = {
+		name = "Бехемот",
+		family = "Earth",
+		health = 90,
+		power = 12,
+		speed = 5,
+		about = "Гора, которая однажды встала и пошла. Под коркой течёт лава.",
+		abilities = kit(
+			{ name = "Удар кулаком", power = 1, fx = "slam" },
+			{ name = "Тряска", power = 0.75, effect = "slow", fx = "slam" },
+			{ name = "Бросок скалы", power = 1.2, fx = "rain" },
+			{ name = "Каменная корка", effect = "shield", fx = "shield" },
+			{ name = "Два кулака", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Рождение горы", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
+		),
+	},
+	Nightmare = {
+		name = "Конь-кошмар",
+		family = "Shadow",
+		health = 51,
+		power = 12.6,
+		speed = 11,
+		about = "Скачет там, где спят плохо. Грива горит лиловым огнём.",
+		abilities = kit(
+			{ name = "Удар копытом", power = 1, fx = "slam" },
+			{ name = "Дурной сон", power = 0.7, effect = "weaken", fx = "bolt" },
+			{ name = "Лиловый галоп", power = 1.2, fx = "slash" },
+			{ name = "Растаять во тьме", effect = "dodge", fx = "aura" },
+			{ name = "Топот кошмара", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Ночь без рассвета", power = 2, accuracy = 0.9, drain = 0.4, cooldown = 3, fx = "storm" }
+		),
+	},
+	Wyvern = {
+		name = "Виверна",
+		family = "Fire",
+		health = 57,
+		power = 12.6,
+		speed = 10,
+		about = "Гнездится на краю кратера. Падает на добычу, сложив крылья.",
+		abilities = kit(
+			{ name = "Когти виверны", power = 1, fx = "slash" },
+			{ name = "Плевок огнём", power = 0.7, effect = "burn", fx = "bolt" },
+			{ name = "Хвост-плеть", power = 1.2, fx = "slash" },
+			{ name = "Восходящий поток", effect = "haste", fx = "aura" },
+			{ name = "Пике", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Огненный смерч", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "storm" }
+		),
+	},
+	Thunderbird = {
+		name = "Громовая птица",
+		family = "Air",
+		health = 48,
+		power = 13.2,
+		speed = 11,
+		about = "Взмах её крыльев слышно за три острова. Гроза летит следом.",
+		abilities = kit(
+			{ name = "Клюв молнии", power = 1, fx = "slash" },
+			{ name = "Разряд", power = 0.7, effect = "stun", cooldown = 2, fx = "bolt" },
+			{ name = "Железные перья", power = 1.2, fx = "rain" },
+			{ name = "Попутный ветер", effect = "haste", fx = "aura" },
+			{ name = "Раскат грома", power = 1.6, cooldown = 2, fx = "burst" },
+			{ name = "Сердце грозы", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "storm" }
+		),
+	},
+	FrostBear = {
+		name = "Ледяной медведь",
+		family = "Water",
+		health = 78,
+		power = 12,
+		speed = 7,
+		about = "Вырос вместе с ледником. Шерсть давно стала льдом.",
+		abilities = kit(
+			{ name = "Ледяная лапа", power = 1, fx = "slam" },
+			{ name = "Морозный рёв", power = 0.75, effect = "slow", fx = "bolt" },
+			{ name = "Захват", power = 1.2, fx = "slash" },
+			{ name = "Панцирь льда", effect = "shield", fx = "shield" },
+			{ name = "Удар ледника", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Вечная мерзлота", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "rain" }
+		),
+	},
+	DeathKnight = {
+		name = "Рыцарь смерти",
+		family = "Shadow",
+		health = 66,
+		power = 13.2,
+		speed = 8,
+		about = "Служит короне, которой больше нет. Руны на мече ещё светятся.",
+		abilities = kit(
+			{ name = "Рунный меч", power = 1, fx = "slash" },
+			{ name = "Клеймо", power = 0.7, effect = "weaken", fx = "bolt" },
+			{ name = "Похищение сил", power = 1, drain = 0.6, cooldown = 2, fx = "slash" },
+			{ name = "Мёртвая хватка", effect = "slow", fx = "aura" },
+			{ name = "Казнь", power = 1.6, cooldown = 2, fx = "slash" },
+			{ name = "Марш мертвецов", power = 2, accuracy = 0.9, drain = 0.4, cooldown = 3, fx = "storm" }
+		),
+	},
+	DragonTurtle = {
+		name = "Драконья черепаха",
+		family = "Water",
+		health = 96,
+		power = 10.8,
+		speed = 5,
+		about = "Старше самих островов. Говорят, один из них был её панцирем.",
+		abilities = kit(
+			{ name = "Удар клювом", power = 1, fx = "slash" },
+			{ name = "Кипящий пар", power = 0.75, effect = "burn", fx = "beam" },
+			{ name = "Удар панцирем", power = 1.2, fx = "slam" },
+			{ name = "Спрятаться в панцирь", effect = "shield", fx = "shield" },
+			{ name = "Тяжёлая волна", power = 1.6, cooldown = 2, fx = "slam" },
+			{ name = "Дрейф острова", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "burst" }
+		),
+	},
+	StormTitan = {
+		name = "Титан бурь",
+		family = "Light",
+		health = 69,
+		power = 13.8,
+		speed = 7,
+		about = "Куёт молнии на вершине мира. Одна всегда у него в руке.",
+		abilities = kit(
+			{ name = "Копьё-молния", power = 1, fx = "bolt" },
+			{ name = "Слепящий разряд", power = 0.7, effect = "weaken", fx = "beam" },
+			{ name = "Удар рукавицей", power = 1.2, fx = "slam" },
+			{ name = "Небесный доспех", effect = "shield", fx = "shield" },
+			{ name = "Бросок молнии", power = 1.6, cooldown = 2, fx = "bolt" },
+			{ name = "Гнев вершины", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "storm" }
+		),
+	},
 }
 Data.starters = { "AshWolf", "SeaSerpent", "StormGriffin", "StoneGolem" }
 
@@ -577,8 +977,11 @@ Data.locations = {
 		name = "Зелёные холмы",
 		min = 1,
 		max = 10,
-		wild = { "GoblinRaider", "ForestSpirit", "ShadowPanther" },
-		rare = "CelestialStag",
+		wild = {
+			"GoblinRaider", "ForestSpirit", "ShadowPanther",
+			"Owlbear", "KoboldMiner", "RiverDrake", "RuneRhino",
+		},
+		rares = { "CelestialStag", "Sabertooth" },
 		guardian = { species = "MossBoar", level = 10, health = 2.3, abilities = { 1, 2, 3, 4 } },
 	},
 	{
@@ -587,8 +990,11 @@ Data.locations = {
 		min = 10,
 		max = 25,
 		tint = "B98CFF",
-		wild = { "SwampShaman", "ElfRanger", "Treant" },
-		rare = "FairyGuard",
+		wild = {
+			"SwampShaman", "ElfRanger", "Treant",
+			"Werewolf", "RavenPriest", "Basilisk", "Hydra",
+		},
+		rares = { "FairyGuard", "Kitsune" },
 		guardian = { species = "Leshy", level = 25, health = 2.3, abilities = { 1, 2, 3, 4, 5 } },
 	},
 	{
@@ -597,8 +1003,11 @@ Data.locations = {
 		min = 25,
 		max = 45,
 		tint = "FFC46B",
-		wild = { "SkeletonGuard", "Gargoyle", "Djinn" },
-		rare = "Sphinx",
+		wild = {
+			"SkeletonGuard", "Gargoyle", "Djinn",
+			"AnubisGuard", "Lich", "Manticore", "AbyssGuardian",
+		},
+		rares = { "Sphinx", "Qilin" },
 		guardian = { species = "BoneDragon", level = 45, health = 2.45, abilities = { 1, 2, 3, 4, 5 } },
 	},
 	{
@@ -607,8 +1016,11 @@ Data.locations = {
 		min = 45,
 		max = 70,
 		tint = "FF6A3C",
-		wild = { "Minotaur", "Salamander", "Cerberus" },
-		rare = "Phoenix",
+		wild = {
+			"Minotaur", "Salamander", "Cerberus",
+			"OrcWarlord", "OniWarlord", "Behemoth", "Nightmare",
+		},
+		rares = { "Phoenix", "Wyvern" },
 		guardian = { species = "FlameLord", level = 70, health = 2.7, abilities = { 1, 2, 3, 4, 5 } },
 	},
 	{
@@ -617,8 +1029,11 @@ Data.locations = {
 		min = 70,
 		max = 100,
 		tint = "7FD4FF",
-		wild = { "Harpy", "FrostGiant", "WingedGuard" },
-		rare = "MoonUnicorn",
+		wild = {
+			"Harpy", "FrostGiant", "WingedGuard",
+			"Thunderbird", "FrostBear", "DeathKnight", "DragonTurtle",
+		},
+		rares = { "MoonUnicorn", "StormTitan" },
 		guardian = { species = "SkyDragon", level = 100, health = 2.5, abilities = { 1, 2, 3, 4, 5 } },
 	},
 }

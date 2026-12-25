@@ -511,7 +511,9 @@ function openBook()
 		for _, species in location.wild do
 			page(species, `{location.name}\nур. {location.min}–{location.max}`, profile.known[species])
 		end
-		page(location.rare, `{location.name}\nредкое`, profile.known[location.rare])
+		for _, species in location.rares do
+			page(species, `{location.name}\nредкое`, profile.known[species])
+		end
 		page(location.guardian.species, `{location.name}\nхранитель`, profile.guardians[location.id])
 	end
 	for _, event in Data.events do

@@ -22,7 +22,7 @@ def make(n):
     def weights(V,names,H,T):
         from skin import voxel_weights
         o=getattr(cf,'own',None); skin['W']=voxel_weights(cloud,V,names,seg(),{**TORSO,**getattr(cf,'SOFT',{})},getattr(cf,'RES',150),{b:v*K for b,v in getattr(cf,'BIAS',{}).items()},(lambda C,nm,k:o(cf.back(C),nm,k)) if o else None,getattr(cf,'SHARP',())); return skin['W']
-    return dict(BONES=Q.BONES,SMOOTH=0,FALL=Q.FALL,SPEED=Q.SPEED,FPS=30,Q=Q,seg=seg,weights=weights,fix=lambda V,W,names:W,APART=getattr(cf,'APART',lambda p,q: p[:5] in('WingB','WingC') and q[:4]!='Wing'),ANIMS=Q.film(moves,only.split(',') if only else None))
+    return dict(BONES=Q.BONES,SMOOTH=0,FALL=Q.FALL,SPEED=Q.SPEED,FPS=30,Q=Q,seg=seg,weights=weights,fix=lambda V,W,names:W,APART=getattr(cf,'APART',lambda p,q: p[:5] in('WingB','WingC') and q[:4]!='Wing'),JOIN=getattr(cf,'JOIN',lambda p,q: False),ANIMS=Q.film(moves,only.split(',') if only else None))
 def guard(Q,cf,cloud,skip,shape=False):   # точки поверхности по костям: ими проверяем, что тело не уходит под землю
     P=cloud[np.random.default_rng(2).choice(len(cloud),14000)]; N=[n for n in Q.BONES]; d=[]
     for n in N:
@@ -36,7 +36,8 @@ def quad(cf,cloud):   # четвероногий: BODY, F и B в клетках
     o['fall'].update(getattr(cf,'FALLP',{}))
     Q=Beast(B,F,Bk,{'F':sole(cloud,F[3],max(1,1.9*K)),'B':sole(cloud,Bk[3],max(1,1.9*K))},{},(0,0),(0,0),(0,0),0,scap=tuple(cf.to(cf.SCAP)),spring=getattr(cf,'SPRING',{'Tail':(4.2,.7,0,0),'Ear':(8,.7,0,0),'WingB':(6,.6,0,0),'WingC':(4.5,.55,0,0)}),soft=getattr(cf,'SOFTB',{'Spine':(8,.75),'Chest':(6.5,.65),'Neck':(4.6,.55),'Head':(4.4,.5),'Jaw':(8,.6)}),stand=dict(FL=(-.16,0),FR=(.14,0),BL=(.2,0),BR=(-.12,0)),low=.1,**o)
     guard(Q,cf,cloud,('FFoot','FPaw','FLow','BFoot','BPaw','BLow','Tail','Ear','Wing','Mane')); Q.SPEED={'Walk':Q.o['S']/(Q.o['D']*Q.o['T']),'Run':Q.o['RS']/(Q.o['RD']*Q.o['RT'])}; M=MOVES(Q); import extra; W=dict(getattr(cf,'WINGS',{})); S=getattr(cf,'STYLE','')
-    if S=='heads': M=extra.heads(M)
+    if S=='heads': M=extra.heads(M,getattr(cf,'FACE',{}))
+    if S=='fan': M=extra.fan(M,B)
     if hasattr(cf,'GF'): M=extra.calm(M,cf.GF)
     if S=='horns': M=extra.horns(M,*getattr(cf,'HORN',(1,1)))
     if hasattr(cf,'DOWN'): M=extra.down(M,cf.DOWN)

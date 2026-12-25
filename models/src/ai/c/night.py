@@ -16,4 +16,3 @@ SHAPE={'Chest': [((0, -1.7, 4.1), (0, -3.6, 4.4)), ((0, -3.6, 4.4), (0, -4.4, 5.
 MOVE={'T': 1.0, 'S': 2.3, 'D': 0.6, 'lf': 0.6, 'lb': 0.45, 'drop': 0.08, 'RT': 0.5, 'RS': 2.7, 'RD': 0.24, 'rf': 1.1, 'rb': 0.62, 'rdrop': 0.12, 'hop': 0.34, 'flex': 0.5, 'fold': 1.15}
 SPRING={'Tail': (2.6, 0.4, 0.012, 0.08), 'Mane': (3.4, 0.45, 0.012, 0.1), 'Ear': (7, 0.6, 0, 0)}
 GF=0.45
-own=lambda C,n,k: np.where(np.isin(k,[n.index(b) for b in n if b.startswith('Tail')])&(C[:,2]<2.2),n.index('BLowL'),k)

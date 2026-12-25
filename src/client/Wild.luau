@@ -13,7 +13,7 @@ local Layout = require(ReplicatedStorage.Shared.Layout)
 
 local Wild = {}
 
-local SHOW, FORGET = 240, 300 -- ближе показываем, дальше убираем
+local SHOW, FORGET = 170, 210 -- ближе показываем, дальше убираем
 local ROAM = 6
 local NOTICE = 16 -- с этого расстояния существо смотрит на игрока
 

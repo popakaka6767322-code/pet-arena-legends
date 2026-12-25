@@ -278,8 +278,29 @@ end
 
 local building = false -- сетки собираем по одной, чтобы не занять всю память разом
 -- [имя и окрас] = заготовка, общая для всех одинаковых существ или предметов
--- shortcut: заготовки живут до выхода из игры. Если на слабых телефонах не хватит памяти, удалять давно не виденные.
 local library = {}
+local KEEP = 90 -- столько секунд храним заготовку существа, которого нигде не видно
+
+-- Копия заготовки для показа. Пока жива хоть одна, заготовку не выбрасываем.
+local function copy(entry): Model
+	local model = entry.template:Clone()
+	entry.users += 1
+	model.Destroying:Once(function()
+		entry.users -= 1
+		entry.seen = os.clock()
+	end)
+	return model
+end
+
+-- Освобождает память от существ, которых давно не видно.
+local function forget()
+	for key, entry in library do
+		if entry.data.walk and entry.ready and entry.users == 0 and os.clock() - entry.seen > KEEP then
+			entry.template:Destroy()
+			library[key] = nil
+		end
+	end
+end
 
 -- Описание существа или предмета: размеры, кости, сама сетка в виде текста.
 function Creature.data(name: string)
@@ -327,7 +348,7 @@ local function finish(entry, name: string, paint)
 		template = buildShapes(data, paint)
 	end
 	template.Name = name
-	entry.template, entry.skinned, entry.ready = template, ok, true
+	entry.template, entry.skinned, entry.ready, entry.seen = template, ok, true, os.clock()
 end
 
 -- Заготовка. Пока ready ещё false, в ней силуэт.
@@ -335,9 +356,12 @@ local function load(name: string, paintId: string?, rank: number)
 	local key = name .. (paintId or "")
 	local entry = library[key]
 	if not entry then
+		forget()
 		local data = Creature.data(name)
 		entry = {
 			ready = false,
+			users = 0,
+			seen = os.clock(),
 			rank = if data.walk then rank else ITEM, -- походка есть только у существ
 			data = data,
 			clips = {},
@@ -351,7 +375,7 @@ local function load(name: string, paintId: string?, rank: number)
 		end
 		task.spawn(finish, entry, name, if paintId == "Snow" then SNOW else paintId and Shop.find(Data.paints, paintId))
 	end
-	entry.rank = math.min(entry.rank, rank)
+	entry.rank, entry.seen = math.min(entry.rank, rank), os.clock()
 	return entry
 end
 
@@ -362,7 +386,7 @@ local function wait(entry)
 end
 
 local function pose(entry, at: CFrame, tint: Color3?): Model
-	local model = entry.template:Clone()
+	local model = copy(entry)
 	for _, part in model:GetChildren() do
 		if entry.skinned then
 			part:PivotTo(at)
@@ -406,7 +430,7 @@ local function dress(self, entry)
 	if self.model then
 		self.model:Destroy()
 	end
-	local model = entry.template:Clone()
+	local model = copy(entry)
 	self.entry, self.model, self.skinned = entry, model, entry.skinned
 	self.parts, self.bones = {}, {}
 	for _, part in model:GetChildren() do

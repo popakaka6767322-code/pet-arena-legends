@@ -68,7 +68,7 @@ function Daily.gift(profile)
 	end
 	daily.gift = true
 	local location = farthest(profile)
-	return Pets.new(location.rare, 3, location.min)
+	return Pets.new(location.rares[math.random(#location.rares)], 3, location.min)
 end
 
 return Daily

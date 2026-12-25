@@ -388,7 +388,7 @@ for index, location in Data.locations do
 	if following then
 		eq(Pets.unlocked(profile, following.id), true, following.id .. ": открыта победой")
 	end
-	for _, name in { location.rare, location.guardian.species, table.unpack(location.wild) } do
+	for _, name in table.move(location.rares, 1, #location.rares, #location.wild + 2, { location.guardian.species, table.unpack(location.wild) }) do
 		assert(Data.species[name], `{location.id}: нет вида {name}`)
 		assert(not homes[name] and not Data.species[name].starter, name .. ": живёт в двух местах")
 		homes[name] = location.id

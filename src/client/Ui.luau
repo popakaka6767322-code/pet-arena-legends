@@ -140,6 +140,7 @@ function Ui.portrait(species: string, props, parent, paint: string?): ViewportFr
 			ghost.Parent = world
 		end)
 		if not view.Parent then
+			model:Destroy()
 			return -- окно уже закрыли
 		end
 		if draft then

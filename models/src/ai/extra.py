@@ -50,17 +50,31 @@ def down(M,k):   # короткая шея или тяжёлая голова: �
             return (L,*r[1:])
         return g
     return {n:(s,put(f) if n not in LOOP else f) for n,(s,f) in M.items()}
-def heads(M):   # боковые головы цербера живут сами: повторяют главную с опозданием и смотрят в свои стороны
+def heads(M,face={}):   # боковые головы цербера живут сами: повторяют главную с опозданием и смотрят в свои стороны; face: куда смотрит морда (x, y), если не вперёд
+    def turn(v,q): d=face.get(q,(0,-1)); v=A(*v); return A(-d[1]*v[0]-d[0]*v[1],d[0]*v[0]-d[1]*v[1],v[2])
     def put(kind,s,f):
         loop=kind in LOOP
         def g(t):
             r=f(t); L=dict(r[0])
             for q,d,x in (('L',.055,1),('R',.1,-1)):
                 o=f((t-d)%1 if loop else max(0,min(1,(t-d)/(1-d))))[0]; n,h=A(*(*np.atleast_1d(o.get('Neck',0)),0,0)[:3]),A(*(*np.atleast_1d(o.get('Head',0)),0,0)[:3]); w=1 if loop else 4*t*(1-t)
-                L['SNeck'+q]=tuple(n*A(.8,.5,.55)+A(3*sin(tau*(3*t+d*3)),0,x*(4+6*sin(tau*(t+d*4))))*w); L['SHead'+q]=tuple(h*A(.8,.6,.55)+A(3*sin(tau*(2*t+d*5)),0,x*(3+9*sin(tau*(2*t+d*2))))*w); L['SJaw'+q]=np.atleast_1d(o.get('Jaw',0))[0]*.9+(5*max(0,sin(tau*(4*t+d*6)))*w)
+                L['SNeck'+q]=tuple(turn(n*A(.8,.5,.55)+A(3*sin(tau*(3*t+d*3)),0,x*(4+6*sin(tau*(t+d*4))))*w,q)); L['SHead'+q]=tuple(turn(h*A(.8,.6,.55)+A(3*sin(tau*(2*t+d*5)),0,x*(3+9*sin(tau*(2*t+d*2))))*w,q)); j=np.atleast_1d(o.get('Jaw',0))[0]*.9+(5*max(0,sin(tau*(4*t+d*6)))*w); L['SJaw'+q]=tuple(turn((j,0,0),q)) if q in face else j
             return (L,*r[1:])
         return g
     return {k:(s,put(k,s,f)) for k,(s,f) in M.items()}
+def fan(M,B):   # девять хвостов веером: в покое волна, на бегу ложатся назад, в деле раскрываются
+    T=[(n,*(lambda d: d/np.hypot(*d))(A(t[0]-h[0],t[2]-h[2]))) for n,(p,h,t) in B.items() if n[:4]=='Tail' and n[4] in 'ABCDEM' and n[-1]=='1']
+    def put(kind,f):
+        def g(t):
+            r=f(t); L=dict(r[0]); k=lambda ts,*v: flow(t,ts,v); T9=(0,.16,.27,.38,.45,.56,.70,.84,1)
+            for i,(n,x,z) in enumerate(T):
+                p=.09*i; s=1 if x>=0 else -1; wv=lambda m=1: sin(tau*(m*t-p))
+                back,roll=dict(Idle=lambda:(3+7*wv(),5*sin(tau*(t-p-.2))),Walk=lambda:(12+6*wv(2),4*sin(tau*(2*t-p))),Run=lambda:(40+9*wv(),3*wv()),Attack=lambda:(k(T9,0,-10,-16,8,30,34,18,4,0),k(T9,0,6,10,0,-6,-8,-4,0,0)*s),Hit=lambda:(k((0,.15,.4,1),0,26,14,0),0),Faint=lambda:(k((0,.3,.6,1),0,-10,34,40),k((0,.4,1),0,0,-10)*s)).get(kind,lambda:(-16*env(t,.06,.36,.72,1)+2.5*sin(tau*9*t+i)*env(t,.3,.4,.7,.85),8*s*env(t,.06,.36,.72,1)))()
+                if n[4] in 'DM' and kind!='Faint': back,roll=.6*abs(back)+env(t,.06,.36,.72,1)*7*(kind in('Buff','Cast','Ultimate')),.4*roll      # нижние хвосты не уходят под землю, когда зверь приседает
+                L[n]=(-z*back,roll,x*back); L[n[:-1]+'2']=(-z*back*.45,roll*.6,x*back*.45)
+            return (L,*r[1:])
+        return g
+    return {k:(s,put(k,f)) for k,(s,f) in M.items()}
 def moth(M):   # четыре жёстких крыла бабочки: частый мелкий взмах, в деле раскрываются шире
     hz=dict(Idle=2.9,Walk=3.6,Run=5.)
     def put(kind,sec,f):

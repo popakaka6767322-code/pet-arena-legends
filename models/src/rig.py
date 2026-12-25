@@ -25,7 +25,7 @@ def fix(V,W,names):
     return W
 up=lambda n: [n]+(up(a.BONES[n][0]) if a.BONES[n][0] else [])
 def hop(p,q): x,y=up(p),up(q); k=next(i for i in x if i in y); return x.index(k)+y.index(k)
-APART=getattr(a,'APART',lambda p,q: False); FAR=np.array([[hop(p,q)>=5 or APART(p,q) or APART(q,p) for q in names] for p in names])      # кости, между которыми пять и больше суставов: их части тела просто соприкоснулись
+APART=getattr(a,'APART',lambda p,q: False); JOIN=getattr(a,'JOIN',lambda p,q: False); FAR=np.array([[(hop(p,q)>=5 or APART(p,q) or APART(q,p)) and not (JOIN(p,q) or JOIN(q,p)) for q in names] for p in names])      # кости, между которыми пять и больше суставов: их части тела просто соприкоснулись
 def split(o,L):                # разрезаем слипшееся: кулак и бедро, пальцы двух лап
     import bmesh
     b=bmesh.new(); b.from_mesh(o.data); b.verts.ensure_lookup_table(); f=[f for f in b.faces if any(FAR[L[p.index],L[q.index]] for p in f.verts for q in f.verts)]
@@ -35,7 +35,7 @@ def split(o,L):                # разрезаем слипшееся: кула
 L=fix(V,W,names).argmax(1); E=E[~FAR[L[E[:,0]],L[E[:,1]]]]; deg=np.maximum(np.bincount(E.ravel(),minlength=len(V)),1)[:,None]
 for _ in range(a.SMOOTH):      # сглаживаем веса по сетке, чтобы сгибы не ломались
     S=np.zeros_like(W); np.add.at(S,E[:,0],W[E[:,1]]); np.add.at(S,E[:,1],W[E[:,0]]); W=.5*W+.5*S/deg
-W=fix(V,W,names); W=top4(W)
+W=fix(V,W,names); W=np.where(FAR[W.argmax(1)],0,W); W=top4(W/W.sum(1,keepdims=True))      # соседняя, но чужая часть (кулак у бедра) не тянет за собой
 def parts(o):                  # отдельные кусочки сетки
     p=np.arange(len(o.data.vertices)); e=np.array([e.vertices for e in o.data.edges])
     while True:
