@@ -115,8 +115,13 @@ function Ui.familyColor(family: string): Color3
 	return Color3.fromHex(Data.families[family].color):Lerp(Color3.new(), 0.25)
 end
 
+-- Имя, звезда за каждое пробуждение и уровень.
+function Ui.title(pet): string
+	return `{Data.species[pet.species].name}{string.rep("★", pet.stage or 0)}, ур. {pet.level}`
+end
+
 -- Картинка существа для карточки.
-function Ui.portrait(species: string, props, parent, paint: string?): ViewportFrame
+function Ui.portrait(species: string, props, parent, paint: string?, stage: number?): ViewportFrame
 	local view = Ui.make("ViewportFrame", {
 		BackgroundTransparency = 1,
 		Ambient = Color3.fromRGB(170, 170, 190),
@@ -129,7 +134,7 @@ function Ui.portrait(species: string, props, parent, paint: string?): ViewportFr
 	view.Parent = parent
 	task.spawn(function()
 		local world = Ui.make("WorldModel", {}, view)
-		local height = Creature.data(species).height
+		local height = Creature.data(species).height * Creature.scale(stage)
 		local camera = Ui.make("Camera", { FieldOfView = 30 }, view)
 		local look = Vector3.new(0, height * 0.52, 0)
 		camera.CFrame = CFrame.lookAt(look + Vector3.new(-0.55, 0.18, -0.85).Unit * height * 2.5, look)
@@ -138,7 +143,7 @@ function Ui.portrait(species: string, props, parent, paint: string?): ViewportFr
 		local model = Creature.still(species, CFrame.new(), nil, paint, function(ghost)
 			draft = ghost
 			ghost.Parent = world
-		end)
+		end, stage)
 		if not view.Parent then
 			model:Destroy()
 			return -- окно уже закрыли

@@ -151,11 +151,11 @@ tabs["Окрасы"] = function(profile, page)
 	local pet = Pets.find(profile, petId)
 	local paint = Shop.find(Data.paints, paintId)
 
-	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.08, 0), Size = UDim2.fromScale(0.3, 0.8) }, page, paintId)
+	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.08, 0), Size = UDim2.fromScale(0.3, 0.8) }, page, paintId, pet.stage)
 	Ui.text({
 		Position = UDim2.fromScale(0.02, 0.8),
 		Size = UDim2.fromScale(0.42, 0.18),
-		Text = `{Data.species[pet.species].name}, ур. {pet.level}\nСейчас: {if pet.paint then Shop.find(Data.paints, pet.paint).name else "родной цвет"}`,
+		Text = `{Ui.title(pet)}\nСейчас: {if pet.paint then Shop.find(Data.paints, pet.paint).name else "родной цвет"}`,
 	}, 15, page)
 	for index, words in { "<", ">" } do
 		Ui.click({

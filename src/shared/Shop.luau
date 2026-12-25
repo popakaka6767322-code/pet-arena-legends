@@ -1,4 +1,4 @@
--- Покупки за монеты и выдача купленного за Robux. Товары в Data. Силу здесь не продают. Без Roblox API.
+-- Покупки за монеты и выдача купленного за Robux. Товары в Data. За Robux силу не продают. Без Roblox API.
 -- Функции получают данные от клиента и не доверяют им: возвращают false и ничего не меняют.
 local Data = require("./Data")
 local Pets = require("./Pets")
@@ -74,6 +74,18 @@ function Shop.paint(profile, petId, id, flask: boolean?): boolean
 		pet.flask = true
 	end
 	pet.paint = item.id
+	return true
+end
+
+-- Следующее пробуждение существа за монеты, заработанные в боях.
+function Shop.awaken(profile, petId): boolean
+	local pet = Pets.find(profile, petId)
+	local stage = pet and (pet.stage or 0) + 1
+	local item = Data.awakenings[stage]
+	if not item or pet.level < item.level or not pay(profile, item.price) then
+		return false
+	end
+	pet.stage = stage
 	return true
 end
 

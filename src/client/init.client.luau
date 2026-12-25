@@ -262,6 +262,63 @@ local title: TextLabel? = nil
 local chips: Frame? = nil
 local filter: { family: string?, rarity: number? } = {} -- что показывать в коллекции, пусто: всё
 
+local openPets
+local waking = nil -- существо, пробуждения которого ждём от сервера
+
+-- Окно пробуждения: каким существо станет, что получит и сколько это стоит.
+local function openAwakening(pet)
+	local species, stage = Data.species[pet.species], (pet.stage or 0) + 1
+	local item, best = Data.awakenings[stage], species.abilities[6]
+	local after = table.clone(pet)
+	after.stage = stage
+	local now, later = Pets.stats(pet), Pets.stats(after)
+	local frame = openWindow(UDim2.fromScale(0.86, 0.9), openPets)
+	Ui.text({
+		Position = UDim2.fromScale(0.04, 0.03),
+		Size = UDim2.new(0.92, -50, 0.1, 0),
+		Text = `{species.name}: пробуждение {stage} из {#Data.awakenings}`,
+		TextColor3 = Ui.gold,
+	}, 26, frame)
+	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.04, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, pet.paint, pet.stage)
+	Ui.text({ Position = UDim2.fromScale(0.45, 0.28), Size = UDim2.fromScale(0.1, 0.14), Text = "→", TextColor3 = Ui.gold }, 50, frame)
+	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.56, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, pet.paint, stage)
+	local lines = {
+		`Здоровье {now.health} → {later.health}, Сила {now.power} → {later.power}`,
+		if item.best > 1
+			then `Особая способность «{best.name}» сильнее на {math.round(item.best * 100 - 100)}%`
+			elseif Pets.open(pet, 6) then `Особая способность «{best.name}» уже открыта`
+			else `Особая способность «{best.name}» откроется сразу, а не на {best.level} уровне`,
+	}
+	for index, line in { lines[1], lines[2], "Существо станет крупнее, ярче и обрастёт кристаллами своей стихии" } do
+		Ui.text({
+			Position = UDim2.fromScale(0.04, 0.5 + index * 0.08),
+			Size = UDim2.fromScale(0.92, 0.07),
+			Text = line,
+			TextColor3 = if index == 3 then Ui.muted else Ui.white,
+		}, 18, frame)
+	end
+	local ripe, rich = pet.level >= item.level, profile.coins >= item.price
+	Ui.click({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 0.97),
+		Size = UDim2.fromScale(0.6, 0.14),
+		BackgroundColor3 = Ui.green,
+		Text = if not ripe
+			then `Нужен {item.level} уровень, сейчас {pet.level}`
+			elseif not rich then `Нужно {item.price} монет, у вас {profile.coins}`
+			else `Пробудить за {item.price} монет`,
+	}, 22, frame, if ripe and rich
+		then function()
+			local gift = if item.best > 1
+				then lines[2]
+				elseif Pets.open(pet, 6) then "Кристаллы стихии проросли сквозь тело"
+				else `Способность «{best.name}» открыта: выберите её в окне «Существа»`
+			waking = { pet = pet, lines = { "Пробуждение!", lines[1], gift } }
+			ProfileEvent:FireServer("awaken", pet.id)
+		end
+		else nil)
+end
+
 local function drawPet(pet, order: number, parent)
 	local species = Data.species[pet.species]
 	local rarity = Data.rarities[pet.rarity]
@@ -277,18 +334,31 @@ local function drawPet(pet, order: number, parent)
 	if inTeam then
 		Ui.border(card, Ui.green)
 	end
-	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card, pet.paint)
+	local next = Data.awakenings[(pet.stage or 0) + 1]
+	local room = if next then -354 else -262 -- место справа под кнопки
+	if next then
+		Ui.click({
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -160, 0, 8),
+			Size = UDim2.fromOffset(86, 40),
+			BackgroundColor3 = if pet.level >= next.level then Ui.gold:Lerp(Color3.new(), 0.35) else Ui.button,
+			Text = "Пробудить",
+		}, 14, card, function()
+			openAwakening(pet)
+		end)
+	end
+	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card, pet.paint, pet.stage)
 	Ui.text({
 		Position = UDim2.fromOffset(102, 6),
-		Size = UDim2.new(1, -262, 0, 22),
-		Text = `{species.name}, ур. {pet.level}. {Data.families[species.family].name}, редкость {rarity.name}`,
+		Size = UDim2.new(1, room, 0, 22),
+		Text = `{Ui.title(pet)}. {Data.families[species.family].name}, редкость {rarity.name}`,
 		TextColor3 = Color3.fromHex(rarity.color),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 16, card)
 	local xp = if pet.level < Data.maxLevel then `, опыт {pet.xp}/{Pets.xpToNext(pet.level)}` else ""
 	Ui.text({
 		Position = UDim2.fromOffset(102, 30),
-		Size = UDim2.new(1, -262, 0, 18),
+		Size = UDim2.new(1, room, 0, 18),
 		Text = `Здоровье {stats.health}, Сила {stats.power}, Скорость {stats.speed}{xp}`,
 		TextColor3 = Ui.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -333,7 +403,7 @@ local function drawPet(pet, order: number, parent)
 	}, row)
 	for index, ability in species.abilities do
 		local chosen = table.find(pet.abilities, index) ~= nil
-		local open = ability.level <= pet.level
+		local open = Pets.open(pet, index)
 		Ui.click(
 			{
 				LayoutOrder = index,
@@ -422,7 +492,7 @@ local function menuButton(order: number, words: string, onClick: () -> ()): Text
 	return button
 end
 
-local petsButton = menuButton(1, "Существа", function()
+function openPets()
 	local frame = openWindow(UDim2.fromScale(0.94, 0.94))
 	title = Ui.text({
 		Position = UDim2.fromOffset(16, 8),
@@ -450,7 +520,8 @@ local petsButton = menuButton(1, "Существа", function()
 	}, frame)
 	Ui.make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 	drawPets()
-end)
+end
+local petsButton = menuButton(1, "Существа", openPets)
 
 -- Книга существ: кто уже пойман, а кого и где ещё искать
 
@@ -615,7 +686,7 @@ local function drawArena()
 		Ui.portrait(team[index].species, {
 			Position = UDim2.fromScale((index - 1) * 0.16, 0),
 			Size = UDim2.fromScale(0.16, 0.5),
-		}, page, team[index].paint)
+		}, page, team[index].paint, team[index].stage)
 	end
 	local level, others = Match.level(team), 0
 	for _, player in Players:GetPlayers() do
@@ -779,6 +850,11 @@ ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, a
 		return
 	end
 	profile = newProfile
+	local woken = waking and Pets.find(profile, waking.pet.id)
+	if woken and woken.stage ~= waking.pet.stage then
+		task.spawn(Fight.awaken, woken, waking.lines)
+	end
+	waking = nil
 	petsButton.Text = if saves then "Существа" else "Существа (без сохранения)"
 	Scenery.setProfile(profile)
 	refreshGoal()

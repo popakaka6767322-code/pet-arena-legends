@@ -6,9 +6,11 @@ local Pets = {}
 function Pets.stats(pet)
 	local species = Data.species[pet.species]
 	local mul = (1 + 0.05 * (pet.level - 1)) * Data.rarities[pet.rarity].mul
+	local awake = Data.awakenings[pet.stage]
+	local more = if awake then awake.stats else 1
 	return {
-		health = math.round(species.health * mul),
-		power = math.round(species.power * mul),
+		health = math.round(species.health * mul * more),
+		power = math.round(species.power * mul * more),
 		speed = math.round(species.speed * mul),
 	}
 end
@@ -26,12 +28,18 @@ function Pets.xpToNext(level: number): number
 	return math.round(Pets.xpForWin(level) * (1 + level / 10))
 end
 
+-- Открыта ли способность. Особую (шестую) раньше срока открывает пробуждение.
+function Pets.open(pet, index: number): boolean
+	local ability = Data.species[pet.species].abilities[index]
+	return ability ~= nil and (ability.level <= pet.level or (index == 6 and pet.stage ~= nil))
+end
+
 local function fillLoadout(pet)
-	for index, ability in Data.species[pet.species].abilities do
+	for index in Data.species[pet.species].abilities do
 		if #pet.abilities >= Data.loadoutSize then
 			return
 		end
-		if ability.level <= pet.level and not table.find(pet.abilities, index) then
+		if Pets.open(pet, index) and not table.find(pet.abilities, index) then
 			table.insert(pet.abilities, index)
 		end
 	end
@@ -166,7 +174,7 @@ function Pets.toggleAbility(profile, id, index)
 				return
 			end
 		end
-	elseif #pet.abilities < Data.loadoutSize and abilities[index] and abilities[index].level <= pet.level then
+	elseif #pet.abilities < Data.loadoutSize and Pets.open(pet, index) then
 		table.insert(pet.abilities, index)
 	end
 end

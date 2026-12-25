@@ -1044,6 +1044,13 @@ Data.events = {
 	{ id = "Winter", name = "Праздник Мороза", from = 1215, to = 228, dates = "15.12 – 28.02", last = "28 февраля", species = "Moroz", need = 30 },
 }
 
+-- Пробуждение: с какого уровня, сколько монет, во сколько раз больше здоровье и сила, сильнее особая способность
+-- и крупнее само существо. Первое сразу открывает особую способность.
+Data.awakenings = {
+	{ level = 30, price = 1000, stats = 1.05, best = 1, size = 1.1 },
+	{ level = 75, price = 4000, stats = 1.1, best = 1.3, size = 1.2 },
+}
+
 function Data.location(id: string)
 	for index, location in Data.locations do
 		if location.id == id then

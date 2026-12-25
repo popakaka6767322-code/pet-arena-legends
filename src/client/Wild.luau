@@ -163,7 +163,8 @@ local companions = {} -- [Player] = { look, creature }
 
 local function stepCompanion(player: Player, dt: number)
 	local species, paint, aura = player:GetAttribute("Companion"), player:GetAttribute("Paint"), player:GetAttribute("Aura")
-	local look = `{species} {paint} {aura}`
+	local stage = player:GetAttribute("Stage")
+	local look = `{species} {paint} {aura} {stage}`
 	local entry = companions[player]
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if entry and (entry.look ~= look or not root) then
@@ -176,7 +177,7 @@ local function stepCompanion(player: Player, dt: number)
 	local side = root.CFrame * CFrame.new(4.5, 0, 3.5)
 	if not entry then
 		local at = CFrame.new(side.X, ground(side.X, side.Z, root.Position.Y), side.Z)
-		entry = { look = look, creature = Creature.new(species, at * root.CFrame.Rotation, folder, paint) }
+		entry = { look = look, creature = Creature.new(species, at * root.CFrame.Rotation, folder, paint, stage) }
 		Effects.aura(entry.creature, aura)
 		companions[player] = entry
 	end

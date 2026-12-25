@@ -79,8 +79,9 @@ local Effects = load(G .. "client/Effects.luau", { game = game, require = req, s
 
 local c = string.split(cam, ",") for i, v in c do c[i] = tonumber(v) end
 proxies.Workspace.CurrentCamera = { CFrame = CF.lookAt(V3.new(c[1], c[2], c[3]), V3.new(c[4], c[5], c[6])) }
-local function creature(species, side, gap)
+local function creature(species, side, size)
 	local text = fs.readFile(G .. "shared/Creatures/" .. species .. ".luau") local h, f = text:match("height = ([%d.]+), front = ([%d.]+)")
+	size = size or 1 h *= size f *= size
 	local x = math.max(7, tonumber(f) + 3.5) * side
 	local moves = req({ path = G .. "shared/Moves/" .. species .. ".luau" })
 	local self = { front = tonumber(f), entry = { data = { front = tonumber(f) } }, clip = "Idle", began = -side * 0.7 - 1, speed = 1, cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
@@ -100,7 +101,7 @@ local one, two = creature(A, -1), creature(B, 1)
 Effects.ready() all = {} -- файлы читаем до старта: чтение уступает время настоящим часам
 local HIT = 0
 local CLIPS = { slash = "Attack", slam = "Attack", aura = "Buff", heal = "Buff", shield = "Buff" }
-local over = if fx == "film" then 60 else SECONDS
+local over = if fx == "film" or fx == "awaken" then 60 else SECONDS
 local function slide(who, to, seconds)
 	local from, began = who.cframe, now
 	repeat
@@ -141,7 +142,25 @@ if fx == "film" then task.defer(function()
 	end
 	over = now
 end) end
-if fx ~= "film" then task.defer(function()
+if fx == "awaken" then -- A и B: одно существо до и после, best: «размер до, размер после»
+	local sizes = string.split(best, ":")
+	one, two = creature(A, 0, tonumber(sizes[1])), creature(A, 0, tonumber(sizes[2]))
+	for _, who in { one, two } do who.cframe = CF.lookAt(V3.new(0, 0.3, 0), V3.new(-3, 0.3, 1.8)) end
+	local low = V3.new(0, 90, 0) two.cframe -= low
+	task.defer(function() -- как awaken в Fight.luau
+		task.wait(1.2)
+		one:play("Buff", one:length("Buff") / 2)
+		Effects.charge(one, family, 2)
+		task.wait(2)
+		one.cframe -= low two.cframe += low
+		two:play("Ultimate")
+		Effects.enter(two, family)
+		Effects.cast("burst", two, two, family, true)
+		task.wait(two:length("Ultimate") * 0.7 + 1.6)
+		over = now
+	end)
+end
+if fx ~= "film" and fx ~= "awaken" then task.defer(function()
 	if best == "best" then Effects.charge(one, family, 0.72) task.wait(0.72) end
 	if fx == "mark" then Effects.sync({}, one, { [family] = true }) elseif fx == "trap" then Effects.trap(one, two, false, nil) elseif fx == "caught" then Effects.trap(one, two, true, nil) elseif fx == "enter" then Effects.enter(one, family) else Effects.cast(fx, one, two, family, best == "best") end
 	HIT = now

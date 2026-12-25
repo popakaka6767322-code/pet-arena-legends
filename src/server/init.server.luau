@@ -55,6 +55,7 @@ local function sendProfile(player, session)
 	Season.refresh(session.profile, os.time())
 	player:SetAttribute("Companion", first and first.species) -- кто идёт рядом, видят все
 	player:SetAttribute("Paint", first and first.paint)
+	player:SetAttribute("Stage", first and first.stage)
 	player:SetAttribute("Aura", session.profile.aura)
 	ProfileEvent:FireClient(player, session.profile, session.saves)
 end
@@ -180,6 +181,8 @@ ProfileEvent.OnServerEvent:Connect(function(player, kind, a, b, c)
 		Shop.aura(session.profile, a)
 	elseif kind == "paint" then
 		Shop.paint(session.profile, a, b, c == true)
+	elseif kind == "awaken" then
+		Shop.awaken(session.profile, a)
 	elseif kind == "answer" then
 		answer(player, a == true)
 		return
@@ -215,8 +218,11 @@ local function train(session, xp: number, coins: number, lines: { string })
 	table.insert(lines, `Опыт отряду: +{xp}, монеты: +{coins}`)
 	for _, id in profile.team do
 		local pet = Pets.find(profile, id)
-		if Pets.gainXp(pet, xp) > 0 then
-			table.insert(lines, `{Data.species[pet.species].name}: уровень {pet.level}!`)
+		local gained = Pets.gainXp(pet, xp)
+		if gained > 0 then
+			local next = Data.awakenings[(pet.stage or 0) + 1]
+			local ripe = next and pet.level >= next.level and pet.level - gained < next.level
+			table.insert(lines, `{Data.species[pet.species].name}: уровень {pet.level}!{if ripe then " Можно пробудить в окне «Существа»" else ""}`)
 		end
 	end
 	local gift = Daily.gift(profile)

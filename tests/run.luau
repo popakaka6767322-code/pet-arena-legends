@@ -8,6 +8,7 @@ local Daily = require("../src/shared/Daily")
 local Season = require("../src/shared/Season")
 local Shop = require("../src/shared/Shop")
 local Trade = require("../src/shared/Trade")
+local Crystals = require("../src/shared/Crystals")
 local Picture = require("../src/shared/Picture")
 local Lock = require("../src/server/Lock")
 
@@ -264,6 +265,40 @@ eq(Pets.limit(buyer), 200, "места снова обычные")
 Shop.aura(buyer, "Embers")
 Shop.setPasses(buyer, {})
 eq(buyer.aura, "Embers", "аура за монеты остаётся")
+-- Пробуждение
+local sleeper, coins = buyer.pets[1], buyer.coins
+sleeper.level, buyer.coins = 29, 99999
+eq(Shop.awaken(buyer, sleeper.id), false, "рано по уровню")
+sleeper.level, buyer.coins = 30, 999
+eq(Shop.awaken(buyer, sleeper.id) or Shop.awaken(buyer, nil) or Shop.awaken(buyer, "x"), false, "мало монет или мусор")
+buyer.coins = 6000
+local before = Pets.stats(sleeper)
+eq(Pets.open(sleeper, 6), false, "особая способность ещё закрыта")
+eq(Shop.awaken(buyer, sleeper.id) and sleeper.stage, 1, "первое пробуждение")
+eq(buyer.coins, 5000, "монеты за пробуждение")
+eq(Pets.open(sleeper, 6) and not Pets.open(sleeper, 5), true, "открылась только особая способность")
+eq(Pets.stats(sleeper).health > before.health and Pets.stats(sleeper).speed == before.speed, true, "здоровья больше, скорость та же")
+eq(Shop.awaken(buyer, sleeper.id), false, "второе с 75 уровня")
+sleeper.level = 75
+eq(Shop.awaken(buyer, sleeper.id) and sleeper.stage, 2, "второе пробуждение")
+sleeper.level = 100
+eq(Shop.awaken(buyer, sleeper.id), false, "третьего нет")
+eq(Battle.new({ sleeper }, sleeper).sides[1].pets[1].stage, 2, "соперник видит пробуждение")
+local function special(stage: number?): number -- урон особой способности без случайности уровня и редкости
+	local a, b = Pets.new("AshWolf", 2, 80), Pets.new("AshWolf", 2, 80)
+	a.stage, a.abilities = stage, { 6 }
+	local battle = Battle.new({ a }, b)
+	math.randomseed(5)
+	Battle.resolve(battle, { kind = "ability", index = 1 })
+	return battle.sides[2].pets[1].maxHealth - battle.sides[2].pets[1].health
+end
+local more = special(2) / special(nil) -- поджог в конце хода растёт только с Силой
+eq(more > 1.35 and more < 1.45, true, "вторая ступень усиливает особую способность")
+sleeper.stage, sleeper.level, buyer.coins = nil, 1, coins
+for name in Data.species do
+	eq(#(Crystals[name] or {}), 9, "кристаллы есть у каждого: " .. name)
+end
+
 local flask = Shop.find(Data.robux, "Flask")
 local realProduct = flask.product
 flask.product = 77

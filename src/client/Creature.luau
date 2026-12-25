@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Crystals = require(ReplicatedStorage.Shared.Crystals)
 local Data = require(ReplicatedStorage.Shared.Data)
 local Shop = require(ReplicatedStorage.Shared.Shop)
 local Skin = require(script.Parent.Skin)
@@ -282,9 +283,33 @@ local building = false -- сетки собираем по одной, чтоб�
 local library = {}
 local KEEP = 90 -- столько секунд храним заготовку существа, которого нигде не видно
 
+-- Вид на каждой ступени пробуждения: свечение тела, число кристаллов и их высота в долях роста.
+local LOOKS = { { glow = 3.2, crystals = 4, tall = 0.2 }, { glow = 4.4, crystals = 9, tall = 0.27 } }
+local SPIRE = "FxSpire" -- деталь, из которой кристаллы
+
+-- Во сколько раз пробуждённое существо крупнее обычного.
+function Creature.scale(stage: number?): number
+	return if stage then Data.awakenings[stage].size else 1
+end
+
+local function stretch(at: CFrame, size: number): CFrame
+	return at + at.Position * (size - 1)
+end
+
 -- Копия заготовки для показа. Пока жива хоть одна, заготовку не выбрасываем.
-local function copy(entry): Model
+local function copy(entry, stage: number?): Model
 	local model = entry.template:Clone()
+	local size = Creature.scale(stage)
+	for _, inside in if stage then model:GetDescendants() else {} do
+		if inside:IsA("BasePart") then
+			inside.Size *= size
+			inside.PivotOffset = stretch(inside.PivotOffset, size)
+		elseif inside:IsA("Bone") then
+			inside.CFrame = stretch(inside.CFrame, size)
+		elseif inside:IsA("SurfaceAppearance") then
+			inside.EmissiveStrength = LOOKS[stage :: number].glow
+		end
+	end
 	entry.users += 1
 	model.Destroying:Once(function()
 		entry.users -= 1
@@ -360,6 +385,7 @@ local function load(name: string, paintId: string?, rank: number)
 		forget()
 		local data = Creature.data(name)
 		entry = {
+			name = name,
 			ready = false,
 			users = 0,
 			seen = os.clock(),
@@ -386,31 +412,15 @@ local function wait(entry)
 	end
 end
 
-local function pose(entry, at: CFrame, tint: Color3?): Model
-	local model = copy(entry)
-	for _, part in model:GetChildren() do
-		if entry.skinned then
-			part:PivotTo(at)
-		else
-			local shape = entry.data.shapes[tonumber(part.Name) :: number]
-			local bone, offset = shape[1] + 1, Vector3.zero
-			while bone > 0 do
-				local info = entry.data.bones[bone]
-				offset += Vector3.new(info[3], info[4], info[5])
-				bone = info[2]
-			end
-			part.CFrame = at
-				* CFrame.new(offset)
-				* CFrame.new(shape[5], shape[6], shape[7], shape[8], shape[9], shape[10], shape[11])
-		end
-		local surface = part:FindFirstChildWhichIsA("SurfaceAppearance")
-		if tint and surface then
-			surface.EmissiveTint, surface.EmissiveStrength = tint, 4 -- сама картинка здесь серая, поэтому сильнее обычного
-		elseif tint and part.Material == Enum.Material.Neon then
-			part.Color = tint
-		end
+-- Место кости от точки между лапами, пока существо стоит неподвижно. bone 0: сама точка.
+local function rest(data, bone: number): Vector3
+	local offset = Vector3.zero
+	while bone > 0 do
+		local info = data.bones[bone]
+		offset += Vector3.new(info[3], info[4], info[5])
+		bone = info[2]
 	end
-	return model
+	return offset
 end
 
 -- Части предмета россыпью, для эффектов. Не ждёт: пока сетки нет, отдаёт nil, а сборку начинает.
@@ -419,15 +429,66 @@ function Creature.pieces(name: string): { MeshPart }?
 	return if entry.skinned then entry.template:Clone():GetChildren() else nil
 end
 
+-- Кристаллы своей стихии на теле пробуждённого: часть, номер кости и место от неё.
+local function grow(model: Model, entry, stage: number?, paint: string?)
+	local grown = {}
+	local look, size, info = LOOKS[stage :: any], Creature.scale(stage), Creature.data(SPIRE)
+	local dye = paint and Shop.find(Data.paints, paint)
+	for index = 1, if look and entry.ready then look.crystals else 0 do
+		local spot = Crystals[entry.name][index]
+		local place, way = Vector3.new(spot[2], spot[3], spot[4]), Vector3.new(spot[5], spot[6], spot[7])
+		local tall = entry.data.height * size * look.tall * spot[8] / info.height
+		local from = (place - rest(entry.data, spot[1])) * size
+		local at = CFrame.lookAt(from, from + way)
+			* CFrame.Angles(-math.pi / 2, index * 2.4, 0) -- у детали остриё сверху
+		local glow = Color3.fromHex(if dye then dye.glow else Data.families[Data.species[entry.name].family].color)
+		for number, part in (Creature.pieces(SPIRE) or {}) :: { MeshPart } do
+			local mesh = info.meshes[number]
+			part.Color = if mesh.glow then glow else glow:Lerp(Color3.new(), 0.5)
+			part.Size *= tall
+			part.PivotOffset = CFrame.new()
+			part.Parent = model
+			table.insert(grown, { part = part, bone = spot[1], at = at * CFrame.new(Vector3.new(table.unpack(mesh.center)) * tall) })
+		end
+	end
+	return grown
+end
+
+local function pose(entry, at: CFrame, tint: Color3?, stage: number?, paint: string?): Model
+	local model, size = copy(entry, stage), Creature.scale(stage)
+	for _, part in model:GetChildren() do
+		if entry.skinned then
+			part:PivotTo(at)
+		else
+			local shape = entry.data.shapes[tonumber(part.Name) :: number]
+			local place = CFrame.new(shape[5], shape[6], shape[7], shape[8], shape[9], shape[10], shape[11])
+			part.CFrame = at * stretch(place + rest(entry.data, shape[1] + 1), size)
+		end
+		local surface = part:FindFirstChildWhichIsA("SurfaceAppearance")
+		if tint and surface then
+			surface.EmissiveTint, surface.EmissiveStrength = tint, 4 -- сама картинка здесь серая, поэтому сильнее обычного
+		elseif tint and part.Material == Enum.Material.Neon then
+			part.Color = tint
+		end
+	end
+	for _, crystal in grow(model, entry, stage, paint) do
+		crystal.part.CFrame = at * CFrame.new(rest(entry.data, crystal.bone) * size) * crystal.at
+	end
+	return model
+end
+
 -- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
--- paint: окрас из магазина или из PAINTS. early получает силуэт, если настоящее ещё не собрано.
-function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?, early: ((Model) -> ())?): Model
+-- paint: окрас из магазина или из PAINTS. early получает силуэт, если настоящее ещё не собрано. stage: пробуждение.
+function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?, early: ((Model) -> ())?, stage: number?): Model
 	local entry = load(name, paint, MENU)
 	if early and not entry.ready then
-		early(pose(entry, at))
+		early(pose(entry, at, nil, stage))
 	end
 	wait(entry)
-	return pose(entry, at, tint)
+	if stage then
+		wait(load(SPIRE, nil, ITEM))
+	end
+	return pose(entry, at, tint, stage, paint)
 end
 
 local all = {}
@@ -437,7 +498,7 @@ local function dress(self, entry)
 	if self.model then
 		self.model:Destroy()
 	end
-	local model = copy(entry)
+	local model = copy(entry, self.stage)
 	self.entry, self.model, self.skinned = entry, model, entry.skinned
 	self.parts, self.bones = {}, {}
 	for _, part in model:GetChildren() do
@@ -452,13 +513,18 @@ local function dress(self, entry)
 			self.parts[tonumber(part.Name) :: number] = part
 		end
 	end
+	self.grown = grow(model, entry, self.stage, self.paint)
 	self:step(0)
 	model.Parent = if self.hidden then nil else self.parent
 end
 
-function Creature.new(species: string, at: CFrame, parent: Instance, paint: string?)
+function Creature.new(species: string, at: CFrame, parent: Instance, paint: string?, stage: number?)
 	local self = setmetatable({
 		species = species,
+		paint = paint,
+		stage = stage,
+		size = Creature.scale(stage),
+		grown = {} :: any,
 		cframe = at,
 		clip = "Idle",
 		time = math.random() * 3,
@@ -474,10 +540,12 @@ function Creature.new(species: string, at: CFrame, parent: Instance, paint: stri
 		parent = parent,
 	}, Creature)
 	local entry = load(species, paint, NEAR)
+	local spire = if stage then load(SPIRE, nil, ITEM) else entry
 	dress(self, entry)
-	if not entry.ready then
+	if not entry.ready or not spire.ready then
 		task.spawn(function()
 			wait(entry)
+			wait(spire)
 			if not self.dead then
 				dress(self, entry)
 			end
@@ -503,7 +571,12 @@ function Creature.length(self, clip: string): number
 end
 
 function Creature.height(self): number
-	return Creature.data(self.species).height
+	return Creature.data(self.species).height * self.size
+end
+
+-- От середины до морды.
+function Creature.front(self): number
+	return Creature.data(self.species).front * self.size
 end
 
 function Creature.hide(self, hidden: boolean)
@@ -567,25 +640,34 @@ function Creature.step(self, dt: number)
 	if self.aura then
 		self.aura.CFrame = CFrame.new(self:middle())
 	end
+	local size = self.size
 	if self.skinned then
 		for index, part in self.parts do
 			part:PivotTo(self.cframe)
 			for bone, instance in self.bones[index] do
-				instance.Transform = self.pose[bone]
+				instance.Transform = stretch(self.pose[bone], size)
 			end
 		end
-		return
+		if #self.grown == 0 then
+			return
+		end
 	end
-	local world, places = {}, {}
+	-- дальше места костей от точки между лапами: по ним стоят шары запасной фигуры и кристаллы
+	local world, parts, places = {}, {}, {}
 	for index, bone in self.entry.data.bones do
-		local parent = if bone[2] == 0 then self.cframe else world[bone[2]]
+		local parent = if bone[2] == 0 then CFrame.identity else world[bone[2]]
 		world[index] = parent * CFrame.new(bone[3], bone[4], bone[5]) * self.pose[index]
 	end
-	for index, shape in self.entry.data.shapes do
-		places[index] = world[shape[1] + 1]
-			* CFrame.new(shape[5], shape[6], shape[7], shape[8], shape[9], shape[10], shape[11])
+	for index, shape in if self.skinned then {} else self.entry.data.shapes do
+		parts[index] = self.parts[index]
+		places[index] = self.cframe
+			* stretch(world[shape[1] + 1] * CFrame.new(shape[5], shape[6], shape[7], shape[8], shape[9], shape[10], shape[11]), size)
 	end
-	Workspace:BulkMoveTo(self.parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+	for _, crystal in self.grown do
+		table.insert(parts, crystal.part)
+		table.insert(places, self.cframe * stretch(world[crystal.bone], size) * crystal.at)
+	end
+	Workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 RunService.PreRender:Connect(function(dt)

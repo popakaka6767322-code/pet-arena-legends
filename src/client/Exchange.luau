@@ -20,11 +20,11 @@ local function drawPet(pet, own: boolean, props, parent)
 			TradeEvent:FireServer("toggle", pet.id)
 		end
 	end)
-	Ui.portrait(pet.species, { Size = UDim2.fromScale(1, 0.6), ZIndex = 2 }, card, pet.paint)
+	Ui.portrait(pet.species, { Size = UDim2.fromScale(1, 0.6), ZIndex = 2 }, card, pet.paint, pet.stage)
 	Ui.text({
 		Position = UDim2.fromScale(0, 0.6),
 		Size = UDim2.fromScale(1, 0.4),
-		Text = `{Data.species[pet.species].name}\n{Data.rarities[pet.rarity].name}, ур. {pet.level}`,
+		Text = `{Ui.title(pet)}\n{Data.rarities[pet.rarity].name}`,
 		TextColor3 = Color3.fromHex(Data.rarities[pet.rarity].color),
 		ZIndex = 3,
 	}, 13, card)
@@ -51,7 +51,7 @@ local function drawOffers(state)
 		old:Destroy()
 	end
 	local offers = Ui.make("Frame", { Name = "Offers", Size = UDim2.fromScale(1, 0.66), BackgroundTransparency = 1 }, frame)
-	local treasure = false -- отдаём эпическое или легендарное
+	local treasure = false -- отдаём эпическое, легендарное или пробуждённое
 	for side, pets in { state.mine, state.theirs } do
 		local half = Ui.make("Frame", {
 			Position = UDim2.new((side - 1) * 0.5, 8, 0, 48),
@@ -69,7 +69,7 @@ local function drawOffers(state)
 			TextColor3 = if state.ready[side] then Color3.fromRGB(130, 240, 140) else Ui.muted,
 		}, 14, half)
 		for index, pet in pets do
-			treasure = treasure or (side == 1 and pet.rarity >= 3)
+			treasure = treasure or (side == 1 and (pet.rarity >= 3 or pet.stage ~= nil))
 			drawPet(pet, side == 1, {
 				Position = UDim2.new((index - 1) / Trade.most, 4, 0, 23),
 				Size = UDim2.new(1 / Trade.most, -8, 1, -27),
@@ -86,7 +86,7 @@ local function drawOffers(state)
 		Size = UDim2.new(0.66, -20, 0, 38),
 		Text = if not both
 			then "Нажмите на своё существо внизу, чтобы предложить его. Обе стороны должны что-то отдать"
-			elseif treasure then "Внимание: вы отдаёте эпическое или легендарное существо! Вернуть его нельзя"
+			elseif treasure then "Внимание: вы отдаёте редкое или пробуждённое существо! Вернуть его нельзя"
 			elseif state.ready[1] then "Ждём согласия другого игрока"
 			else "Проверьте существ и соглашайтесь. Вернуть обмен нельзя",
 		TextColor3 = if treasure then Color3.fromRGB(255, 150, 120) else Ui.muted,

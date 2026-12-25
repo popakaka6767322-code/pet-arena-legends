@@ -11,6 +11,7 @@ local function fighter(pet)
 		name = Data.species[pet.species].name,
 		species = pet.species,
 		paint = pet.paint,
+		stage = pet.stage,
 		family = Data.species[pet.species].family,
 		rarity = pet.rarity,
 		level = pet.level,
@@ -136,6 +137,8 @@ local function useAbility(battle, events, side: number, slot: number)
 	local index = pet.abilities[slot]
 	local ability = Data.species[pet.species].abilities[index]
 	pet.cooldowns[slot] = if ability.cooldown then ability.cooldown + 1 else 0
+	local awake = if index == 6 then Data.awakenings[pet.stage] else nil
+	local more = if awake then awake.best else 1
 	local show: any = { actor = side, fx = ability.fx, best = index == 6, seconds = if index == 6 then 2.8 else 2 }
 
 	if ability.power then
@@ -146,7 +149,7 @@ local function useAbility(battle, events, side: number, slot: number)
 			return
 		end
 		local mul = Data.familyMultiplier(pet.family, foe.family)
-		local damage = stat(pet, "power") * ability.power * mul * (0.95 + 0.1 * battle.random())
+		local damage = stat(pet, "power") * ability.power * more * mul * (0.95 + 0.1 * battle.random())
 		local dealt = hurt(foe, math.max(1, math.round(damage)))
 		show.dealt = dealt
 		show.strong = mul > 1
@@ -159,7 +162,7 @@ local function useAbility(battle, events, side: number, slot: number)
 		log(battle, events, `{pet.name}: {ability.name}`, show)
 	end
 	if ability.heal then
-		heal(battle, events, side, stat(pet, "power") * ability.heal)
+		heal(battle, events, side, stat(pet, "power") * ability.heal * more)
 	end
 	if ability.effect then
 		applyEffect(battle, events, side, ability.effect)

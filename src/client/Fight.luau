@@ -116,7 +116,7 @@ local function fighterPanel(right: boolean)
 		TextColor3 = Color3.fromRGB(255, 214, 130),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 12, frame)
-	return { name = name, fill = fill, health = health, effects = effects }
+	return { frame = frame, name = name, fill = fill, health = health, effects = effects }
 end
 
 local panels = { fighterPanel(false), fighterPanel(true) }
@@ -168,13 +168,13 @@ local wide = 70 -- какой угол был до боя
 local away = 20 -- насколько камера отошла; при смене бойцов меняется плавно
 
 -- крупные стоят дальше, чтобы морды не сходились
-local function gapOf(species: string): number
-	return math.max(GAP, Creature.data(species).front + 3.5)
+local function gapOf(pet): number
+	return math.max(GAP, Creature.data(pet.species).front * Creature.scale(pet.stage) + 3.5)
 end
 
 local function placeOf(side: number): CFrame
 	local pet = state.sides[side].pets[state.sides[side].active]
-	local x = gapOf(pet.species) * (if side == 1 then -1 else 1)
+	local x = gapOf(pet) * (if side == 1 then -1 else 1)
 	-- повёрнуты друг к другу и немного к камере
 	return CFrame.lookAt(ARENA + Vector3.new(x, 0, 0), ARENA + Vector3.new(0, 0, 3))
 end
@@ -184,7 +184,7 @@ local function moveCamera(dt: number)
 	local height, width = 5, GAP + 3 -- что должно попасть в кадр: рост и расстояние от центра до спины
 	for _, entry in shown do
 		height = math.max(height, entry.creature:height())
-		width = math.max(width, gapOf(entry.species) + math.max(3, Creature.data(entry.species).front * 0.7))
+		width = math.max(width, gapOf(entry.pet) + math.max(3, entry.creature:front() * 0.7))
 	end
 	-- По высоте бойцы занимают около половины экрана: сверху полоски здоровья, снизу кнопки. На узком экране отходим дальше.
 	local half = math.tan(math.rad(camera.FieldOfView / 2))
@@ -210,7 +210,7 @@ end
 local function setPanel(side: number, health: number)
 	local pet = state.sides[side].pets[shown[side].index]
 	local panel = panels[side]
-	panel.name.Text = `{pet.name}, ур. {pet.level}, {Data.families[pet.family].name}`
+	panel.name.Text = `{Ui.title(pet)}, {Data.families[pet.family].name}`
 	panel.name.TextColor3 = Color3.fromHex(Data.rarities[pet.rarity].color)
 	panel.health.Text = `{health}/{pet.maxHealth}`
 	TweenService:Create(panel.fill, TweenInfo.new(0.35), { Size = UDim2.fromScale(health / pet.maxHealth, 1) }):Play()
@@ -228,9 +228,9 @@ local function present(side: number, index: number): boolean
 	end
 	dismiss(side)
 	local pet = state.sides[side].pets[index]
-	local creature = Creature.new(pet.species, placeOf(side), arena, pet.paint)
+	local creature = Creature.new(pet.species, placeOf(side), arena, pet.paint, pet.stage)
 	Effects.aura(creature, state.sides[side].aura)
-	shown[side] = { index = index, species = pet.species, creature = creature, marks = {}, down = false }
+	shown[side] = { index = index, pet = pet, creature = creature, marks = {}, down = false }
 	return true
 end
 
@@ -267,7 +267,7 @@ local function play(event)
 			zoomTo = 0.8
 		end
 		if melee then
-			local reach = Creature.data(target.species).front + Creature.data(actor.species).front * 0.7
+			local reach = target:front() + actor:front() * 0.7
 			local toward = (placeOf(3 - show.actor).Position - home.Position).Unit
 			local spot = placeOf(3 - show.actor).Position - toward * reach
 			actor:play("Run", 1.5)
@@ -559,10 +559,13 @@ local function drawActions()
 	end)
 end
 
-local function drawResult(lines: { string })
+local function drawResult(lines: { string }, low: boolean?) -- low: внизу экрана, чтобы не закрыть существо
 	message.Text = ""
 	tip.Visible = false
 	local panel = Ui.window(UDim2.new(0.6, 0, 0, 90 + 26 * #lines), stage)
+	if low then
+		panel.AnchorPoint, panel.Position = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -8)
+	end
 	for index, line in lines do
 		Ui.text({
 			Position = UDim2.new(0, 12, 0, 12 + (index - 1) * 26),
@@ -611,10 +614,61 @@ local function countdown(turn: number)
 	end
 end
 
+-- Показ пробуждения: существо собирает силу, вспыхивает и предстаёт новым. pet: каким оно стало.
+local function awaken(pet, lines: { string })
+	local family = Data.species[pet.species].family
+	state = { location = "Square", guardian = true }
+	for _, panel in panels do
+		panel.frame.Visible = false
+	end
+	Ui.clear(actions)
+	enter()
+	local function show(stage: number?)
+		dismiss(1)
+		local creature = Creature.new(pet.species, CFrame.lookAt(ARENA, ARENA + Vector3.new(-3, 0, 1.8)), arena, pet.paint, stage)
+		shown[1] = { pet = pet, creature = creature, marks = {} }
+		return creature
+	end
+	local creature = show(if pet.stage > 1 then pet.stage - 1 else nil)
+	message.Text = `{Data.species[pet.species].name} пробуждается...`
+	task.wait(1.2)
+	zoomTo = 0.7
+	creature:play("Buff", creature:length("Buff") / 2)
+	Effects.charge(creature, family, 2)
+	Sfx.play("storm")
+	task.wait(2)
+	creature = show(pet.stage)
+	creature:play("Ultimate")
+	Effects.enter(creature, family)
+	Effects.cast("burst", creature, creature, family, true)
+	Sfx.play("burst")
+	task.wait(creature:length("Ultimate") * 0.7)
+	zoomTo = 0.85
+	task.spawn(Sfx.tune, true)
+	drawResult(lines, true)
+	Music.battle(nil)
+	exit()
+	for _, panel in panels do
+		panel.frame.Visible = true
+	end
+end
+
 local queue = {}
 
-local function run()
+function Fight.awaken(pet, lines: { string })
+	table.insert(queue, { awaken = pet, lines = lines })
+	if #queue == 1 then
+		Fight.run()
+	end
+end
+
+function Fight.run()
 	while queue[1] do
+		if queue[1].awaken then
+			awaken(queue[1].awaken, queue[1].lines)
+			table.remove(queue, 1)
+			continue
+		end
 		state = queue[1]
 		waiting = nil
 		timerLabel.Text = ""
@@ -657,7 +711,7 @@ function Fight.start()
 	BattleEvent.OnClientEvent:Connect(function(newState)
 		table.insert(queue, newState)
 		if #queue == 1 then
-			run()
+			Fight.run()
 		end
 	end)
 end

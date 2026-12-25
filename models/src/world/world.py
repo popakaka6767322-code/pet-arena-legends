@@ -37,13 +37,35 @@ def prop(kind):
     for q in d:
         v=np.array(q['v'])@np.array([[-1,0,0],[0,0,1],[0,1,0.]]); f=np.array(q['f'])-1; V.append(v); F.append(f+n); n+=len(v); C.append(np.array(q['col'])[np.array(q['fc'])-1].reshape(-1,3)**2.2 if q['fc'] else np.tile(lin([int(q['color'][i:i+2],16) for i in(0,2,4)]),(len(f)*3,1))*(3 if q['neon'] else 1))
     me=bpy.data.meshes.new(k); me.from_pydata(np.concatenate(V).tolist(),[],np.concatenate(F).tolist()); C=np.concatenate(C); a=me.color_attributes.new('c','FLOAT_COLOR','CORNER'); a.data.foreach_set('color',np.c_[C,np.ones(len(C))].astype('f4').ravel()); m=bpy.data.materials.new(k); nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); q=nt.nodes.new('ShaderNodeVertexColor'); q.layer_name='c'; nt.links.new(q.outputs[0],b.inputs['Base Color']); finish(nt,b); me.materials.append(m); return me
-def pet(sp):
-    k='pet_'+sp
+# пробуждённые: AshWolf+2, кристаллы как в Creature.luau
+POSE={}; GROWN={}; MATTER=dict(Fire=('4A3A36','FF6414'),Water=('4F9CC8','1FA2FF'),Air=('C4D6DE','2CC4B4'),Earth=('84705A','52C93A'),Light=('E2BC5C','FFA41E'),Shadow=('43305F','9A40FF')); AWAKE={1:(1.1,4,.2),2:(1.2,9,.27)}
+def fam(sp): t=open(G+'Data.luau').read(); i=t.index('\t'+sp+' = {'); return re.search(r'family = "(\w+)"',t[i:])[1]
+def spire(f):
+    if 'spire'+f in bpy.data.meshes: return bpy.data.meshes['spire'+f]
+    import base64; V=[];F=[];K=[];n=0
+    for i,(v,t,d) in enumerate(re.findall(r'verts = (\d+), tris = (\d+).*?data = "([^"]*)"',open(G+'Props/FxSpire.luau').read())):
+        v,t=int(v),int(t); d=base64.b64decode(d); V.append(np.frombuffer(d,'<i2',v*3).reshape(-1,3)/2000*[-1,1,1]); F.append(np.frombuffer(d,'<u2',t*3,v*17).reshape(-1,3)[:,::-1]+n); K+=[i]*t; n+=v
+    V=np.concatenate(V)[:,[0,2,1]]; me=bpy.data.meshes.new('spire'+f); me.from_pydata(V.tolist(),[],np.concatenate(F).tolist()); me.polygons.foreach_set('material_index',K)
+    c=lin([int(MATTER[f][1][i:i+2],16) for i in(0,2,4)]); dark=tuple(((x**(1/2.2))*.5)**2.2 for x in c)
+    for k,c in enumerate((dark,c)):
+        m=bpy.data.materials.new(f+str(k)); b=next(x for x in m.node_tree.nodes if x.type=='BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value=(*c,1); b.inputs['Roughness'].default_value=.3; me.materials.append(m)
+        if k: b.inputs['Emission Color'].default_value=(*c,1); b.inputs['Emission Strength'].default_value=3
+    return me
+def crystals(sp,o,stage):
+    from mathutils import Matrix
+    m=o.active_material.copy(); next(x for x in m.node_tree.nodes if x.type=='MATH' and x.operation=='MULTIPLY').inputs[1].default_value=2+stage*1.2; o.material_slots[0].link='OBJECT'; o.material_slots[0].material=m
+    k,cnt,L=AWAKE[stage]; t=open(G+'Crystals.luau').read(); i=t.index('\t'+sp+' = {'); hg=float(re.search(r'height = ([\d.]+)',open(f'{G}Creatures/{sp}.luau').read())[1]); s,Q=POSE[sp]; o.scale=(k,)*3; out=[]; me=spire(fam(sp)); bpy.context.view_layer.update()
+    for r,q in enumerate(re.findall(r'\{ (\d+), ([^}]*) \}',t[i:t.index('\t},',i)])[:cnt]):
+        x=[float(e) for e in q[1].split(',')]; p=g2b(*x[:3])/s; d=g2b(*x[3:6]); M=Q[int(q[0])-1]; w=hg*L*x[6]/5.15; R=Matrix.Rotation(r*2.4,4,'Y')
+        a=d.to_track_quat('Z','Y').to_matrix().to_4x4()@Matrix.Rotation(r*2.4,4,'Z'); c=bpy.data.objects.new('c',me); c.matrix_world=o.matrix_world@(Matrix.Translation((M@p)*s)@(M.to_3x3().to_4x4()@a)@Matrix.Scale(w,4)); sc.collection.objects.link(c); out.append((c,int(q[0])-1,p,a@Matrix.Scale(w,4)))
+    return out
+def pet(sp,clip='Idle:0.03'):
+    k='pet_'+sp+clip
     if k in bpy.data.meshes: return bpy.data.meshes[k]
     n=FILES[sp]; hg=float(re.search(r'height = ([\d.]+)',open(f'{G}Creatures/{sp}.luau').read())[1])
-    with bpy.data.libraries.load(f'{H}x{n}_rigged.blend') as (a,b): b.objects=a.objects; b.actions=['Idle']
+    with bpy.data.libraries.load(f'{H}x{n}_rigged.blend') as (a,b): b.objects=a.objects; b.actions=[clip.split(':')[0]]
     ob=[o for o in b.objects if o]; [sc.collection.objects.link(o) for o in ob]; rig=next(o for o in ob if o.type=='ARMATURE'); parts=[o for o in ob if o.type=='MESH' and (o.parent==rig or any(m.type=='ARMATURE' for m in o.modifiers))]; top=max((o.matrix_world@v.co).z for o in parts for v in o.data.vertices)
-    A=b.actions[0]; rig.animation_data_create(); rig.animation_data.action=A; rig.animation_data.action_slot=A.slots[0]; sc.frame_set(7); dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(parts[0].evaluated_get(dg)); s=hg/top; V=np.empty(len(me.vertices)*3); me.vertices.foreach_get('co',V); me.vertices.foreach_set('co',V*s); me.name=k; me.materials.clear(); me.materials.append(pbr(n)); [bpy.data.objects.remove(o) for o in ob]; return me
+    A=b.actions[0]; rig.animation_data_create(); rig.animation_data.action=A; rig.animation_data.action_slot=A.slots[0]; sc.frame_set(7 if clip=='Idle:0.03' else round(A.frame_range[0]+(A.frame_range[1]-A.frame_range[0])*float(clip.split(':')[1]))); dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(parts[0].evaluated_get(dg)); s=hg/top; POSE[sp]=(s,[(rig.evaluated_get(dg).pose.bones[q.name].matrix@q.matrix_local.inverted()) for q in [rig.data.bones[x] for x in re.findall(r'\{ "(\w+)", \d+, -?[\d.]+, -?[\d.]+, -?[\d.]+ \}',open(f'{G}Creatures/{sp}.luau').read())]]); V=np.empty(len(me.vertices)*3); me.vertices.foreach_get('co',V); me.vertices.foreach_set('co',V*s); me.name=k; me.materials.clear(); me.materials.append(pbr(n)); [bpy.data.objects.remove(o) for o in ob]; return me
 n=J['n']; R=J['reach']; h=np.array(J['h']).reshape(n,n); mt=np.array(J['m']).reshape(n,n)-1; ax=np.arange(n)*J['step']-R; X,Z=np.meshgrid(ax,ax)
 def ground(x,z): i=min(max((x+R)/J['step'],0),n-1.001); j=min(max((z+R)/J['step'],0),n-1.001); a,b=int(i),int(j); u,v=i-a,j-b; return h[b,a]*(1-u)*(1-v)+h[b,a+1]*u*(1-v)+h[b+1,a]*(1-u)*v+h[b+1,a+1]*u*v
 C=[]; AUTO={}
@@ -77,7 +99,8 @@ for kind,x,y,z,yaw,s,tint in J['props']:
         d=put(me,x,y+7.1,z,yaw,1,bpy.data.materials[k]); d.rotation_euler=(math.pi/2,0,yaw)
 rd=random.Random(4); PUT={}
 for sp,x,y,z,yaw,s in J['pets']:
-    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): d=min((c[0] for c in C),key=lambda q:(g2b(x,y,z)-q).length)-g2b(x,y,z); PUT[sp,x,z]=put(pet(sp),x,y,z,yaw or math.atan2(d.x,-d.y)+rd.uniform(-.7,.7),s)
+    full=sp; sp,_,clip=sp.partition('@'); sp,_,stage=sp.partition('+')
+    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): d=min((c[0] for c in C),key=lambda q:(g2b(x,y,z)-q).length)-g2b(x,y,z); PUT[full,x,z]=put(pet(sp,clip or 'Idle:0.03'),x,y,z,yaw or math.atan2(d.x,-d.y)+rd.uniform(-.7,.7),s); GROWN.__setitem__(full,crystals(sp,PUT[full,x,z],int(stage)) if stage else [])
 w=bpy.data.worlds.new('w'); sc.world=w; nt=w.node_tree; bg=next(x for x in nt.nodes if x.type=='BACKGROUND'); tc=nt.nodes.new('ShaderNodeTexCoord'); s=nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'],s.inputs[0]); cr=nt.nodes.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].color=(*[x**2.2 for x in M[3]],1); cr.color_ramp.elements[0].position=.02; cr.color_ramp.elements[1].color=(*[x**2.2 for x in M[4]],1); cr.color_ramp.elements[1].position=.5; nt.links.new(s.outputs[2],cr.inputs[0]); nt.links.new(cr.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=M[5]
 l=bpy.data.lights.new('s','SUN'); l.energy=M[1]; l.color=M[2]; l.angle=.03; o=bpy.data.objects.new('s',l); o.rotation_euler=(math.radians(90-M[0][0]),0,math.radians(M[0][1])); sc.collection.objects.link(o)
 if 'lamp' in J: q=bpy.data.lights.new('q','POINT'); q.energy=3400; q.color=(1,.94,.87); q.shadow_soft_size=4; q.use_shadow=False; q=bpy.data.objects.new('q',q); q.location=g2b(*J['lamp']); sc.collection.objects.link(q)
@@ -95,6 +118,7 @@ for i,(q,hg) in AUTO.items():      # чистый вид на существо, 
                 w=free+1.6*(Vector((d.x,d.y,0)).normalized().dot(sun))-abs(up-.12)
                 if best is None or w>best[0]: best=(w,p,d,free)
     C[i]=(best[1],t,C[i][2]); d=best[2]; me.rotation_euler=(0,0,math.atan2(d.x,-d.y)+(.55 if i%2 else -.55)); print('ракурс',q[0],'чистых лучей',best[3],'из 7')
+if os.environ.get('LIGHT'): exec(open(os.environ['LIGHT']).read())      # свой свет для обложки
 cam=bpy.data.cameras.new('c'); cam.clip_end=4000; co=bpy.data.objects.new('c',cam); sc.collection.objects.link(co); sc.camera=co
 for i,(p,t,lens) in enumerate(C): cam.lens=lens; co.location=p; co.rotation_euler=(t-p).to_track_quat('-Z','Y').to_euler(); sc.render.filepath=os.path.abspath(out.replace('.jpg',f'{i}.jpg') if len(C)>1 else out); os.environ.get('FILM') or bpy.ops.render.render(write_still=True)
 if os.environ.get('DEPTH'):      # второй проход: расстояние до камеры, 24 бита в цветах png, даль 200 стадов
