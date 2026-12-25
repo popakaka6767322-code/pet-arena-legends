@@ -82,7 +82,7 @@ function Pets.gainXp(pet, amount: number): number
 end
 
 function Pets.newProfile()
-	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000, coins = 0, traps = {}, auras = {}, passes = {}, flasks = 0, receipts = {} }
+	return { nextId = 1, pets = {}, team = {}, tutorial = false, guardians = {}, known = {}, tower = 0, rating = 1000, coins = 0, traps = {}, auras = {}, passes = {}, flasks = 0, receipts = {}, shiny = {}, bosses = 0 }
 end
 
 -- Локация открыта, если побеждён хранитель предыдущей.
@@ -110,6 +110,11 @@ function Pets.limit(profile): number
 	return Data.maxPets + (if profile.passes.Storage then Data.storageBonus else 0)
 end
 
+-- Как красить существо: купленный окрас, а без него сияющие блестят своим цветом.
+function Pets.look(pet): string?
+	return pet.paint or (if pet.shiny then "Shiny" else nil)
+end
+
 -- Смыть окрас. Флакон, купленный за Robux, возвращается владельцу.
 function Pets.wash(profile, pet)
 	profile.flasks += if pet.flask then 1 else 0
@@ -124,6 +129,9 @@ function Pets.add(profile, pet): boolean
 	profile.nextId += 1
 	table.insert(profile.pets, pet)
 	profile.known[pet.species] = true -- для книги существ: остаётся, даже если отпустить
+	if pet.shiny then
+		profile.shiny[pet.species] = true
+	end
 	if #profile.team < Data.teamSize then
 		table.insert(profile.team, pet.id)
 	end

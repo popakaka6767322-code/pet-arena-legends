@@ -13,6 +13,8 @@
 🌋 5 островов, на каждом свой хранитель
 💎 Пробуждайте существ: они растут, ярче светятся и обрастают кристаллами своей стихии
 ⚔️ Дуэли с рейтингом против игроков вашего уровня
+👹 Общий босс каждые 20 минут: побеждайте его всем сервером
+✨ Редкие сияющие существа в диких местах
 🗼 Башня испытаний, задания дня и сезонные события
 🤝 Обмен существами с друзьями
 
@@ -30,6 +32,8 @@ Become a Summoner. Catch 55 fantasy creatures, build your team and win turn-base
 🌋 5 islands to explore, each with its own guardian boss
 💎 Awaken your creatures: they grow bigger, glow brighter and sprout crystals of their element
 ⚔️ Ranked duels against players of your level
+👹 A shared boss every 20 minutes: beat it together with the whole server
+✨ Rare shiny creatures out in the wild
 🗼 Trial Tower, daily quests and seasonal events
 🤝 Trade creatures with friends
 

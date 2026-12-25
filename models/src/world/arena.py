@@ -1,7 +1,7 @@
 # arena.py: арены боя из кода игры (Fight.luau) для world.py -> arena/<Локация>.json
 import re,json,math,sys,os
 G='/home/user/pet-arena-legends/src/'; s=open(G+'client/Fight.luau').read(); T=s[s.index('local THEMES = {'):s.index('local stage')]
-def front(sp): return [float(x) for x in re.search(r'height = ([\d.]+), front = ([\d.]+)',open(f'{G}shared/Creatures/{re.split("[+@]",sp)[0]}.luau').read()).groups()]
+def front(sp): k=1.7 if '+3' in sp else 1; return [k*float(x) for x in re.search(r'height = ([\d.]+), front = ([\d.]+)',open(f'{G}shared/Creatures/{re.split("[+@!]",sp)[0]}.luau').read()).groups()]
 def make(loc,a,b):
     m=re.search(r'\n\t'+loc+r' = (\{.*?\n\t\}|\{[^\n]*\}),\n',T,re.S)[1]; kinds=re.findall(r'"(\w+)"',m); mat=re.search(r'Material\.(\w+)',m)[1]
     floor=re.findall(r'"(\w+)"',m[m.index('Color3'):]); kinds=kinds[:-len(floor)]; floor='SqA' if len(floor)>1 else floor[0]; step=.5; R=54; n=int(2*R/step)+1; h=[]; g=[]

@@ -95,12 +95,21 @@ local function brightness(color: Color3): number
 end
 
 local function repaint(color: Color3, paint, middle: number): Color3
-	return Skin.shade(brightness(color), paint, middle):Lerp(color, paint.keep)
+	return if paint.turn then Skin.turn(color, paint.turn) else Skin.shade(brightness(color), paint, middle):Lerp(color, paint.keep)
 end
 
 -- Снег на предметах: чем ровнее место смотрит вверх, тем оно белее.
 local SNOW = { white = Color3.fromRGB(240, 246, 255) }
 local PAINTS = { Snow = SNOW, Square = { dark = "2B2638", mid = "7F788E", light = "ECE6F4", glow = "B45CFF", keep = 0.22 } } -- не из магазина: снег и каменный пол площади
+
+-- Окрас по имени. Shiny: сияющее существо, его цвет зависит от стихии.
+local function coat(name: string, paintId: string?)
+	if paintId == "Shiny" then
+		local family = Data.families[Data.species[name].family]
+		return { turn = family.shine, glow = Skin.turn(Color3.fromHex(family.color), family.shine):ToHex() }
+	end
+	return paintId and (PAINTS[paintId] or Shop.find(Data.paints, paintId))
+end
 
 local function snowed(color: Color3, normal: Vector3): Color3
 	local up = if normal.Magnitude > 0 then normal.Unit.Y else 0
@@ -283,13 +292,13 @@ local building = false -- сетки собираем по одной, чтоб�
 local library = {}
 local KEEP = 90 -- столько секунд храним заготовку существа, которого нигде не видно
 
--- Вид на каждой ступени пробуждения: свечение тела, число кристаллов и их высота в долях роста.
-local LOOKS = { { glow = 3.2, crystals = 4, tall = 0.2 }, { glow = 4.4, crystals = 9, tall = 0.27 } }
+-- Вид на каждой ступени пробуждения, третий у босса: свечение тела, число кристаллов и их высота в долях роста.
+local LOOKS = { { glow = 3.2, crystals = 4, tall = 0.2 }, { glow = 4.4, crystals = 9, tall = 0.27 }, { glow = 5, crystals = 9, tall = 0.32 } }
 local SPIRE = "FxSpire" -- деталь, из которой кристаллы
 
 -- Во сколько раз пробуждённое существо крупнее обычного.
 function Creature.scale(stage: number?): number
-	return if stage then Data.awakenings[stage].size else 1
+	return if stage then (Data.awakenings[stage] or Data.boss).size else 1
 end
 
 local function stretch(at: CFrame, size: number): CFrame
@@ -400,7 +409,7 @@ local function load(name: string, paintId: string?, rank: number)
 		for clip, info in if moves then require(moves) :: any else {} do
 			entry.clips[clip] = readClip(info, #data.bones, data.moving)
 		end
-		task.spawn(finish, entry, name, paintId and (PAINTS[paintId] or Shop.find(Data.paints, paintId)))
+		task.spawn(finish, entry, name, coat(name, paintId))
 	end
 	entry.rank, entry.seen = math.min(entry.rank, rank), os.clock()
 	return entry
@@ -433,7 +442,7 @@ end
 local function grow(model: Model, entry, stage: number?, paint: string?)
 	local grown = {}
 	local look, size, info = LOOKS[stage :: any], Creature.scale(stage), Creature.data(SPIRE)
-	local dye = paint and Shop.find(Data.paints, paint)
+	local dye = coat(entry.name, paint)
 	for index = 1, if look and entry.ready then look.crystals else 0 do
 		local spot = Crystals[entry.name][index]
 		local place, way = Vector3.new(spot[2], spot[3], spot[4]), Vector3.new(spot[5], spot[6], spot[7])

@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Ui = require(script.Parent.Ui)
 local Data = require(ReplicatedStorage.Shared.Data)
+local Pets = require(ReplicatedStorage.Shared.Pets)
 local Trade = require(ReplicatedStorage.Shared.Trade)
 
 local TradeEvent = ReplicatedStorage.TradeEvent
@@ -20,7 +21,7 @@ local function drawPet(pet, own: boolean, props, parent)
 			TradeEvent:FireServer("toggle", pet.id)
 		end
 	end)
-	Ui.portrait(pet.species, { Size = UDim2.fromScale(1, 0.6), ZIndex = 2 }, card, pet.paint, pet.stage)
+	Ui.portrait(pet.species, { Size = UDim2.fromScale(1, 0.6), ZIndex = 2 }, card, Pets.look(pet), pet.stage)
 	Ui.text({
 		Position = UDim2.fromScale(0, 0.6),
 		Size = UDim2.fromScale(1, 0.4),
@@ -69,7 +70,7 @@ local function drawOffers(state)
 			TextColor3 = if state.ready[side] then Color3.fromRGB(130, 240, 140) else Ui.muted,
 		}, 14, half)
 		for index, pet in pets do
-			treasure = treasure or (side == 1 and (pet.rarity >= 3 or pet.stage ~= nil))
+			treasure = treasure or (side == 1 and (pet.rarity >= 3 or pet.stage ~= nil or pet.shiny))
 			drawPet(pet, side == 1, {
 				Position = UDim2.new((index - 1) / Trade.most, 4, 0, 23),
 				Size = UDim2.new(1 / Trade.most, -8, 1, -27),

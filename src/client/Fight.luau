@@ -689,7 +689,7 @@ function Fight.run()
 			local gone = foe.health <= 0 or shown[2].creature.hidden
 			if not gone then
 				settle()
-			elseif not (state.tutorial or state.floor or state.duel) then
+			elseif not (state.tutorial or state.floor or state.duel or state.boss) then
 				Wild.leave(foe.species, foe.level, GONE_SECONDS)
 			end
 			Music.battle(nil)

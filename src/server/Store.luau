@@ -75,6 +75,37 @@ function Store.load(userId: number)
 	return nil, false
 end
 
+-- Таблицы лучших всей игры: рейтинг дуэлей и этажи башни. Пишем, только когда число изменилось.
+local TOPS = { rating = "TopRating_v1", tower = "TopTower_v1" }
+local written = {} -- [таблица .. игрок] = что записано с этого сервера
+
+local function rank(userId: number, profile)
+	for kind, name in TOPS do
+		local key = kind .. userId
+		if profile[kind] ~= (written[key] or Pets.newProfile()[kind]) then
+			local success = pcall(function()
+				DataStoreService:GetOrderedDataStore(name):SetAsync(tostring(userId), profile[kind])
+			end)
+			written[key] = if success then profile[kind] else written[key]
+		end
+	end
+end
+
+-- Первые count мест: { id, value }. nil: Roblox не ответил.
+function Store.top(kind: string, count: number)
+	local success, page = pcall(function()
+		return DataStoreService:GetOrderedDataStore(TOPS[kind]):GetSortedAsync(false, count):GetCurrentPage()
+	end)
+	if not success then
+		return nil
+	end
+	local rows = {}
+	for place, entry in page do
+		rows[place] = { id = tonumber(entry.key) :: number, value = entry.value }
+	end
+	return rows
+end
+
 -- saved, lost. lost: запись забрал другой сервер, играть здесь дальше нельзя.
 function Store.save(userId: number, profile, release: boolean?): (boolean, boolean)
 	releasing[userId] = release or releasing[userId]
@@ -91,6 +122,9 @@ function Store.save(userId: number, profile, release: boolean?): (boolean, boole
 	end
 	if not success then
 		warn(`Коллекция игрока {userId} не сохранилась:`, result)
+	end
+	if success and not lost then
+		rank(userId, profile)
 	end
 	return success and not lost, lost
 end

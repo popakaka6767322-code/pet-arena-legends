@@ -2,6 +2,7 @@
 local Data = require("../src/shared/Data")
 local Match = require("../src/shared/Match")
 local Pets = require("../src/shared/Pets")
+local Boss = require("../src/shared/Boss")
 local Battle = require("../src/shared/Battle")
 local Tower = require("../src/shared/Tower")
 local Daily = require("../src/shared/Daily")
@@ -295,6 +296,69 @@ end
 local more = special(2) / special(nil) -- поджог в конце хода растёт только с Силой
 eq(more > 1.35 and more < 1.45, true, "вторая ступень усиливает особую способность")
 sleeper.stage, sleeper.level, buyer.coins = nil, 1, coins
+-- Общий босс
+local lord = Boss.new(1, 2)
+local weak, strong = owner(1, "SeaSerpent"), owner(4, "Behemoth")
+eq(lord.health, 2 * Data.boss.health, "здоровья больше, когда игроков больше")
+local fights = {}
+for id, profile in { weak, strong } do
+	local band = {}
+	for _, pet in profile.pets do
+		pet.level = if id == 1 then 3 else 80
+		table.insert(band, pet)
+	end
+	local foe, options = Boss.foe(lord, band)
+	eq(foe.level, if id == 1 then 3 else 80, "босс уровня отряда")
+	fights[id] = Battle.new(band, foe, nil, options)
+end
+local function hurt(id: number, part: number) -- игрок снял боссу долю здоровья
+	Boss.sync(lord, fights[id])
+	local foe = fights[id].sides[2].pets[1]
+	foe.health = math.max(0, math.floor(foe.health - foe.maxHealth * part + 0.5))
+	Boss.land(lord, fights[id], id)
+end
+hurt(1, 0.25)
+hurt(2, 0.25)
+eq(math.round(lord.left * 100), 50, "здоровье общее")
+eq(math.round(lord.hits[1] * 100) == 25 and math.round(lord.hits[2] * 100) == 25, true, "вклад считается в долях, уровень не важен")
+fights[1].sides[2].pets[1].health += 5
+Boss.land(lord, fights[1], 1)
+eq(math.round(lord.left * 100), 50, "лечение босса не прибавляет общего здоровья")
+local later = Battle.new(strong.pets, (Boss.foe(lord, strong.pets)), nil, select(2, Boss.foe(lord, strong.pets)))
+eq(later.sides[2].pets[1].health, math.ceil(later.sides[2].pets[1].maxHealth * lord.left), "новый бой с тем, что осталось")
+eq(Boss.reward(lord, weak, 3), nil, "кто не бил, без награды")
+local _, few = Boss.reward(lord, weak, 1)
+hurt(2, 1)
+eq(lord.left, 0, "повержен")
+eq(Boss.best(lord), 2, "сильнее бил второй")
+local said, many = Boss.reward(lord, weak, 1)
+eq(many > few and weak.bosses, 1, "победа считается и дороже ухода")
+weak.bosses = Data.boss.wins - 1
+local owned = #weak.pets
+said = Boss.reward(lord, weak, 1)
+eq(#weak.pets == owned + 1 and weak.pets[#weak.pets].species == lord.species and weak.bosses, 0, "за третью победу дарят босса")
+strong.bosses = Data.boss.wins - 1
+while #strong.pets < Pets.limit(strong) do
+	Pets.add(strong, Pets.new("AshWolf", 1, 1))
+end
+Boss.reward(lord, strong, 2)
+eq(strong.bosses, Data.boss.wins, "нет места: победы не пропали")
+for _, species in Data.boss.species do
+	for _, slot in Data.boss.abilities do
+		assert(Data.species[species].abilities[slot].power, `{species}: способность босса бьёт`)
+	end
+end
+-- Сияющие
+local star = Pets.new("AshWolf", 1, 5)
+eq(Pets.look(star), nil, "обычное существо своего цвета")
+star.shiny = true
+Pets.add(buyer, star)
+eq(buyer.shiny.AshWolf and Pets.look(star), "Shiny", "сияющее отмечено в книге и блестит")
+star.paint = "Gold"
+eq(Pets.look(star), "Gold", "купленный окрас важнее сияния")
+eq(Battle.new({ star }, star).sides[2].pets[1].shiny, true, "сияние видно в бою")
+eq(Shop.paint(buyer, star.id, nil) and Pets.look(star), "Shiny", "без окраса сияние вернулось")
+Pets.release(buyer, star.id)
 for name in Data.species do
 	eq(#(Crystals[name] or {}), 9, "кристаллы есть у каждого: " .. name)
 end

@@ -264,6 +264,10 @@ do -- площадь
 	Layout.guest = { x = 17, y = Land.height(17, 5), z = 5, yaw = math.pi - 0.6 } -- существо идущего праздника
 	add(props, "Square", "TrialTower", 25, -78, math.pi - 0.31, 1.6)
 	Layout.tower = props[#props]
+	add(props, "Square", "SkyGate", 27, 32, 1.33, 1.25)
+	Layout.board = props[#props] -- в арке доска лучших призывателей
+	add(props, "Square", "FireGate", -25, -78, math.pi + 0.31, 1.1)
+	Layout.lair = { x = -21, y = Land.height(-21, -65), z = -65, yaw = math.pi + 0.31 } -- сюда выходит босс
 	portal("Square", 0, -64, 0, Data.locations[1].id, "7CFF8A")
 	for index = 2, math.max(3, #Data.locations) do
 		local angle = (if index % 2 == 0 then -1 else 1) * (0.62 * (index // 2))

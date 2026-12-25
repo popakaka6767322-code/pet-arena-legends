@@ -804,7 +804,7 @@ end
 -- Аура из магазина: частицы вокруг существа, ходят вместе с ним.
 local LOOKS = { fire = FIRE, spark = SPARK, smoke = SMOKE }
 function Effects.aura(creature, id: string?)
-	local look = id and Shop.find(Data.auras, id)
+	local look = if id then Shop.find(Data.auras, id) elseif creature.paint == "Shiny" then Data.shine else nil
 	if not look then
 		return
 	end

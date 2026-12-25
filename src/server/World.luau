@@ -17,6 +17,7 @@ local FIGHT_REACH = 60 -- клиент водит существ вокруг и
 local RARE_SECONDS = { stay = { 150, 240 }, away = { 60, 150 } }
 
 local World = {}
+local shines = 0 -- сколько раз кто-нибудь начинал сиять, это число и есть номер сияния
 
 local function invisible(name: string, size: Vector3, cframe: CFrame, collide: boolean): Part
 	local part = Instance.new("Part")
@@ -201,7 +202,31 @@ local function whichIsland(position: Vector3): string?
 	return nil
 end
 
--- handlers: fight(player, spawn), portal(player, portal), mentor(player), tower(player)
+-- Раз в несколько минут одно существо локации начинает сиять: номер сияния стоит на его точке.
+local function shineOn(parts: { Part })
+	while true do
+		task.wait(math.random(table.unpack(Data.shine.away)))
+		local part = parts[math.random(#parts)]
+		shines += 1
+		part:SetAttribute("Shiny", shines)
+		task.wait(Data.shine.stay)
+		part:SetAttribute("Shiny", nil)
+	end
+end
+
+-- Босс перед чёрными вратами. ends: время сервера, когда он уйдёт. Возвращает точку: в Left пишут остаток здоровья.
+function World.boss(species: string, ends: number, onFight: (Player) -> ()): Part
+	local lair = Layout.lair
+	local part = invisible("Boss", Vector3.one, CFrame.new(lair.x, lair.y + 3, lair.z), false)
+	part:SetAttribute("Species", species)
+	part:SetAttribute("Ends", ends)
+	part:SetAttribute("Left", 1)
+	promptOn(part, "Сразиться вместе со всеми", `Босс: {Data.species[species].name}`, 26).Triggered:Connect(onFight)
+	CollectionService:AddTag(part, "Boss") -- самого босса показывает клиент
+	return part
+end
+
+-- handlers: fight(player, spawn, номер сияния), portal(player, portal), mentor(player), tower(player)
 function World.build(handlers)
 	local square = Land.islands.Square
 	local spawnAt = Vector3.new(square.arrival[1], Land.height(square.arrival[1], square.arrival[2]) + 0.1, square.arrival[2])
@@ -270,6 +295,7 @@ function World.build(handlers)
 		end)
 	end
 
+	local common = {} -- [локация] = обычные существа
 	for _, spawn in Layout.spawns do
 		local part = invisible("Wild", Vector3.one, CFrame.new(spawn.x, spawn.y + 2, spawn.z), false)
 		part.Parent = nil
@@ -282,7 +308,7 @@ function World.build(handlers)
 		prompt.Triggered:Connect(function(player)
 			local character = player.Character
 			if character and (character:GetPivot().Position - Vector3.new(spawn.x, spawn.y, spawn.z)).Magnitude < FIGHT_REACH then
-				handlers.fight(player, spawn)
+				handlers.fight(player, spawn, part:GetAttribute("Shiny"))
 			end
 		end)
 		CollectionService:AddTag(part, "Wild")
@@ -297,7 +323,14 @@ function World.build(handlers)
 			end)
 		else
 			part.Parent = Workspace
+			if not spawn.guardian then
+				common[spawn.location] = common[spawn.location] or {}
+				table.insert(common[spawn.location], part)
+			end
 		end
+	end
+	for _, parts in common do
+		task.spawn(shineOn, parts)
 	end
 
 	-- кто уплыл в море, наступил в лаву или упал в облака, возвращается к порталу своего острова

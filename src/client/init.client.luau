@@ -16,6 +16,7 @@ local Layout = require(ReplicatedStorage.Shared.Layout)
 local Match = require(ReplicatedStorage.Shared.Match)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Season = require(ReplicatedStorage.Shared.Season)
+local Board = require(script.Board)
 local Exchange = require(script.Exchange)
 local Fight = require(script.Fight)
 local Market = require(script.Market)
@@ -44,6 +45,16 @@ local goal = Ui.text({
 	Visible = false,
 }, 17, Ui.gui)
 Ui.corner(goal)
+
+local badge = Ui.text({ -- босс на площади: видно, пока видна цель
+	Position = UDim2.new(0, 0, 1, 4),
+	Size = UDim2.new(1, 0, 0, 28),
+	BackgroundTransparency = 0.25,
+	BackgroundColor3 = Color3.fromHex("5A1620"),
+	Text = "",
+	Visible = false,
+}, 16, goal)
+Ui.corner(badge)
 
 local purse = Ui.text({
 	Position = UDim2.new(0.79, -120, 0, 8),
@@ -279,9 +290,9 @@ local function openAwakening(pet)
 		Text = `{species.name}: пробуждение {stage} из {#Data.awakenings}`,
 		TextColor3 = Ui.gold,
 	}, 26, frame)
-	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.04, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, pet.paint, pet.stage)
+	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.04, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, Pets.look(pet), pet.stage)
 	Ui.text({ Position = UDim2.fromScale(0.45, 0.28), Size = UDim2.fromScale(0.1, 0.14), Text = "→", TextColor3 = Ui.gold }, 50, frame)
-	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.56, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, pet.paint, stage)
+	Ui.portrait(pet.species, { Position = UDim2.fromScale(0.56, 0.15), Size = UDim2.fromScale(0.4, 0.42) }, frame, Pets.look(pet), stage)
 	local lines = {
 		`Здоровье {now.health} → {later.health}, Сила {now.power} → {later.power}`,
 		if item.best > 1
@@ -347,7 +358,7 @@ local function drawPet(pet, order: number, parent)
 			openAwakening(pet)
 		end)
 	end
-	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card, pet.paint, pet.stage)
+	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(92, 96) }, card, Pets.look(pet), pet.stage)
 	Ui.text({
 		Position = UDim2.fromOffset(102, 6),
 		Size = UDim2.new(1, room, 0, 22),
@@ -528,6 +539,7 @@ local petsButton = menuButton(1, "Существа", openPets)
 local openBook
 
 local function drawPage(order: number, species: string, place: string, known: boolean, parent)
+	local shiny = profile.shiny[species]
 	local data = Data.species[species]
 	local cell = Ui.click({ LayoutOrder = order, Text = "", BackgroundColor3 = Ui.card }, 14, parent, function()
 		if known then
@@ -539,11 +551,11 @@ local function drawPage(order: number, species: string, place: string, known: bo
 	Ui.portrait(species, {
 		Size = UDim2.fromScale(1, 0.6),
 		ImageColor3 = if known then Ui.white else Color3.new(), -- непойманные видны силуэтом
-	}, cell)
+	}, cell, if shiny then "Shiny" else nil)
 	Ui.text({
 		Position = UDim2.fromScale(0, 0.6),
 		Size = UDim2.fromScale(1, 0.15),
-		Text = if known then data.name else "???",
+		Text = if known then `{if shiny then "✨ " else ""}{data.name}` else "???",
 		TextColor3 = if known then Color3.fromHex(Data.families[data.family].color) else Ui.muted,
 	}, 15, cell)
 	Ui.text({ Position = UDim2.fromScale(0, 0.75), Size = UDim2.fromScale(1, 0.25), Text = place, TextColor3 = Ui.muted }, 12, cell)
@@ -569,7 +581,7 @@ function openBook()
 		CellPadding = UDim2.fromOffset(8, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, pages)
-	local found, total = 0, 0
+	local found, total, shiny = 0, 0, 0
 	local function page(species: string, place: string, known: boolean?)
 		total += 1
 		found += if known then 1 else 0
@@ -590,7 +602,10 @@ function openBook()
 	for _, event in Data.events do
 		page(event.species, `{event.name}\n{event.dates}`, profile.known[event.species])
 	end
-	head.Text = `Книга существ: открыто {found} из {total}`
+	for _ in profile.shiny do
+		shiny += 1
+	end
+	head.Text = `Книга существ: открыто {found} из {total}, ✨ сияющих: {shiny}`
 end
 
 menuButton(2, "Книга", function()
@@ -883,7 +898,8 @@ TradeEvent.OnClientEvent:Connect(function(state)
 end)
 
 Fight.start()
-Wild.start()
+Board.start()
+Wild.start(say, badge)
 for _, part in CollectionService:GetTagged("Altar") do
 	task.spawn(watchAltar, part)
 end

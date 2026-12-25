@@ -115,9 +115,9 @@ function Ui.familyColor(family: string): Color3
 	return Color3.fromHex(Data.families[family].color):Lerp(Color3.new(), 0.25)
 end
 
--- Имя, звезда за каждое пробуждение и уровень.
+-- Имя со знаком сияющего, звезда за каждое пробуждение и уровень.
 function Ui.title(pet): string
-	return `{Data.species[pet.species].name}{string.rep("★", pet.stage or 0)}, ур. {pet.level}`
+	return `{if pet.shiny then "✨ " else ""}{Data.species[pet.species].name}{string.rep("★", pet.stage or 0)}, ур. {pet.level}`
 end
 
 -- Картинка существа для карточки.

@@ -10,7 +10,8 @@ local function fighter(pet)
 	return {
 		name = Data.species[pet.species].name,
 		species = pet.species,
-		paint = pet.paint,
+		paint = Pets.look(pet),
+		shiny = pet.shiny,
 		stage = pet.stage,
 		family = Data.species[pet.species].family,
 		rarity = pet.rarity,
@@ -34,13 +35,13 @@ local function team(pets)
 	return side
 end
 
--- options: health (множитель здоровья соперника), noTrap (хранителя не поймать), sureTrap (обучение)
+-- options: health и power (множители соперника), left (какая доля здоровья у него осталась), noTrap (хранителя не поймать), sureTrap (обучение)
 function Battle.new(playerPets, wildPet, random: (() -> number)?, options)
 	local wild = team({ wildPet })
 	local foe = wild.pets[1]
-	foe.power = math.round(foe.power * Data.wildPower)
+	foe.power = math.round(foe.power * Data.wildPower * (options and options.power or 1))
 	foe.maxHealth = math.round(foe.maxHealth * (options and options.health or 1))
-	foe.health = foe.maxHealth
+	foe.health = math.ceil(foe.maxHealth * (options and options.left or 1))
 	return {
 		sides = { team(playerPets), wild },
 		noTrap = options ~= nil and options.noTrap == true,

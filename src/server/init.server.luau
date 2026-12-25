@@ -1,13 +1,16 @@
+local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Battle = require(ReplicatedStorage.Shared.Battle)
+local Boss = require(ReplicatedStorage.Shared.Boss)
 local Match = require(ReplicatedStorage.Shared.Match)
 local Season = require(ReplicatedStorage.Shared.Season)
 local Shop = require(ReplicatedStorage.Shared.Shop)
@@ -25,9 +28,11 @@ local ASK_SECONDS = 20 -- сколько действует вызов на ду
 local SEEK_SECONDS = 2 -- как часто подбираем пары
 local REST_SECONDS = 8 -- после боя: прочитать итог, прежде чем найдётся соперник
 local AUTOSAVE_SECONDS = 120
+local TOP_SECONDS = 120 -- как часто обновляется доска лучших
+local TOP_PLACES = 10
 local DAY_SECONDS = 24 * 60 * 60
 
-local SKIN_LIMIT = 500 -- столько раз за игру можно попросить текстуры: каждое существо в каждом окрасе с запасом
+local SKIN_LIMIT = 700 -- столько раз за игру можно попросить текстуры: каждое существо в каждом окрасе с запасом
 
 local sessions = {} -- [Player] = { profile, saves, battle?, wild, spawn?, turn, rest, paidTrade?, seek?, duel?, side?, trade? }
 local asks = {} -- [кого позвали] = { from, at, kind }
@@ -54,7 +59,7 @@ local function sendProfile(player, session)
 	Daily.refresh(session.profile, os.time() // DAY_SECONDS)
 	Season.refresh(session.profile, os.time())
 	player:SetAttribute("Companion", first and first.species) -- кто идёт рядом, видят все
-	player:SetAttribute("Paint", first and first.paint)
+	player:SetAttribute("Paint", first and Pets.look(first))
 	player:SetAttribute("Stage", first and first.stage)
 	player:SetAttribute("Aura", session.profile.aura)
 	ProfileEvent:FireClient(player, session.profile, session.saves)
@@ -107,7 +112,7 @@ local function join(player)
 	if not profile then
 		player:Kick("Не удалось загрузить ваших существ. Они целы, зайдите ещё раз через минуту.")
 	elseif player.Parent then
-		sessions[player] = { profile = profile, saves = saves, turn = 0, rest = 0 }
+		sessions[player] = { profile = profile, saves = saves, turn = 0, rest = 0, shone = {}, id = player.UserId }
 		sendProfile(player, sessions[player])
 		checkRights(player, sessions[player])
 	elseif saves then
@@ -204,16 +209,7 @@ local function setFrozen(player, frozen: boolean)
 	end
 end
 
--- Опыт и монеты за бой и задания дня
-local function train(session, xp: number, coins: number, lines: { string })
-	local profile, wild = session.profile, session.wild
-	local kinds = { win = true, hunt = true, catch = session.battle.caught, tower = session.spawn and session.spawn.floor }
-	for _, task in Daily.count(profile, kinds, wild.species) do
-		table.insert(lines, `Задание дня выполнено: {Daily.describe(task)}`)
-		local level = Pets.find(profile, profile.team[1]).level
-		xp += 3 * Pets.xpForWin(level)
-		coins += 5 * Pets.coinsForWin(level)
-	end
+local function earn(profile, xp: number, coins: number, lines: { string })
 	profile.coins += coins
 	table.insert(lines, `Опыт отряду: +{xp}, монеты: +{coins}`)
 	for _, id in profile.team do
@@ -225,6 +221,19 @@ local function train(session, xp: number, coins: number, lines: { string })
 			table.insert(lines, `{Data.species[pet.species].name}: уровень {pet.level}!{if ripe then " Можно пробудить в окне «Существа»" else ""}`)
 		end
 	end
+end
+
+-- Опыт и монеты за бой и задания дня
+local function train(session, xp: number, coins: number, lines: { string })
+	local profile, wild = session.profile, session.wild
+	local kinds = { win = true, hunt = true, catch = session.battle.caught, tower = session.spawn and session.spawn.floor }
+	for _, task in Daily.count(profile, kinds, wild.species) do
+		table.insert(lines, `Задание дня выполнено: {Daily.describe(task)}`)
+		local level = Pets.find(profile, profile.team[1]).level
+		xp += 3 * Pets.xpForWin(level)
+		coins += 5 * Pets.coinsForWin(level)
+	end
+	earn(profile, xp, coins, lines)
 	local gift = Daily.gift(profile)
 	if gift then
 		Pets.add(profile, gift)
@@ -243,6 +252,9 @@ local function rewards(session, fled: boolean): { string }
 	local battle, profile, spawn = session.battle, session.profile, session.spawn
 	if fled then
 		return { "Вы вышли из боя" }
+	elseif spawn and spawn.boss then -- отряд пал, а за победу над боссом награждает endBoss
+		local part = math.round((spawn.boss.hits[session.id] or 0) * 100)
+		return { "Отряд пал", `Вы сняли боссу {part}% здоровья`, "Отряд уже отдохнул: возвращайтесь, пока босс здесь" }
 	elseif not battle.caught and Battle.winner(battle) == 2 then
 		return { "Поражение", "Отряд уже отдохнул, попробуйте ещё раз" }
 	end
@@ -279,6 +291,11 @@ local function rewards(session, fled: boolean): { string }
 		return lines
 	end
 	local name = Data.species[session.wild.species].name
+	if session.wild.shiny then
+		session.shone[session.wild.shiny] = true -- одно сияние: одно существо каждому игроку
+		session.wild.shiny = true
+		lines[1] = "Вы поймали сияющее существо!"
+	end
 	table.insert(lines, if Pets.add(profile, session.wild) then `{name} теперь ваш боец, редкость {Data.rarities[session.wild.rarity].name}` else "В коллекции нет места")
 	if not spawn then
 		profile.tutorial = true
@@ -306,6 +323,7 @@ local function sendTurn(player, session, events, result: { string }?)
 		tutorial = session.spawn == nil,
 		floor = session.spawn and session.spawn.floor,
 		guardian = session.spawn ~= nil and session.spawn.guardian == true,
+		boss = session.spawn ~= nil and session.spawn.boss ~= nil,
 		location = if session.spawn then session.spawn.location else "Square",
 		events = events,
 		sides = session.battle.sides,
@@ -334,9 +352,55 @@ local function sendTurn(player, session, events, result: { string }?)
 	end)
 end
 
+local boss = nil -- из Boss.new, пока он на площади
+local lair -- его точка в мире
+
+-- Босс повержен или ушёл. Награда всем, кто бил, даже если их бой уже кончился. killer: чей удар последний.
+local function endBoss(killer: Player?, events)
+	local ended, best = boss, nil
+	boss = nil
+	lair:Destroy()
+	local id, most = Boss.best(ended)
+	for player, session in table.clone(sessions) do
+		best = if session.id == id then player.DisplayName else best
+	end
+	for player, session in table.clone(sessions) do
+		local lines: { string }, xp, coins, gift = Boss.reward(ended, session.profile, session.id)
+		if lines then
+			if best then
+				table.insert(lines, `Больше всех снял {best}: {math.round(most * 100)}%`)
+			end
+			earn(session.profile, xp, coins, lines)
+		end
+		if session.battle and not session.duel and session.spawn and session.spawn.boss == ended then
+			Boss.sync(ended, session.battle)
+			sendTurn(player, session, if player == killer then events else {}, lines or { "Босс ушёл за врата" })
+		elseif lines then
+			say(player, table.concat(lines, ". ", 1, 3)) -- в короткое сообщение влезает только главное
+			if not session.battle then
+				sendProfile(player, session)
+			end
+		end
+		if gift then
+			task.spawn(save, player, session)
+		end
+	end
+end
+
 function act(player, session, action)
-	local battle = session.battle
+	local battle, foe = session.battle, session.spawn and session.spawn.boss
+	if foe then
+		Boss.sync(foe, battle)
+	end
 	local events = Battle.resolve(battle, action)
+	if foe then
+		Boss.land(foe, battle, session.id)
+		lair:SetAttribute("Left", foe.left)
+		if foe.left <= 0 then
+			endBoss(player, events)
+			return
+		end
+	end
 	local over = battle.caught or Battle.winner(battle) ~= nil
 	sendTurn(player, session, events, if over then rewards(session, false) else nil)
 end
@@ -683,14 +747,92 @@ local function startBattle(player, session, wild, spawn, options)
 	sendTurn(player, session, {})
 end
 
+local function fightBoss(player)
+	local session = freeSession(player)
+	if not session or not boss then
+		return
+	elseif not session.profile.tutorial then
+		say(player, "Сначала поговорите с наставником у фонтана")
+		return
+	end
+	local foe, options = Boss.foe(boss, teamOf(session))
+	startBattle(player, session, foe, { location = "Square", boss = boss }, options)
+end
+
+local function tell(text: string)
+	for player in sessions do
+		say(player, text)
+	end
+end
+
+task.spawn(function()
+	local turn = math.random(#Data.boss.species) -- чтобы на разных серверах боссы были разные
+	while true do
+		task.wait(Data.boss.every - Data.boss.lasts - 60)
+		tell("Чёрные врата на площади дрожат: через минуту выйдет босс. Собирайтесь вместе!")
+		task.wait(60)
+		local players = 0
+		for _, session in sessions do
+			players += if session.profile.tutorial then 1 else 0
+		end
+		turn += 1
+		local came, since = Boss.new(turn, players), os.clock()
+		lair = World.boss(came.species, Workspace:GetServerTimeNow() + Data.boss.lasts, fightBoss)
+		boss = came
+		tell(`Босс на площади: {Data.species[came.species].name}! Здоровье у него одно на всех, бейте вместе`)
+		while boss == came and os.clock() - since < Data.boss.lasts do
+			task.wait(1)
+		end
+		if boss == came then
+			endBoss(nil, {})
+		end
+	end
+end)
+
+-- Доска лучших призывателей: клиент рисует её по строке из атрибута Workspace.
+
+local names = {} -- [игрок] = имя, Roblox спрашиваем один раз
+
+local function nameOf(id: number): string
+	if not names[id] then
+		local success, name = pcall(function()
+			return Players:GetNameFromUserIdAsync(id)
+		end)
+		names[id] = if success then name else nil
+	end
+	return names[id] or "Призыватель"
+end
+
+task.spawn(function()
+	local tops = { rating = {}, tower = {} }
+	while true do
+		for kind in tops do
+			local rows = Store.top(kind, TOP_PLACES)
+			if rows then
+				tops[kind] = {}
+				for place, row in rows do
+					tops[kind][place] = { nameOf(row.id), row.value }
+				end
+			end
+		end
+		Workspace:SetAttribute("Top", HttpService:JSONEncode(tops))
+		task.wait(TOP_SECONDS)
+	end
+end)
+
 task.spawn(World.build, {
-	fight = function(player, spawn)
+	fight = function(player, spawn, shine: number?)
 		local session = freeSession(player)
 		if not session or not Pets.unlocked(session.profile, spawn.location) then
 			return
 		end
 		local rarity = if spawn.guardian then 2 else Pets.rollRarity(math.random)
 		local wild = Pets.new(spawn.species, rarity, spawn.level)
+		wild.shiny = if shine and not session.shone[shine] then shine else nil
+		if wild.shiny and #session.profile.pets > Pets.limit(session.profile) - 3 then -- ещё место нужно под возможные подарки
+			say(player, "Это сияющее существо! Сначала освободите в коллекции хотя бы три места")
+			return
+		end
 		local options = nil
 		if spawn.guardian then
 			local guardian = Data.location(spawn.location).guardian

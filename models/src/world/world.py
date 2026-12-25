@@ -12,12 +12,28 @@ bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; lin=lamb
 def finish(nt,b):       # дымка: чем дальше, тем ближе к цвету неба
     L=nt.links.new; o=next(x for x in nt.nodes if x.type=='OUTPUT_MATERIAL'); c=nt.nodes.new('ShaderNodeCameraData'); m=nt.nodes.new('ShaderNodeMath'); m.operation='DIVIDE'; m.inputs[1].default_value=M[7]; L(c.outputs['View Distance'],m.inputs[0]); e=nt.nodes.new('ShaderNodeMath'); e.operation='POWER'; e.inputs[1].default_value=1.6; L(m.outputs[0],e.inputs[0]); q=nt.nodes.new('ShaderNodeMath'); q.operation='MINIMUM'; q.inputs[1].default_value=.92; L(e.outputs[0],q.inputs[0])
     em=nt.nodes.new('ShaderNodeEmission'); em.inputs[0].default_value=(*[x**2.2 for x in M[6]],1); mx=nt.nodes.new('ShaderNodeMixShader'); L(q.outputs[0],mx.inputs[0]); L(b.outputs[0],mx.inputs[1]); L(em.outputs[0],mx.inputs[2]); L(mx.outputs[0],o.inputs[0])
-def pbr(n,tint=None,snow=False):       # картинки предмета или существа как в игре
-    k='mat_'+n+(tint or '')+str(snow)
+def boxes():      # плоские доски с картинкой: x,y,z, ширина, высота, толщина, поворот, картинка
+    for x,y,z,w,h,t,yaw,f in J.get('boxes',[]):
+        from mathutils import Matrix
+        me=bpy.data.meshes.new('box'); X,Z=w/2,h/2; T=t/2; co=lambda a,b,c:Vector((x,y,z))+Vector((math.cos(yaw)*a+math.sin(yaw)*c,b,-math.sin(yaw)*a+math.cos(yaw)*c))
+        P=[co(a,b,c) for a,b,c in((X,-Z,-T),(-X,-Z,-T),(-X,Z,-T),(X,Z,-T),(X,-Z,T),(-X,-Z,T),(-X,Z,T),(X,Z,T))]; me.from_pydata([g2b(*q) for q in P],[],[(0,1,2,3),(4,5,6,7),(0,1,5,4),(2,3,7,6),(0,3,7,4),(1,2,6,5)])
+        uv=me.uv_layers.new(); [setattr(uv.data[i],'uv',q) for i,q in enumerate(((0,0),(1,0),(1,1),(0,1)))]
+        for k in range(2):
+            m=bpy.data.materials.new('box'); m.use_nodes=True; b=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Roughness'].default_value=.8; b.inputs['Base Color'].default_value=(.011,.012,.027,1); me.materials.append(m)
+            if k==0: n=m.node_tree.nodes.new('ShaderNodeTexImage'); n.image=bpy.data.images.load(f); m.node_tree.links.new(n.outputs[0],b.inputs['Base Color']); m.node_tree.links.new(n.outputs[0],b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value=.7
+        for i,q in enumerate(me.polygons): q.material_index=0 if i==0 else 1
+        sc.collection.objects.link(bpy.data.objects.new('box',me))
+SHINE=dict(Fire=185,Water=125,Air=-130,Earth=150,Light=130,Shadow=-150)       # сияющие: на сколько градусов повёрнут цвет, как Data.shine
+def turned(f,deg):
+    from PIL import Image
+    a=math.radians(deg); c,s=math.cos(a),math.sin(a); W=np.array([.3,.59,.11]); M=np.tile(W,(3,1))+c*(np.eye(3)-np.tile(W,(3,1)))+s*np.array([[-.3,-.59,.89],[.143,.14,-.283],[-.7,.59,.11]]); o=f'/tmp/claude-0/s/360014489529/scratchpad/star/aw/hue_{os.getpid()}_{os.path.basename(f)}'
+    x=np.asarray(Image.open(f).convert('RGB')).astype('f4')@M.T.astype('f4'); Image.fromarray(np.clip(x,0,255).astype('u1')).save(o); im=bpy.data.images.load(o); im.pack(); os.remove(o); return im
+def pbr(n,tint=None,snow=False,deg=0):       # картинки предмета или существа как в игре
+    k='mat_'+n+(tint or '')+str(snow)+str(deg)
     if k in bpy.data.materials: return bpy.data.materials[k]
     m=bpy.data.materials.new(k); nt=m.node_tree; L=nt.links.new; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); m.cycles.emission_sampling='NONE'
     def t(p,data=True):
-        x=nt.nodes.new('ShaderNodeTexImage'); f=f'{H}tex/x{n}2_{p}.png'; im=bpy.data.images.load(f,check_existing=True)
+        x=nt.nodes.new('ShaderNodeTexImage'); f=f'{H}tex/x{n}2_{p}.png'; im=turned(f,deg) if deg and p=='color' else bpy.data.images.load(f,check_existing=True)
         if data: im.colorspace_settings.name='Non-Color'
         x.image=im; return x.outputs[0]
     c=t('color',False); g=t('glow')
@@ -38,7 +54,7 @@ def prop(kind):
         v=np.array(q['v'])@np.array([[-1,0,0],[0,0,1],[0,1,0.]]); f=np.array(q['f'])-1; V.append(v); F.append(f+n); n+=len(v); C.append(np.array(q['col'])[np.array(q['fc'])-1].reshape(-1,3)**2.2 if q['fc'] else np.tile(lin([int(q['color'][i:i+2],16) for i in(0,2,4)]),(len(f)*3,1))*(3 if q['neon'] else 1))
     me=bpy.data.meshes.new(k); me.from_pydata(np.concatenate(V).tolist(),[],np.concatenate(F).tolist()); C=np.concatenate(C); a=me.color_attributes.new('c','FLOAT_COLOR','CORNER'); a.data.foreach_set('color',np.c_[C,np.ones(len(C))].astype('f4').ravel()); m=bpy.data.materials.new(k); nt=m.node_tree; b=next(x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'); q=nt.nodes.new('ShaderNodeVertexColor'); q.layer_name='c'; nt.links.new(q.outputs[0],b.inputs['Base Color']); finish(nt,b); me.materials.append(m); return me
 # пробуждённые: AshWolf+2, кристаллы как в Creature.luau
-POSE={}; GROWN={}; MATTER=dict(Fire=('4A3A36','FF6414'),Water=('4F9CC8','1FA2FF'),Air=('C4D6DE','2CC4B4'),Earth=('84705A','52C93A'),Light=('E2BC5C','FFA41E'),Shadow=('43305F','9A40FF')); AWAKE={1:(1.1,4,.2),2:(1.2,9,.27)}
+POSE={}; GROWN={}; MATTER=dict(Fire=('4A3A36','FF6414'),Water=('4F9CC8','1FA2FF'),Air=('C4D6DE','2CC4B4'),Earth=('84705A','52C93A'),Light=('E2BC5C','FFA41E'),Shadow=('43305F','9A40FF')); AWAKE={1:(1.1,4,.2),2:(1.2,9,.27),3:(1.7,9,.32)}
 def fam(sp): t=open(G+'Data.luau').read(); i=t.index('\t'+sp+' = {'); return re.search(r'family = "(\w+)"',t[i:])[1]
 def spire(f):
     if 'spire'+f in bpy.data.meshes: return bpy.data.meshes['spire'+f]
@@ -99,13 +115,13 @@ for kind,x,y,z,yaw,s,tint in J['props']:
         d=put(me,x,y+7.1,z,yaw,1,bpy.data.materials[k]); d.rotation_euler=(math.pi/2,0,yaw)
 rd=random.Random(4); PUT={}
 for sp,x,y,z,yaw,s in J['pets']:
-    full=sp; sp,_,clip=sp.partition('@'); sp,_,stage=sp.partition('+')
-    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): d=min((c[0] for c in C),key=lambda q:(g2b(x,y,z)-q).length)-g2b(x,y,z); PUT[full,x,z]=put(pet(sp,clip or 'Idle:0.03'),x,y,z,yaw or math.atan2(d.x,-d.y)+rd.uniform(-.7,.7),s); GROWN.__setitem__(full,crystals(sp,PUT[full,x,z],int(stage)) if stage else [])
+    full=sp; sp,_,clip=sp.partition('@'); sp,_,stage=sp.partition('+'); shiny=sp.endswith('!'); sp=sp.rstrip('!')
+    if sp in FILES and any((g2b(x,y,z)-c[0]).length<170 for c in C): d=min((c[0] for c in C),key=lambda q:(g2b(x,y,z)-q).length)-g2b(x,y,z); PUT[full,x,z]=put(pet(sp,clip or 'Idle:0.03'),x,y,z,yaw or math.atan2(d.x,-d.y)+rd.uniform(-.7,.7),s,pbr(FILES[sp],deg=SHINE[fam(sp)]) if shiny else None); GROWN.__setitem__(full,crystals(sp,PUT[full,x,z],int(stage)) if stage else [])
 w=bpy.data.worlds.new('w'); sc.world=w; nt=w.node_tree; bg=next(x for x in nt.nodes if x.type=='BACKGROUND'); tc=nt.nodes.new('ShaderNodeTexCoord'); s=nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'],s.inputs[0]); cr=nt.nodes.new('ShaderNodeValToRGB'); cr.color_ramp.elements[0].color=(*[x**2.2 for x in M[3]],1); cr.color_ramp.elements[0].position=.02; cr.color_ramp.elements[1].color=(*[x**2.2 for x in M[4]],1); cr.color_ramp.elements[1].position=.5; nt.links.new(s.outputs[2],cr.inputs[0]); nt.links.new(cr.outputs[0],bg.inputs[0]); bg.inputs[1].default_value=M[5]
 l=bpy.data.lights.new('s','SUN'); l.energy=M[1]; l.color=M[2]; l.angle=.03; o=bpy.data.objects.new('s',l); o.rotation_euler=(math.radians(90-M[0][0]),0,math.radians(M[0][1])); sc.collection.objects.link(o)
 if 'lamp' in J: q=bpy.data.lights.new('q','POINT'); q.energy=3400; q.color=(1,.94,.87); q.shadow_soft_size=4; q.use_shadow=False; q=bpy.data.objects.new('q',q); q.location=g2b(*J['lamp']); sc.collection.objects.link(q)
 sc.render.engine='CYCLES'; sc.cycles.samples=int(os.environ.get('SPP',12)); sc.cycles.max_bounces=3; sc.cycles.transparent_max_bounces=4; sc.cycles.use_denoising=True; sc.view_settings.view_transform='Standard'; sc.render.resolution_x,sc.render.resolution_y=int(PX),int(PY); sc.render.image_settings.file_format='JPEG'; sc.render.image_settings.quality=92; sc.render.use_persistent_data=True
-bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); sun=o.matrix_world.to_3x3()@Vector((0,0,1)); sun=Vector((sun.x,sun.y,0)).normalized()
+boxes(); bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); sun=o.matrix_world.to_3x3()@Vector((0,0,1)); sun=Vector((sun.x,sun.y,0)).normalized()
 for i,(q,hg) in AUTO.items():      # чистый вид на существо, по возможности со стороны солнца
     t=C[i][1]; best=None; me=PUT[q[0],q[1],q[3]]
     for a in range(48):

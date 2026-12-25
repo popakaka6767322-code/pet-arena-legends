@@ -7,11 +7,12 @@ local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
 local Effects = require(script.Parent.Effects)
+local Ui = require(script.Parent.Ui)
 local Data = require(ReplicatedStorage.Shared.Data)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 
-local Wild = {}
+local Wild = { news = nil :: any }
 
 local SHOW, FORGET = 170, 210 -- ближе показываем, дальше убираем
 local ROAM = 6
@@ -62,24 +63,24 @@ local function turnTo(creature, target: Vector3, dt: number)
 	end
 end
 
-local function nameplate(part: BasePart)
+local function nameplate(part: BasePart, shiny: boolean)
 	local species = Data.species[part:GetAttribute("Species")]
 	local guardian, rare = part:GetAttribute("Guardian"), part:GetAttribute("Rare")
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(220, 46)
 	gui.StudsOffsetWorldSpace = Vector3.yAxis * (Creature.data(part:GetAttribute("Species") :: string).height + 0.6)
-	gui.MaxDistance = if guardian then 160 else 80
+	gui.MaxDistance = if shiny then 500 elseif guardian then 160 else 80
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
 	label.RichText = true
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = if guardian then 20 else 16
+	label.TextSize = if guardian or shiny then 20 else 16
 	label.TextStrokeTransparency = 0.35
 	label.TextColor3 = Color3.new(1, 1, 1)
-	local note = if guardian then "Хранитель, " elseif rare then "Редкая встреча, " else ""
-	local color = if guardian or rare then "FFD76A" else Data.families[species.family].color
-	label.Text = `{species.name}\n<font color="#{color}">{note}ур. {part:GetAttribute("Level")}</font>`
+	local note = if shiny then "Сияет! " elseif guardian then "Хранитель, " elseif rare then "Редкая встреча, " else ""
+	local color = if guardian or rare or shiny then "FFD76A" else Data.families[species.family].color
+	label.Text = `{if shiny then "✨ " else ""}{species.name}\n<font color="#{color}">{note}ур. {part:GetAttribute("Level")}</font>`
 	label.Parent = gui
 	gui.Parent = part
 	return gui
@@ -93,7 +94,7 @@ local function addWild(part)
 		home = part.CFrame.Position - Vector3.yAxis * 2,
 		wait = math.random() * 5,
 		hiddenUntil = 0,
-		plate = nameplate(part),
+		plate = nameplate(part, false),
 	}
 end
 
@@ -113,12 +114,39 @@ function Wild.leave(species: string, level: number, seconds: number)
 	for part, entry in wild do
 		if part:GetAttribute("Species") == species and part:GetAttribute("Level") == level then
 			entry.hiddenUntil = os.clock() + seconds
+			entry.shone = part:GetAttribute("Shiny") -- одно сияние: одно существо каждому, дальше оно для нас обычное
 		end
 	end
 end
 
+local FLAT = Vector3.new(1, 0, 1)
+local function sameIsland(a: Vector3, b: Vector3): boolean
+	for _, island in Land.islands do
+		local center, reach = Vector3.new(island.x, 0, island.z), island.radius * 1.3
+		if ((a - center) * FLAT).Magnitude < reach and ((b - center) * FLAT).Magnitude < reach then
+			return true
+		end
+	end
+	return false
+end
+
 local function stepWild(entry, dt: number, hero: Vector3?, camera: Vector3)
 	local part = entry.part
+	local shine = part:GetAttribute("Shiny")
+	local paint = if shine ~= entry.shone then shine and "Shiny" else nil
+	if paint ~= entry.paint then
+		entry.paint, entry.told = paint, nil
+		entry.plate:Destroy()
+		entry.plate = nameplate(part, paint ~= nil)
+		if entry.creature then
+			entry.creature:destroy()
+			entry.creature = nil
+		end
+	end
+	if paint and not entry.told and hero and sameIsland(entry.home, hero) then
+		entry.told = true
+		Wild.news(`Где-то на этом острове сияет существо: {Data.species[part:GetAttribute("Species")].name}. Успейте поймать!`)
+	end
 	local hidden = os.clock() < entry.hiddenUntil
 	local distance = (entry.home - camera).Magnitude
 	if hidden or distance > FORGET then
@@ -128,7 +156,8 @@ local function stepWild(entry, dt: number, hero: Vector3?, camera: Vector3)
 		end
 	elseif not entry.creature and distance < SHOW then
 		local yaw = CFrame.Angles(0, math.random() * 2 * math.pi, 0)
-		entry.creature = Creature.new(part:GetAttribute("Species"), CFrame.new(entry.home) * yaw, folder)
+		entry.creature = Creature.new(part:GetAttribute("Species"), CFrame.new(entry.home) * yaw, folder, paint)
+		Effects.aura(entry.creature)
 	end
 	entry.plate.Enabled = not hidden
 	local prompt = part:FindFirstChildWhichIsA("ProximityPrompt")
@@ -194,7 +223,48 @@ local function stepCompanion(player: Player, dt: number)
 	end
 end
 
-function Wild.start()
+-- Босс у чёрных врат: сам он, полоса общего здоровья над ним и строка на экране под целью, где бы игрок ни был.
+local function addBoss(part: BasePart, badge: TextLabel)
+	local species = part:GetAttribute("Species") :: string
+	local lair, name = Layout.lair, Data.species[species].name
+	local at = CFrame.new(lair.x, lair.y, lair.z) * CFrame.Angles(0, lair.yaw, 0)
+	local creature = Creature.new(species, at, folder, nil, Data.boss.stage)
+	Effects.enter(creature, Data.species[species].family)
+	local gui = Ui.make("BillboardGui", {
+		Size = UDim2.fromOffset(320, 62),
+		StudsOffsetWorldSpace = Vector3.yAxis * (creature:height() + 1),
+		MaxDistance = 260,
+	}, part)
+	local label = Ui.text({ Size = UDim2.fromScale(1, 0.62), TextColor3 = Ui.gold, TextStrokeTransparency = 0.3 }, 24, gui)
+	local bar = Ui.make("Frame", { Position = UDim2.fromScale(0, 0.68), Size = UDim2.fromScale(1, 0.3), BackgroundColor3 = Ui.panel }, gui)
+	Ui.corner(bar, 6)
+	local fill = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.red }, bar)
+	Ui.corner(fill, 6)
+	badge.Visible = true
+	while part.Parent do
+		local left = part:GetAttribute("Left") :: number
+		local seconds = math.max(0, math.ceil(part:GetAttribute("Ends") :: number - Workspace:GetServerTimeNow()))
+		local health, clock = `{math.ceil(left * 100)}%`, string.format("%d:%02d", seconds // 60, seconds % 60)
+		label.Text = `{name}, {health}`
+		fill.Size = UDim2.fromScale(left, 1)
+		badge.Text = `Босс на площади: {name}, здоровье {health}, уйдёт через {clock}`
+		task.wait(0.25)
+	end
+	badge.Visible = false
+	creature:play("Faint")
+	task.wait(3)
+	creature:destroy()
+end
+
+-- say: показать игроку короткое сообщение, badge: строка для босса
+function Wild.start(say: (string) -> (), badge: TextLabel)
+	Wild.news = say
+	for _, part in CollectionService:GetTagged("Boss") do
+		task.spawn(addBoss, part, badge)
+	end
+	CollectionService:GetInstanceAddedSignal("Boss"):Connect(function(part)
+		addBoss(part, badge)
+	end)
 	for _, altar in Layout.altars do
 		Creature.new(altar.species, CFrame.new(altar.x, altar.y - 0.25, altar.z) * CFrame.Angles(0, altar.yaw, 0), folder)
 	end

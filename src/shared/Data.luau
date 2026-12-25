@@ -31,6 +31,9 @@ Data.auras = {
 	{ id = "Royal", name = "Тёмный пурпур", pass = "Court", look = "smoke", from = "FFD86B", to = "7A1FC9", rate = 14, rise = 1.4, size = 2.2 },
 	{ id = "Starfall", name = "Звездопад", pass = "Court", look = "spark", from = "FFFFFF", to = "FF7AD9", rate = 36, rise = -4, size = 0.7 },
 }
+-- Сияющие существа: другой цвет и звёздная пыль вокруг, сила обычная. away и stay: сколько секунд в локации никто
+-- не сияет и сколько сияет одно случайное существо.
+Data.shine = { away = { 420, 900 }, stay = 300, look = "spark", from = "FFFFFF", to = "FFE27A", rate = 16, rise = 0.8, size = 0.55 }
 -- Окрас: тёмные, средние и светлые места существа, свечение глаз и узоров. keep: доля родного цвета.
 Data.paints = {
 	{ id = "Emerald", name = "Изумрудный", price = 600, dark = "06302A", mid = "1F9A62", light = "C8FFD0", glow = "FFE36A", keep = 0.12 },
@@ -51,13 +54,14 @@ Data.robux = {
 	{ id = "Flask", product = 0, name = "Флакон краски", about = "Любой окрас для любого существа. Смоете краску, и флакон вернётся" },
 }
 
+-- shine: на сколько градусов у сияющих повёрнут цвет
 Data.families = {
-	Fire = { name = "Огонь", beats = "Air", color = "E8603C" },
-	Water = { name = "Вода", beats = "Fire", color = "3A8DDE" },
-	Air = { name = "Воздух", beats = "Earth", color = "7CC7C9" },
-	Earth = { name = "Земля", beats = "Water", color = "9A7446" },
-	Light = { name = "Свет", beats = "Shadow", color = "E2B93B" },
-	Shadow = { name = "Тень", beats = "Light", color = "7A56B3" },
+	Fire = { name = "Огонь", beats = "Air", color = "E8603C", shine = 185 },
+	Water = { name = "Вода", beats = "Fire", color = "3A8DDE", shine = 125 },
+	Air = { name = "Воздух", beats = "Earth", color = "7CC7C9", shine = -130 },
+	Earth = { name = "Земля", beats = "Water", color = "9A7446", shine = 150 },
+	Light = { name = "Свет", beats = "Shadow", color = "E2B93B", shine = 130 },
+	Shadow = { name = "Тень", beats = "Light", color = "7A56B3", shine = -150 },
 }
 
 -- weight: относительный шанс встретить, mul: множитель характеристик
@@ -1049,6 +1053,24 @@ Data.events = {
 Data.awakenings = {
 	{ level = 30, price = 1000, stats = 1.05, best = 1, size = 1.1 },
 	{ level = 75, price = 4000, stats = 1.1, best = 1.3, size = 1.2 },
+}
+
+-- Общий босс у чёрных врат на площади: раз в every секунд, на lasts секунд. health: во сколько раз он живучее обычного
+-- существа на каждого игрока сервера, abilities: какими способностями бьёт, stage и size: вид, least: какую долю
+-- здоровья надо снять для награды, wins: за сколько побед дарят самого босса, won и lost: награда в обычных победах.
+Data.boss = {
+	species = { "Behemoth", "StormTitan", "OniWarlord", "DragonTurtle", "DeathKnight", "Wyvern" },
+	every = 1200,
+	lasts = 300,
+	health = 3,
+	power = 1.2,
+	abilities = { 1, 3, 5 },
+	stage = 3,
+	size = 1.7,
+	least = 0.01,
+	wins = 3,
+	won = { xp = 6, coins = 10 },
+	lost = { xp = 2, coins = 3 },
 }
 
 function Data.location(id: string)

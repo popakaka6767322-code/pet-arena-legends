@@ -102,6 +102,35 @@ local function dye(pixels: buffer, glow: buffer, side: number, paint, middle: nu
 	end
 end
 
+-- Поворот цвета на turn градусов при той же яркости: так выглядят сияющие.
+local function rotation(turn: number): (vector, vector, vector)
+	local c, s = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+	local rest = BRIGHTNESS * (1 - c)
+	return rest + vector.create(c - 0.3 * s, -0.59 * s, 0.89 * s),
+		rest + vector.create(0.143 * s, c + 0.14 * s, -0.283 * s),
+		rest + vector.create(-0.7 * s, 0.59 * s, c + 0.11 * s)
+end
+
+function Skin.turn(color: Color3, turn: number): Color3
+	local red, green, blue = rotation(turn)
+	local old = vector.create(color.R, color.G, color.B)
+	local new = vector.clamp(vector.create(vector.dot(red, old), vector.dot(green, old), vector.dot(blue, old)), vector.zero, vector.one)
+	return Color3.new(new.x, new.y, new.z)
+end
+
+local function turnAll(pixels: buffer, turn: number)
+	local red, green, blue = rotation(turn)
+	for place = 0, buffer.len(pixels) - 4, 4 do
+		if place % 4096 == 0 then
+			rest()
+		end
+		local old = vector.create(buffer.readu8(pixels, place), buffer.readu8(pixels, place + 1), buffer.readu8(pixels, place + 2))
+		buffer.writeu8(pixels, place, math.clamp(vector.dot(red, old), 0, 255))
+		buffer.writeu8(pixels, place + 1, math.clamp(vector.dot(green, old), 0, 255))
+		buffer.writeu8(pixels, place + 2, math.clamp(vector.dot(blue, old), 0, 255))
+	end
+end
+
 -- Снег на предмете: snow, где он лежит, картинка вдвое мельче цветной.
 local function whiten(pixels: buffer, snow: buffer, side: number, white: Color3)
 	local color = vector.create(white.R, white.G, white.B) * 255
@@ -150,6 +179,8 @@ local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer
 		if info.snow then
 			whiten(layers.ColorMap, (Picture.decode(data, at, stored // 2, POINTS, SNOW, rest)), stored // 8 * POINTS, paint.white)
 		end
+	elseif paint and paint.turn then
+		turnAll(layers.ColorMap, paint.turn)
 	elseif paint then
 		dye(layers.ColorMap, layers.EmissiveMask, stored // 8 * POINTS, paint, info.middle)
 	end
