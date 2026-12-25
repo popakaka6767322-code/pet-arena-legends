@@ -41,32 +41,28 @@ local folder = Instance.new("Folder")
 folder.Name = "Effects"
 folder.Parent = Workspace
 
-local function piece(shape: string, size: Vector3, cframe: CFrame, color: Color3, seconds: number): Part
+-- Невидимая точка, на которой держатся частицы, свет и цифры урона.
+local function anchor(at: Vector3, seconds: number): Part
 	local part = Instance.new("Part")
-	part.Shape = (Enum.PartType :: any)[shape]
-	part.Size = size
-	part.CFrame = cframe
-	part.Color = color
-	part.Material = Enum.Material.Neon
+	part.Size = Vector3.one * 0.2
+	part.CFrame = CFrame.new(at)
+	part.Transparency = 1
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
-	part.CastShadow = false
 	part.Parent = folder
-	Debris:AddItem(part, seconds + 0.1)
+	Debris:AddItem(part, seconds)
 	return part
 end
 
-local function tween(object: Instance, seconds: number, goal, style: Enum.EasingStyle?, direction: Enum.EasingDirection?)
-	local info = TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out)
-	TweenService:Create(object, info, goal):Play()
+local function tween(object: Instance, seconds: number, goal)
+	TweenService:Create(object, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
 end
 
 -- Вспышка частиц в точке.
 local function puff(at: Vector3, matter, count: number, size: number, speed: number, rise: number?)
-	local holder = piece("Ball", Vector3.one * 0.2, CFrame.new(at), WHITE, 1.6)
-	holder.Transparency = 1
+	local holder = anchor(at, 1.7)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Texture = matter.texture
 	emitter.Color = ColorSequence.new(matter.light, matter.color)
@@ -662,8 +658,7 @@ end
 -- Число или слово всплывает над существом.
 function Effects.float(creature, text: string, color: Color3, big: boolean?)
 	local at = creature:middle() + Vector3.new(math.random() - 0.5, 1.5, 0)
-	local holder = piece("Ball", Vector3.one * 0.1, CFrame.new(at), WHITE, 1.2)
-	holder.Transparency = 1
+	local holder = anchor(at, 1.3)
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(220, 60)
 	gui.AlwaysOnTop = true
