@@ -106,7 +106,12 @@ local function mark(place, height: number)
 		Size = Vector3.one,
 		CFrame = CFrame.new(place.x, place.y + height, place.z),
 	}, marks)
-	local sign = Ui.make("BillboardGui", { Size = UDim2.fromScale(2.4, 2.4), AlwaysOnTop = true, MaxDistance = 400 }, part)
+	local sign = Ui.make("BillboardGui", {
+		Size = UDim2.fromScale(3.2, 3.2),
+		AlwaysOnTop = true,
+		MaxDistance = 400, -- с других островов не видно
+		DistanceUpperLimit = 35, -- дальше знак уже не мельчает
+	}, part)
 	Ui.outline(Ui.text({ Size = UDim2.fromScale(1, 1), Text = "!", TextColor3 = Ui.gold }, 100, sign), 3)
 end
 
@@ -115,7 +120,7 @@ local function refreshGoal()
 	if #profile.pets == 0 then
 		goalText.Text = "Подойдите к алтарю и выберите первого бойца"
 		for _, altar in Layout.altars do
-			mark(altar, 9)
+			mark(altar, 10)
 		end
 		return
 	elseif not profile.tutorial then
@@ -133,6 +138,11 @@ local function refreshGoal()
 			goalText.Text = if best < guardian.level - 3
 				then `{location.name}: сражайтесь и ловите, растите отряд до уровня {guardian.level - 2}`
 				else `{location.name}: победите хранителя. {Data.species[guardian.species].name}, ур. {guardian.level}`
+			for _, portal in Layout.portals do
+				if portal.from == "Square" and portal.to == location.id then
+					mark(portal, 19)
+				end
+			end
 			return
 		end
 	end

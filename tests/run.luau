@@ -12,6 +12,8 @@ local Trade = require("../src/shared/Trade")
 local Crystals = require("../src/shared/Crystals")
 local Picture = require("../src/shared/Picture")
 local Lock = require("../src/server/Lock")
+local Land = require("../src/shared/Land")
+local Layout = require("../src/shared/Layout")
 
 local function eq(actual, expected, what: string)
 	assert(actual == expected, `{what}: ожидалось {expected}, получено {actual}`)
@@ -618,4 +620,24 @@ for i = 1, count do
 	rounds += turns
 	wins += if Battle.winner(battle) == 1 then 1 else 0
 end
+-- От места появления видны все алтари: на линии взгляда нет ничего крупного.
+do
+	local eye = Land.islands.Square.arrival
+	for _, altar in Layout.altars do
+		local dx, dz = altar.x - eye[1], altar.z - (eye[2] + 14) -- камера позади игрока
+		for _, prop in Layout.props do
+			local solid = Layout.solid[prop.kind]
+			if prop.island == "Square" and solid and prop.kind ~= "Altar" then
+				local reach = math.max(solid[1][1], solid[1][3]) / 2 * prop.scale
+				local px, pz = prop.x - eye[1], prop.z - (eye[2] + 14)
+				local part = (px * dx + pz * dz) / (dx * dx + dz * dz)
+				if reach > 2 and part > 0 and part < 1 then
+					local off = math.sqrt((px - dx * part) ^ 2 + (pz - dz * part) ^ 2)
+					assert(off > reach + 2, `{prop.kind} заслоняет алтарь: {altar.species}`)
+				end
+			end
+		end
+	end
+end
+
 print(`Всё в порядке. {count} случайных боёв: в среднем {rounds / count} ходов, побед {100 * wins // count}%`)

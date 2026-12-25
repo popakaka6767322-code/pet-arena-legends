@@ -257,11 +257,12 @@ do -- площадь
 	end
 	add(props, "Square", "Mentor", 9, 13, math.pi - 0.35)
 	Layout.mentor = props[#props]
-	add(props, "Square", "Stall", -20, 27, -1.33)
+	-- лавка и ёлка стоят между алтарями, чтобы от места появления были видны все четыре
+	add(props, "Square", "Stall", -39, 0, -math.pi / 2)
 	Layout.stall = props[#props]
-	add(props, "Square", "FestiveTree", 25, 0, 0.8, 1.2)
+	add(props, "Square", "FestiveTree", 39, 0, 0.8, 1.2)
 	props[#props].event = "Winter"
-	Layout.guest = { x = 17, y = Land.height(17, 5), z = 5, yaw = math.pi - 0.6 } -- существо идущего праздника
+	Layout.guest = { x = 32, y = Land.height(32, 2), z = 2, yaw = math.pi - 0.95 } -- существо идущего праздника
 	add(props, "Square", "TrialTower", 25, -78, math.pi - 0.31, 1.6)
 	Layout.tower = props[#props]
 	add(props, "Square", "SkyGate", 27, 32, 1.33, 1.25)
