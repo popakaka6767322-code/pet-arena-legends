@@ -58,7 +58,7 @@ Data.robux = {
 Data.families = {
 	Fire = { name = "Огонь", beats = "Air", color = "E8603C", shine = 185 },
 	Water = { name = "Вода", beats = "Fire", color = "3A8DDE", shine = 125 },
-	Air = { name = "Воздух", beats = "Earth", color = "7CC7C9", shine = -130 },
+	Air = { name = "Воздух", beats = "Earth", color = "7CC7C9", shine = 180 },
 	Earth = { name = "Земля", beats = "Water", color = "9A7446", shine = 150 },
 	Light = { name = "Свет", beats = "Shadow", color = "E2B93B", shine = 130 },
 	Shadow = { name = "Тень", beats = "Light", color = "7A56B3", shine = -150 },

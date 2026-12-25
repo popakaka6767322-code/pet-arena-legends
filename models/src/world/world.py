@@ -23,7 +23,7 @@ def boxes():      # плоские доски с картинкой: x,y,z, ши
             if k==0: n=m.node_tree.nodes.new('ShaderNodeTexImage'); n.image=bpy.data.images.load(f); m.node_tree.links.new(n.outputs[0],b.inputs['Base Color']); m.node_tree.links.new(n.outputs[0],b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value=.7
         for i,q in enumerate(me.polygons): q.material_index=0 if i==0 else 1
         sc.collection.objects.link(bpy.data.objects.new('box',me))
-SHINE=dict(Fire=185,Water=125,Air=-130,Earth=150,Light=130,Shadow=-150)       # сияющие: на сколько градусов повёрнут цвет, как Data.shine
+SHINE=dict(Fire=185,Water=125,Air=180,Earth=150,Light=130,Shadow=-150)       # сияющие: на сколько градусов повёрнут цвет, как Data.shine
 def turned(f,deg):
     from PIL import Image
     a=math.radians(deg); c,s=math.cos(a),math.sin(a); W=np.array([.3,.59,.11]); M=np.tile(W,(3,1))+c*(np.eye(3)-np.tile(W,(3,1)))+s*np.array([[-.3,-.59,.89],[.143,.14,-.283],[-.7,.59,.11]]); o=f'/tmp/claude-0/s/360014489529/scratchpad/star/aw/hue_{os.getpid()}_{os.path.basename(f)}'
