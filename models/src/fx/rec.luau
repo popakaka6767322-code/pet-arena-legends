@@ -1,4 +1,5 @@
 -- rec.luau: проигрывает Effects.luau на виртуальных часах и пишет по кадрам, что на экране.
+-- Ход боя целиком: способность = film, стихия = список «сторона:способность:Стихия[:best]» через запятую.
 -- lune run rec выход.json способность стихия нападающий цель камера(x,y,z,tx,ty,tz) [best] [fps] [секунд]
 local fs, process, serde = require("@lune/fs"), require("@lune/process"), require("@lune/serde")
 local roblox, luau = require("@lune/roblox"), require("@lune/luau")
@@ -81,7 +82,16 @@ proxies.Workspace.CurrentCamera = { CFrame = CF.lookAt(V3.new(c[1], c[2], c[3]),
 local function creature(species, side, gap)
 	local text = fs.readFile(G .. "shared/Creatures/" .. species .. ".luau") local h, f = text:match("height = ([%d.]+), front = ([%d.]+)")
 	local x = math.max(7, tonumber(f) + 3.5) * side
-	local self = { cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
+	local moves = req({ path = G .. "shared/Moves/" .. species .. ".luau" })
+	local self = { front = tonumber(f), entry = { data = { front = tonumber(f) } }, clip = "Idle", began = -side * 0.7 - 1, speed = 1, cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
+	function self.length(_, clip) return moves[clip].seconds end
+	function self.play(_, clip, speed) self.clip, self.began, self.speed = clip, now, speed or 1 end
+	function self.now()
+		local time = (now - self.began) * self.speed
+		if self.clip ~= "Idle" and self.clip ~= "Run" and time >= moves[self.clip].seconds then self:play("Idle") time = 0 end
+		local look, at = self.cframe.LookVector, self.cframe.Position
+		return { at.X, at.Y - 0.3, at.Z, math.atan2(-look.X, -look.Z), self.clip, time % moves[self.clip].seconds }
+	end
 	function self.height() return tonumber(h) end function self.middle() return self.cframe.Position + V3.yAxis * tonumber(h) * 0.5 end
 	function self.hide(_, on) table.insert(self.hidden, { now, on }) end
 	return self
@@ -89,11 +99,53 @@ end
 local one, two = creature(A, -1), creature(B, 1)
 Effects.ready() all = {} -- файлы читаем до старта: чтение уступает время настоящим часам
 local HIT = 0
-task.defer(function()
+local CLIPS = { slash = "Attack", slam = "Attack", aura = "Buff", heal = "Buff", shield = "Buff" }
+local over = if fx == "film" then 60 else SECONDS
+local function slide(who, to, seconds)
+	local from, began = who.cframe, now
+	repeat
+		local t = math.min(1, (now - began) / seconds)
+		who.cframe = from:Lerp(to, t)
+		if t < 1 then task.wait() end
+	until t >= 1
+end
+local function turn(side, name, kind, special) -- как play в Fight.luau
+	local actor, target = if side == 1 then one else two, if side == 1 then two else one
+	local clip, home = if special then "Ultimate" else CLIPS[name] or "Cast", actor.cframe
+	local melee = name == "slash" or name == "slam"
+	if melee then
+		local way = (target.cframe.Position - home.Position).Unit
+		local spot = target.cframe.Position - way * (target.front + actor.front * 0.7)
+		actor:play("Run", 1.5)
+		slide(actor, CF.lookAt(spot, spot + way), 0.3)
+	end
+	local length = math.min(actor:length(clip), if special then 1.6 else 1.1)
+	if special then Effects.charge(actor, kind, length * 0.45) end
+	actor:play(clip, actor:length(clip) / length)
+	task.wait(length * 0.45)
+	Effects.cast(name, actor, target, kind, special)
+	if not (CLIPS[name] == "Buff") then target:play("Hit") end
+	if melee then
+		task.wait(length * 0.35)
+		slide(actor, home, 0.25)
+		actor:play("Idle")
+	end
+end
+if fx == "film" then task.defer(function()
+	task.wait(0.35)
+	for _, item in string.split(family, ",") do
+		local p = string.split(item, ":")
+		local began = now
+		turn(tonumber(p[1]), p[2], p[3], p[4] == "best")
+		task.wait((if p[4] == "best" then 2.9 else 2) - (now - began))
+	end
+	over = now
+end) end
+if fx ~= "film" then task.defer(function()
 	if best == "best" then Effects.charge(one, family, 0.72) task.wait(0.72) end
-	if fx == "trap" then Effects.trap(one, two, false, nil) elseif fx == "caught" then Effects.trap(one, two, true, nil) elseif fx == "enter" then Effects.enter(one, family) else Effects.cast(fx, one, two, family, best == "best") end
+	if fx == "mark" then Effects.sync({}, one, { [family] = true }) elseif fx == "trap" then Effects.trap(one, two, false, nil) elseif fx == "caught" then Effects.trap(one, two, true, nil) elseif fx == "enter" then Effects.enter(one, family) else Effects.cast(fx, one, two, family, best == "best") end
 	HIT = now
-end)
+end) end
 local function step(dt)
 	now += dt
 	repeat local ran = false table.sort(queue, function(a, b) return a.time < b.time or (a.time == b.time and a.n < b.n) end)
@@ -107,7 +159,8 @@ local function step(dt)
 	for f in beats do f(dt) end
 end
 local frames, SUB = {}, 3
-for frame = 0, math.floor(SECONDS * FPS) do
+for frame = 0, 9999 do
+	if now > over then break end
 	if frame > 0 then for _ = 1, SUB do step(1 / FPS / SUB) end else step(0.001) end
 	local parts, lights, shade = {}, {}, nil
 	for i in all do local r = i._raw local p = r._p
@@ -116,7 +169,7 @@ for frame = 0, math.floor(SECONDS * FPS) do
 		elseif r.ClassName == "PointLight" and p.Parent then local q = p.Parent.CFrame.Position table.insert(lights, { { q.X, q.Y, q.Z }, { p.Color.R, p.Color.G, p.Color.B }, p.Brightness, p.Range })
 		elseif r.ClassName == "ColorCorrectionEffect" then shade = { p.Brightness, p.Contrast, { p.TintColor.R, p.TintColor.G, p.TintColor.B } } end end
 	local s = Effects.shakeOffset(1 / FPS)
-	table.insert(frames, { t = now, parts = parts, lights = lights, shade = shade, shake = { s.X, s.Y } })
+	table.insert(frames, { t = now, parts = parts, lights = lights, shade = shade, shake = { s.X, s.Y }, pets = { one.now(), two.now() } })
 end
 local function seq(s) local r = {} for _, k in s.Keypoints do table.insert(r, { k.Time, if type(k.Value) == "number" then k.Value else { k.Value.R, k.Value.G, k.Value.B } }) end return r end
 local bursts = {}

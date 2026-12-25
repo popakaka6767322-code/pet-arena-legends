@@ -86,7 +86,7 @@ python ../hq/hq_export.py xowl Owlbear ../../../src/shared  # всё вмест�
 
 Пол арены боя делает `src/ai/floor.py Локация` из картинки сверху: четверть кольца (`Floor…`, ставится четыре раза с поворотом) и герб (`Seal…`), потом `prop_skin.py` кладёт их в игру. Снимок боя: `bash duel.sh бой.jpg Ruins Lich Manticore`, расстановку и камеру `arena.py` берёт из `Fight.luau`.
 
-Эффекты способностей собраны из одиннадцати деталей `Fx…` (камень, кристалл, пластина, лезвие, волна, круг рун, трещины, вихрь, искра, молния, луч). Делает их `src/fx/fx_meshes.py путь/src/shared`, цвет стихии им даёт `Effects.luau`. Посмотреть показ без Студии: `lune run rec эффект.json slam Fire AshWolf StoneGolem камера` проигрывает настоящий `Effects.luau` и пишет кадры, `node shoot.js` рисует их поверх снимка арены (`DEPTH=1 bash duel.sh`; в `web` нужен пакет `three`). Свечение и частицы там приближённые.
+Эффекты способностей собраны из одиннадцати деталей `Fx…` (камень, кристалл, пластина, лезвие, волна, круг рун, трещины, вихрь, искра, молния, луч). Делает их `src/fx/fx_meshes.py путь/src/shared`, цвет стихии им даёт `Effects.luau`. Посмотреть показ без Студии: `lune run rec эффект.json slam Fire AshWolf StoneGolem камера` проигрывает настоящий `Effects.luau` и пишет кадры, `node shoot.js` рисует их поверх снимка арены (`DEPTH=1 bash duel.sh`; в `web` нужен пакет `three`). Свечение и частицы там приближённые. Ролик боя с живыми существами: `bash film.sh имя Ruins Lich AnubisGuard 1:beam:Shadow,2:shield:Light`, затем `STEP=2 node shoot.js film кадры plates/имя/000 film_имя.json`.
 
 Скрипты прямо в `src` и `src/hq` остались от прежних моделей. Из них новый конвейер берёт `rig.py`, `show.py`, `hq/bake.py`, `hq/hq_export.py` и `hq/tears.py`.
 

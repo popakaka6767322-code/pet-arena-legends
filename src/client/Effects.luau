@@ -147,14 +147,16 @@ local function show(kind: string, matter, seconds: number, look: Look, wait: num
 		part.PivotOffset = CFrame.new()
 		part.Parent = folder
 	end
-	table.insert(live, {
+	local item = {
 		parts = parts,
 		sizes = sizes,
 		centers = centers,
 		began = os.clock() + (wait or 0),
 		seconds = seconds,
 		look = look,
-	})
+	}
+	table.insert(live, item)
+	return item
 end
 
 -- Та же стихия, но деталь целиком цвета самого яркого места: сердцевина вспышек и лезвий.
@@ -723,58 +725,81 @@ function Effects.trap(actor, target, caught: boolean, kind: number?)
 	end
 end
 
--- Знаки эффектов, которые держатся, пока действует эффект.
-local LASTING = {
-	burn = { FIRE, Color3.fromRGB(255, 160, 60), 16, 1.5, 5 },
-	poison = { SMOKE, Color3.fromRGB(120, 210, 70), 9, 0.9, 2 },
-	slow = { SPARK, Color3.fromRGB(110, 190, 255), 10, 0.5, -3 },
-	weaken = { SMOKE, Color3.fromRGB(110, 80, 150), 8, 1.1, -2 },
-	empower = { SPARK, Color3.fromRGB(255, 96, 70), 18, 0.7, 7 },
-	haste = { SPARK, Color3.fromRGB(190, 255, 240), 18, 0.5, 4 },
-	dodge = { SMOKE, Color3.fromRGB(225, 255, 250), 10, 1.2, 1 },
-	stun = { SPARK, Color3.fromRGB(255, 226, 90), 14, 0.9, 0 },
+-- Знаки эффектов, которые держатся несколько ходов: деталь, цвета, сколько их, размер и место каждой.
+-- share: номер детали от 0 до 1, tall и wide: рост существа и радиус вокруг тела. Второе число: какая доля размера видна.
+local VENOM = matterOf("4A6A34", "5CC832", "B4F05A", SMOKE, "Rock")
+local RAGE = matterOf("5A2A26", "FF3A26", "FF9A6A", SPARK, "Star")
+type Place = (share: number, time: number, tall: number, wide: number) -> (CFrame, number)
+
+-- Детали вокруг тела поднимаются (или падают, если speed меньше нуля) и по пути вырастают и тают.
+local function drift(speed: number): Place
+	return function(share, time, tall, wide)
+		local t = (time * speed + share * 61) % 1 -- 61 и 97: чтобы соседи не шли строем
+		return CFrame.new(around(share * 97 + time * 0.7, wide, t * tall)) * CFrame.Angles(0, time * 3, 0), math.sin(t * math.pi)
+	end
+end
+local function orbit(speed: number, far: number, high: number, tilt: number): Place
+	return function(share, time, tall, wide)
+		local angle = share * 2 * math.pi + time * speed
+		return CFrame.new(around(angle, wide * far, tall * high)) * CFrame.Angles(0, -angle, 0) * CFrame.Angles(tilt, 0, 0), 1
+	end
+end
+local LASTING: { [string]: { any } } = {
+	burn = { "Star", MATTER.Fire, 18, 0.34, drift(1.3) },
+	poison = { "Rock", VENOM, 12, 0.2, drift(0.5) },
+	weaken = { "Star", MATTER.Shadow, 14, 0.3, drift(-0.6) },
+	empower = { "Star", RAGE, 18, 0.34, drift(1.7) },
+	haste = { "Star", MATTER.Air, 9, 0.36, orbit(6, 1.1, 0.1, math.pi / 2) },
+	dodge = { "Blade", MATTER.Air, 5, 0.36, orbit(2.4, 1.1, 0.45, 0) },
+	stun = { "Star", MATTER.Light, 6, 0.3, orbit(3, 0.45, 1.12, 0) },
+	slow = {
+		"Spire",
+		MATTER.Water,
+		10,
+		0.3,
+		function(share, _, _, wide) -- лёд держит за ноги
+			return CFrame.new(around(share * 2 * math.pi, wide, -0.3)) * CFrame.Angles(0, -share * 2 * math.pi, 0) * CFrame.Angles(0, 0, 0.35),
+				0.7 + share * 13 % 1 * 0.6
+		end,
+	},
+	shield = {
+		"Plate",
+		matterOf("5A9CC8", "3CB4FF", "C4F2FF", SPARK, "Plate"),
+		24,
+		1,
+		function(share, time, tall, wide)
+			local up, radius = 0.95 - 1.5 * share, tall * 0.62 + 0.6
+			local way = around(share * 57.6 + time * 0.8, math.sqrt(1 - up * up), up)
+			local at = Vector3.yAxis * tall * 0.5 + way * radius
+			return CFrame.lookAt(at, at + way), radius * 0.3
+		end,
+	},
 }
 
 -- marks: таблица показанных знаков этого существа, effects: какие должны быть.
 function Effects.sync(marks, creature, effects)
-	for key, mark in marks do
+	for key, items in marks do
 		if not effects[key] then
-			mark:Destroy()
+			for _, item in items do
+				item.seconds = 0 -- уберёт ближайший кадр
+			end
 			marks[key] = nil
 		end
 	end
-	local height = creature:height()
 	for key in effects do
 		if marks[key] then
 			continue
 		end
-		local color = Color3.fromHex(Data.families.Earth.color)
-		local mark = piece("Ball", Vector3.one * (height * 1.25 + 1), CFrame.new(creature:middle()), color, 600)
-		if key == "shield" then
-			mark.Material = Enum.Material.ForceField
-			mark.Color = Color3.fromRGB(130, 220, 255)
-		else
-			local look = LASTING[key]
-			mark.Transparency = 1
-			mark.Shape = Enum.PartType.Block
-			mark.Size = Vector3.new(3.2, height * 0.8, 3.2)
-			if key == "stun" then
-				mark.Size = Vector3.new(2.6, 0.4, 2.6)
-				mark.CFrame += Vector3.yAxis * height * 0.6
-			end
-			local emitter = Instance.new("ParticleEmitter")
-			emitter.Texture = look[1]
-			emitter.Color = ColorSequence.new(look[2])
-			emitter.Rate = look[3]
-			emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, look[4]), NumberSequenceKeypoint.new(1, 0) })
-			emitter.Acceleration = Vector3.new(0, look[5], 0)
-			emitter.Speed = NumberRange.new(0.2, 1)
-			emitter.Lifetime = NumberRange.new(0.5, 1.1)
-			emitter.LightEmission = if look[1] == SMOKE then 0.2 else 0.9
-			emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
-			emitter.Parent = mark
+		local kind, matter, count, big, place = table.unpack(LASTING[key])
+		local tall, size = creature:height(), if key == "shield" then 1 else sizeOf(creature)
+		local wide = math.max(size * 1.8, creature.entry.data.front * 0.62)
+		marks[key] = {}
+		for index = 1, count do
+			marks[key][index] = show(kind, if index % 3 == 0 and key ~= "shield" then bright(matter) else matter, math.huge, function()
+				local at, part = place((index - 0.5) / count, os.clock(), tall, wide)
+				return CFrame.new(foot(creature)) * at, size * big * part, if key == "shield" then 0.45 else 0
+			end)
 		end
-		marks[key] = mark
 	end
 end
 
