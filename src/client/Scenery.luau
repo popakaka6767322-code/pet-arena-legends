@@ -172,8 +172,8 @@ local MOODS = {
 	},
 	FireMountains = {
 		light = {
-			ClockTime = 18,
-			Brightness = 2.1,
+			ClockTime = 17.1, -- в 18 солнце уже на горизонте, и всё чернеет
+			Brightness = 2.4,
 			Ambient = Color3.fromRGB(150, 100, 90),
 			OutdoorAmbient = Color3.fromRGB(180, 124, 108),
 		},

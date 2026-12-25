@@ -18,7 +18,7 @@ local BattleEvent = ReplicatedStorage.BattleEvent
 local Fight = { active = false, changed = function() end }
 
 local ARENA = Vector3.new(0, 1500, 0)
-local GAP = 8 -- от центра арены до бойца
+local GAP = 7 -- от центра арены до бойца
 local GONE_SECONDS = 15 -- побеждённое существо не видно столько времени
 
 local CLIPS = {
@@ -35,27 +35,50 @@ local CLIPS = {
 }
 local HIT_AT = 0.45 -- доля движения, когда удар попадает
 
--- Что стоит вокруг арены: предметы, материал и цвет земли.
+-- Что стоит вокруг арены: предметы, материал и цвет земли, каменный пол.
 local THEMES = {
 	Tower = {
 		{ "Column", "Brazier", "Column", "Banner" },
 		Enum.Material.Marble,
 		Color3.fromRGB(176, 172, 196),
+		"SkyLimit",
 	},
-	Square = { { "Column", "Banner", "Column", "Lamp" }, Enum.Material.Cobblestone, Color3.fromRGB(150, 145, 138) },
-	GreenHills = { { "Oak", "Pine", "Rocks", "Oak", "Bush" }, Enum.Material.Grass, Color3.fromRGB(104, 158, 74) },
-	OldForest = { { "Pine", "GlowCap", "DeadTree", "Totem", "Pine", "Oak" }, Enum.Material.LeafyGrass, Color3.fromRGB(74, 116, 70) },
+	Square = {
+		{ "Column", "Banner", "Column", "Lamp" },
+		Enum.Material.Cobblestone,
+		Color3.fromRGB(150, 145, 138),
+		"GreenHills",
+	},
+	GreenHills = {
+		{ "Oak", "Pine", "Rocks", "Oak", "Bush" },
+		Enum.Material.Grass,
+		Color3.fromRGB(104, 158, 74),
+		"GreenHills",
+	},
+	OldForest = {
+		{ "Pine", "GlowCap", "DeadTree", "Totem", "Pine", "Oak" },
+		Enum.Material.LeafyGrass,
+		Color3.fromRGB(74, 116, 70),
+		"OldForest",
+	},
 	FireMountains = {
 		{ "LavaCrag", "SkullPike", "Basalt", "CharTree", "LavaRocks", "FireCrystal" },
 		Enum.Material.Basalt,
 		Color3.fromRGB(84, 70, 72),
+		"FireMountains",
 	},
 	SkyLimit = {
 		{ "SkyColumn", "CloudTree", "WingStatue", "SkyCrystal", "CloudTree", "SkyColumn" },
 		Enum.Material.Grass,
 		Color3.fromRGB(126, 178, 104),
+		"SkyLimit",
 	},
-	Ruins = { { "Column", "Obelisk", "Palm", "Ruin", "Brazier", "Urns" }, Enum.Material.Sand, Color3.fromRGB(222, 192, 140) },
+	Ruins = {
+		{ "Column", "Obelisk", "Palm", "Ruin", "Brazier", "Urns" },
+		Enum.Material.Sand,
+		Color3.fromRGB(222, 192, 140),
+		"Ruins",
+	},
 }
 
 local stage = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, Ui.gui)
@@ -138,26 +161,39 @@ local arena: any = nil
 local state: any = nil
 local shown: any = {} -- [сторона] = { index, creature, marks, down }
 local zoom, zoomTo = 1, 1
+local FIELD = 55 -- угол камеры в бою, уже обычного: по краям меньше искажений
+local wide = 70 -- какой угол был до боя
+local away = 20 -- насколько камера отошла; при смене бойцов меняется плавно
+
+-- крупные стоят дальше, чтобы морды не сходились
+local function gapOf(species: string): number
+	return math.max(GAP, Creature.data(species).front + 3.5)
+end
 
 local function placeOf(side: number): CFrame
-	-- крупные стоят дальше, чтобы морды не сходились
 	local pet = state.sides[side].pets[state.sides[side].active]
-	local x = math.max(GAP, Creature.data(pet.species).front + 3.5) * (if side == 1 then -1 else 1)
+	local x = gapOf(pet.species) * (if side == 1 then -1 else 1)
 	-- повёрнуты друг к другу и немного к камере
 	return CFrame.lookAt(ARENA + Vector3.new(x, 0, 0), ARENA + Vector3.new(0, 0, 3))
 end
 
 local function moveCamera(dt: number)
-	local height = 5
+	local camera = Workspace.CurrentCamera
+	local height, width = 5, GAP + 3 -- что должно попасть в кадр: рост и расстояние от центра до спины
 	for _, entry in shown do
 		height = math.max(height, entry.creature:height())
+		width = math.max(width, gapOf(entry.species) + math.max(3, Creature.data(entry.species).front * 0.7))
 	end
+	-- По высоте бойцы занимают около половины экрана: сверху полоски здоровья, снизу кнопки. На узком экране отходим дальше.
+	local half = math.tan(math.rad(camera.FieldOfView / 2))
+	local screen = camera.ViewportSize
+	local back = 2 + math.max(14, height * 0.96 / half, width / (0.9 * half * screen.X / math.max(screen.Y, 1)))
 	zoom += (zoomTo - zoom) * math.min(1, dt * 5)
-	local back = (16 + height * 1.1) * zoom
-	local sway = math.sin(os.clock() * 0.3) * 1.2
-	local look = ARENA + Vector3.new(0, height * 0.42, 0)
-	local eye = ARENA + Vector3.new(sway, height * 0.75 + 2.5, back) + Effects.shakeOffset(dt)
-	Workspace.CurrentCamera.CFrame = CFrame.lookAt(eye, look)
+	away += (back - away) * math.min(1, dt * 4)
+	local sway = math.sin(os.clock() * 0.3) * 0.8
+	local look = ARENA + Vector3.new(0, height * 0.4, 0)
+	local eye = look + Vector3.new(sway, away * 0.3, away) * zoom + Effects.shakeOffset(dt)
+	camera.CFrame = CFrame.lookAt(eye, look)
 end
 
 local function dismiss(side: number)
@@ -192,7 +228,7 @@ local function present(side: number, index: number): boolean
 	local pet = state.sides[side].pets[index]
 	local creature = Creature.new(pet.species, placeOf(side), arena, pet.paint)
 	Effects.aura(creature, state.sides[side].aura)
-	shown[side] = { index = index, creature = creature, marks = {}, down = false }
+	shown[side] = { index = index, species = pet.species, creature = creature, marks = {}, down = false }
 	return true
 end
 
@@ -303,21 +339,38 @@ local function buildArena(location: string)
 			Material = material,
 		}, arena)
 	end
-	disk(0, 2, 62, theme[3], theme[2])
-	disk(-2, 5, 50, Color3.fromRGB(112, 98, 86), Enum.Material.Rock)
-	disk(-7, 5, 32, Color3.fromRGB(94, 82, 74), Enum.Material.Rock)
-	disk(0.06, 0.4, 26, theme[3]:Lerp(Color3.fromRGB(150, 130, 104), 0.55), Enum.Material.Ground)
+	disk(-0.3, 2, 96, theme[3], theme[2])
+	disk(-2.3, 5, 78, Color3.fromRGB(112, 98, 86), Enum.Material.Rock)
+	disk(-7.3, 5, 52, Color3.fromRGB(94, 82, 74), Enum.Material.Rock)
+	disk(-0.06, 1, 50, theme[3]:Lerp(Color3.fromRGB(110, 104, 98), 0.7), Enum.Material.Slate) -- под каменным полом, пока он собирается
+	local lamp = Ui.make("Part", { -- мягкий свет от камеры: тёмные бойцы не сливаются с фоном
+		Anchored = true,
+		CanCollide = false,
+		Transparency = 1,
+		Size = Vector3.one,
+		CFrame = CFrame.new(ARENA + Vector3.new(0, 15, 17)),
+	}, arena)
+	Ui.make("PointLight", { Brightness = 2.2, Range = 45, Color = Color3.fromRGB(255, 240, 222) }, lamp)
 	local home = arena
+	local function stand(kind: string, at: CFrame)
+		local model = Creature.still(kind, at)
+		if home.Parent then
+			model.Parent = home
+		end
+	end
 	task.spawn(function()
-		local count = 11
-		for index = 1, count do -- полукругом позади бойцов
-			local angle = math.pi * (index - 1) / (count - 1)
-			local radius = 22 + 4 * (index % 2)
-			local spot = ARENA + Vector3.new(math.cos(angle) * radius * 1.12, -0.1, -math.sin(angle) * radius)
-			local kind = theme[1][1 + index % #theme[1]]
-			local model = Creature.still(kind, CFrame.new(spot) * CFrame.Angles(0, angle * 2, 0))
-			if home.Parent then
-				model.Parent = home
+		stand("Seal" .. theme[4], CFrame.new(ARENA) * CFrame.Angles(0, math.pi, 0)) -- верх герба от камеры
+		for quarter = 1, 4 do
+			stand("Floor" .. theme[4], CFrame.new(ARENA) * CFrame.Angles(0, quarter * math.pi / 2, 0))
+		end
+	end)
+	task.spawn(function()
+		for row, count in { 11, 12 } do -- полукругом позади бойцов в два ряда, задние стоят в просветах
+			for index = 1, count do
+				local angle = math.pi * (index - row / 2) / 11
+				local radius = (if row == 1 then 30 else 40) + 3 * (index % 2)
+				local spot = ARENA + Vector3.new(math.cos(angle) * radius * 1.08, -0.4, -math.sin(angle) * radius)
+				stand(theme[1][1 + (index * row) % #theme[1]], CFrame.new(spot) * CFrame.Angles(0, angle * 2 + row, 0))
 			end
 		end
 	end)
@@ -329,6 +382,7 @@ local function enter()
 	Music.battle(if state.guardian then "Guardian" else "Battle")
 	buildArena(state.location)
 	Workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+	wide, Workspace.CurrentCamera.FieldOfView = Workspace.CurrentCamera.FieldOfView, FIELD
 	zoom, zoomTo = 1.5, 1 -- камера подъезжает к бойцам
 	RunService:BindToRenderStep("Fight", Enum.RenderPriority.Camera.Value + 1, moveCamera)
 	Fight.changed()
@@ -342,6 +396,7 @@ local function exit()
 	stage.Visible = false
 	tip.Visible = false
 	Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+	Workspace.CurrentCamera.FieldOfView = wide
 	Fight.active = false
 	Fight.changed()
 end

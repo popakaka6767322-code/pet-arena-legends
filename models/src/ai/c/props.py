@@ -16,4 +16,5 @@ T=dict(
  SkyCrystal=dict(glb='FireCrystal',H=3.3,t=700,z=512,glow=[(8,50,.7,.6)],hue=180), SkyGate=dict(H=17.6,t=6500,z=1024,glow=[(185,215,.6,.55)]), SkyColumn=dict(H=11.2,t=2200,z=512,glow=[(185,210,.45,.7)]), SkyTemple=dict(W=19.4,t=8000,z=1024),
  SkyBell=dict(H=10.8,t=3600,z=768), Astrolabe=dict(H=15.8,t=5000,z=768,glow=[(165,190,.35,.7)]), WingStatue=dict(H=11,t=6000,z=768,glow=[(180,215,.55,.55)]), CloudTree=dict(H=15.8,t=3200,z=768,trunk=1,glow=[(42,54,.75,.8)]),
  IceRocks=dict(W=5.6,t=900,z=512,glow=[(165,190,.25,.85)]), IceCrag=dict(H=9.4,t=2200,z=512,glow=[(170,190,.4,.8)]), FloatRock=dict(top=.92,W=9.2,t=2600,z=512,glow=[(190,212,.5,.85)]),
+ **{f'Floor{l}':dict(floor=1,t=800,z=1024,sink=1/1.78) for l in 'GreenHills OldForest Ruins FireMountains SkyLimit'.split()}, **{f'Seal{l}':dict(floor=1,t=300,z=512) for l in 'GreenHills OldForest Ruins FireMountains SkyLimit'.split()},      # пол арены: четверть кольца и герб посередине
 )

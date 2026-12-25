@@ -84,6 +84,8 @@ python ../hq/hq_export.py xowl Owlbear ../../../src/shared  # всё вмест�
 
 `src/world` снимает острова так, как их построит игра: `lune run dump.luau GreenHills GreenHills.json`, потом `python world.py GreenHills.json вид.jpg 1280 720 "Owlbear"`.
 
+Пол арены боя делает `src/ai/floor.py Локация` из картинки сверху: четверть кольца (`Floor…`, ставится четыре раза с поворотом) и герб (`Seal…`), потом `prop_skin.py` кладёт их в игру. Снимок боя: `bash duel.sh бой.jpg Ruins Lich Manticore`, расстановку и камеру `arena.py` берёт из `Fight.luau`.
+
 Скрипты прямо в `src` и `src/hq` остались от прежних моделей. Из них новый конвейер берёт `rig.py`, `show.py`, `hq/bake.py`, `hq/hq_export.py` и `hq/tears.py`.
 
 `asm.luau` собирает существо настоящим кодом игры на поддельных службах Roblox (нужен [Lune](https://github.com/lune-org/lune)), `asm.py` рисует результат: `lune run asm.luau место.rbxl папка AshWolf Frost`, потом `python asm.py папка wolf.png 34 900`. С `PHONE=1` картинки собираются как на телефоне.
