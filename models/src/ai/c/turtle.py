@@ -21,3 +21,4 @@ FALLP={'ff': -28, 'bf': -20}
 def own(C,n,k):
     y=C[:,1]; ax=np.abs(C[:,0]); rim=np.interp(y,[-5.6,-4.4,-2.6,4,6.8],[6.6,5.2,4.25,4.2,4.7]); shell=(C[:,2]>rim)&(y>-5.4)&(y<6.8)&~((y<-4.3)&(ax<1.7)&(C[:,2]<8.1))
     return np.where(shell,n.index('Spine'),k)
+SOLE=1.6

@@ -38,6 +38,11 @@ class Beast(Quad):
             k,q=n[0],n[-1]; J=[A(*j) for j in s.LEG[k+q]]; dy,dz,foot,paw=feet.get(k+q,(0,0,0,0)); R=rx(paw)
             dz=max(dz,max(-(y*R[2,1]+z*R[2,2]) for y,z in s.sole[k])-J[3][2])
             wr=J[3]+A(0,dy,dz)+rx(foot)@(J[2]-J[3]); hip=P[n]; v=wr-hip; l1,l2=[np.linalg.norm((J[i+1]-J[i])[1:]) for i in (0,1)]
+            m0=max(.3*(l1+l2),1.08*abs(l1-l2))      # ближе к бедру нога не складывается, иначе она проворачивается: сустав уходит вниз, а у земли в сторону
+            if v[1]**2+v[2]**2<m0*m0:
+                v[2]=min(v[2],max(-np.sqrt(m0*m0-v[1]**2),J[2][2]-hip[2]))
+                if v[1]**2+v[2]**2<m0*m0-1e-6: v[1]=(-1 if k=='F' else 1)*np.sqrt(max(m0*m0-v[2]**2,0))
+                wr=hip+v
             L=np.linalg.norm(v[1:]); m=min(L,(l1+l2)*.998); b=np.arccos(np.clip((l1*l1+m*m-l2*l2)/(2*l1*m),-1,1)); u=ang(v)+(b if k=='F' else -b)
             kn=hip+A(0,cos(u),sin(u))*l1; far=((l1+l2)*.998)**2-v[1]**2
             if dz<.03 and paw<5: s.need=max(s.need,-v[2]-np.sqrt(max(far,0)))      # опорная лапа не дотянулась: таз надо опустить
@@ -81,7 +86,14 @@ class Beast(Quad):
         ch=[(n,*next(p for k,p in s.spring.items() if n.startswith(k))) for n in s.names if any(n.startswith(k) for k in s.spring)]; st_={}; res=[None]*(N+1); sp=getattr(s,'SPEED',{}).get(kind,0)
         rng=np.random.RandomState(3); ph=rng.random((len(ch),3,4)); cyc=lambda hz: max(1,round(hz*sec)) if loop else hz*sec     # дрожь тоже обязана повторяться
         noise=lambda c,a,t: sum(sin(tau*(cyc(h)*t+ph[c,a,k]))*g for k,(h,g) in enumerate(((1.7,.5),(2.9,.35),(4.3,.25),(6.1,.15))))
-        base={}
+        base={}; skin=getattr(s,'skin',{})
+        def lift(n,y,p,Dt,T_):      # направление кости, при котором её настоящая поверхность (шипы, перепонка), а не ось, лежит на земле
+            y=y/np.linalg.norm(y); L=np.linalg.norm(A(*B[n][2])-A(*B[n][1]))
+            for _ in range(3):
+                q=skin[n]@(turn(Dt@T_,y)@Dt).T; m=q[:,2].argmin(); low=q[m,2]+p[2]
+                if low>-.02: break
+                y=y-A(0,0,low/L*min(3,L/max(.2*L,np.hypot(*q[m,:2])))); y/=np.linalg.norm(y)
+            return y
         for j,i in enumerate(seq):
             t=i/M; r=raw[i]; loc={n:x[i] for n,x in X.items()}; sh=dict(r[3])
             if loop and i in base: D,P=base[i]; D,P=dict(D),dict(P)
@@ -90,6 +102,7 @@ class Beast(Quad):
                 if loop: base[i]=(D,P); D,P=dict(D),dict(P)
             for c,(n,hz,ze,wind,sha) in enumerate(ch):
                 par,h,tl=B[n]; u=A(*tl)-A(*h); L=np.linalg.norm(u); p=P[par]+D[par]@(A(*h)-A(*B[par][1])); Dt=D[par]@rot(loc[n]); tip=p+Dt@u; w=tau*hz
+                if n in skin: tip=p+lift(n,tip-p,p,Dt,u/L)*L
                 if n not in st_: st_[n]=[tip.copy(),np.zeros(3),p]
                 x,v,p0=st_[n]; pv=(p-p0)/dt if j else np.zeros(3); F=A(noise(c,0,t)*.8,wind*sp+noise(c,1,t)*.5*(1+.05*sp),noise(c,2,t)*.7)*A(sha,1 if wind else sha,sha) if sha or wind else 0
                 v=v+dt*(w*w*(tip+(F*L if sha or wind else 0)-x)-2*ze*w*(v-(.35 if wind else .8)*pv)); x=x+dt*v
@@ -97,7 +110,11 @@ class Beast(Quad):
                 if fl and x[2]<fl: x[2]=fl; v[2]=max(0,v[2])
                 y=x-p; y=y/np.linalg.norm(y); T_=Dt@(u/L)
                 if y@T_<.34: a=y-T_*(y@T_); a/=np.linalg.norm(a)+1e-9; y=T_*.34+a*.94     # не дальше 70 градусов от своей позы
-                x=p+y*L; st_[n]=[x,v,p]; D[n]=turn(T_,y)@Dt; P[n]=p
+                x=p+y*L; D[n]=turn(T_,y)@Dt; P[n]=p
+                if n in skin:      # и сам хвост или крыло с разгона не пролетает сквозь пол
+                    y=(lift(n,x-p,p,Dt,u/L)+(x-p)/L)/2; y/=np.linalg.norm(y)      # половина пути за шаг: без щелчка
+                    if y@(x-p)/L<.99999: x=p+y*L; D[n]=turn(T_,y)@Dt; v[2]=max(0,v[2])
+                st_[n]=[x,v,p]
                 if n in s.stretch: sh[n]=y*L*(.13*noise(c,2,t)+.012*np.clip(v@y,-8,8)); P[n]=p+sh[n]
             if j>=w0 and i%sub==0: res[i//sub]=(D,r[1],{k:v for k,v in sh.items() if k in s.FALL})
         if loop: res[N]=res[0]

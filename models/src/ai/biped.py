@@ -53,7 +53,8 @@ class Biped(Beast):
             c=H@s.weap[q]; w=C@nrm(A(a[5]*m,-a[6],a[7])); v=np.cross(c,w); g=degrees(atan2(np.linalg.norm(v),c@w)); H=axr(v+1e-9*f,min(g,s.o.get('wrist',95))*min(1,a[12]))@H
         for e,rad in s.tips.get(q,()):      # и оружие тоже: конец поднимается, кисть остаётся на месте
             g=H@e; le=np.linalg.norm(g); lo=W[2]+g[2]-rad
-            if lo<0: H=axr(np.cross(g,A(0,0,1)),degrees(np.arcsin(np.clip((rad-W[2])/le,-1,1))-np.arcsin(np.clip(g[2]/le,-1,1))))@H
+            if lo<0:      # отвесное оружие уходит вперёд, а не туда, куда его качнуло: иначе оно скачет с одной стороны на другую
+                g=g/le; u=np.arcsin(np.clip((rad-W[2])/le,-1,1)); h=g[:2]+A(0,-.6)*st(0,.6,u-np.arcsin(np.clip(g[2],-1,1))); h=h/np.linalg.norm(h)*np.cos(u); g2=A(*h,np.sin(u)); v=np.cross(g,g2); H=axr(v+1e-9*f,degrees(atan2(np.linalg.norm(v),g@g2)))@H
         Q=H@F.T; tw=degrees(atan2(A(Q[2,1]-Q[1,2],Q[0,2]-Q[2,0],Q[1,0]-Q[0,1])@f,1+np.trace(Q)))*2; tw=(tw+180)%360-180; D['Fore'+q]=axr(f,.55*np.clip(tw,-150,150))@F; D['Hand'+q]=H; P['Fore'+q]=E; P['Hand'+q]=W
     def step(s,q,m,v,D,P):   # v: сдвиг стопы вперёд-назад и вверх, наклон стопы, наклон носка, вбок, разворот носком наружу, 1 = нога свободно висит от таза
         dy,dz,foot,paw,dx,yaw,free=v; J=s.LEG['B'+q]; H=P['BUp'+q]; Y=rz(yaw*m); Rp=Y@rx(paw); Rf=Y@rx(foot); hp=D['Hips']; r=s.pole['B'+q]; sl=s.sole[q]

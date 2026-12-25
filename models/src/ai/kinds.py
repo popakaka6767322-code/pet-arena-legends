@@ -8,8 +8,8 @@ def part(n):
         return w
     return dict(PARTS=[('Body',True,(0,0,0),(0,0,0),.01,.03,getattr(cf,'TRIS',17500),False,None,None)],CUTS={'Body':getattr(cf,'CUTS',240)},AOK=getattr(cf,'AOK',.4),DENSE=dense,NAME='x'+n,SCALE=cf.HG/(10*cf.K),GLOW=())
 TORSO=dict(Hips=.9,Spine=.9,Chest=.8)
-def sole(P,J,r=1.):   # подошва: крайние точки низа лапы (вперёд и назад) от сустава J
-    m=np.linalg.norm(P[:,:2]-A(*J[:2]),axis=1)<r; q=P[m&(P[:,2]<P[m,2].min()+.07)]; return [(float(np.percentile(q[:,1],1)-J[1]),float(-J[2])),(float(np.percentile(q[:,1],99)-J[1]),float(-J[2]))]
+def sole(P,J,r=1.):   # подошва: точки лапы, которые оказываются нижними при каком-нибудь её наклоне, от сустава J
+    q=P[(np.linalg.norm(P[:,:2]-A(*J[:2]),axis=1)<r)&(P[:,2]<J[2]+.05)][:,1:]-A(*J[1:]); return [tuple(map(float,q[i])) for i in sorted({int((q[:,0]*sin(a)+q[:,1]*cos(a)).argmin()) for a in np.radians(range(-60,91,10))})]
 def make(n):
     cf=conf(n); K=cf.K; d=np.load(f'{D}/../hq/hi/x{n}2_Body.npz'); cloud=d['V'][::3]; import kinds
     Q,moves=cf.build(kinds,cloud) if hasattr(cf,'build') else getattr(kinds,cf.KIND)(cf,cloud)
@@ -29,12 +29,12 @@ def guard(Q,cf,cloud,skip,shape=False):   # точки поверхности п
         e=[]
         for h,t in [Q.BONES[n][1:]]+([(cf.to(a),cf.to(c)) for a,c in getattr(cf,'SHAPE',{}).get(n,())] if shape else []): h,t=A(*h),A(*t); u=t-h; k=np.clip(((P-h)@u)/(u@u),0,1); e.append(np.linalg.norm(P-h-k[:,None]*u,axis=1))
         d.append(np.min(e,0))
-    k=np.argmin(d,0); Q.guard={n:P[k==i] for i,n in enumerate(N) if (k==i).any() and not n.startswith(skip)}
+    k=np.argmin(d,0); Q.skin={n:P[k==i][:90]-A(*Q.BONES[n][1]) for i,n in enumerate(N) if (k==i).sum()>5 and n.startswith(('Tail','Wing'))}; Q.guard={n:P[k==i] for i,n in enumerate(N) if (k==i).any() and not n.startswith(skip)}
 def quad(cf,cloud):   # четвероногий: BODY, F и B в клетках картинки
     from beast import Beast; from wolfmoves import MOVES; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]
     B={b:(p,tuple(cf.to(h)),tuple(cf.to(t))) for b,(p,h,t) in cf.BODY.items()}; F,Bk=up(cf.F),up(cf.B); o=dict(T=1.08,S=1.95,D=.63,lf=.46,lb=.34,drop=.17,RT=.5,RS=2.0,RD=.26,rf=.9,rb=.5,rdrop=.24,hop=.27,flex=.95,mf=.12,mb=-.05,fall=dict(drop=1.42,neck=34,head=4,ff=-62,bf=-52,fy=-.75,by=-.35,tail=-18)); o.update(getattr(cf,'MOVE',{})); c=cloud[(np.abs(cloud[:,0])<.25)&(cloud[:,1]>F[2][1]+.3)&(cloud[:,1]<Bk[1][1])]; o['fall']['drop']=float(np.percentile(c[:,2],1))+.05     # в обмороке ложится на брюхо
     o['fall'].update(getattr(cf,'FALLP',{}))
-    Q=Beast(B,F,Bk,{'F':sole(cloud,F[3],max(1,1.9*K)),'B':sole(cloud,Bk[3],max(1,1.9*K))},{},(0,0),(0,0),(0,0),0,scap=tuple(cf.to(cf.SCAP)),spring=getattr(cf,'SPRING',{'Tail':(4.2,.7,0,0),'Ear':(8,.7,0,0),'WingB':(6,.6,0,0),'WingC':(4.5,.55,0,0)}),soft=getattr(cf,'SOFTB',{'Spine':(8,.75),'Chest':(6.5,.65),'Neck':(4.6,.55),'Head':(4.4,.5),'Jaw':(8,.6)}),stand=dict(FL=(-.16,0),FR=(.14,0),BL=(.2,0),BR=(-.12,0)),low=.1,**o)
+    Q=Beast(B,F,Bk,{'F':sole(cloud,F[3],getattr(cf,'SOLE',max(1,1.9*K))),'B':sole(cloud,Bk[3],getattr(cf,'SOLE',max(1,1.9*K)))},{},(0,0),(0,0),(0,0),0,scap=tuple(cf.to(cf.SCAP)),spring=getattr(cf,'SPRING',{'Tail':(4.2,.7,0,0),'Ear':(8,.7,0,0),'WingB':(6,.6,0,0),'WingC':(4.5,.55,0,0)}),soft=getattr(cf,'SOFTB',{'Spine':(8,.75),'Chest':(6.5,.65),'Neck':(4.6,.55),'Head':(4.4,.5),'Jaw':(8,.6)}),stand=dict(FL=(-.16,0),FR=(.14,0),BL=(.2,0),BR=(-.12,0)),low=.1,**o)
     guard(Q,cf,cloud,('FFoot','FPaw','FLow','BFoot','BPaw','BLow','Tail','Ear','Wing','Mane')); Q.SPEED={'Walk':Q.o['S']/(Q.o['D']*Q.o['T']),'Run':Q.o['RS']/(Q.o['RD']*Q.o['RT'])}; M=MOVES(Q); import extra; W=dict(getattr(cf,'WINGS',{})); S=getattr(cf,'STYLE','')
     if S=='heads': M=extra.heads(M,getattr(cf,'FACE',{}))
     if S=='fan': M=extra.fan(M,B)

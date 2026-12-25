@@ -13,3 +13,4 @@ MOVE={'T': 1.0, 'S': 1.5, 'D': 0.66, 'lf': 0.26, 'lb': 0.24, 'drop': 0.05, 'RT':
 GF=0.35
 DOWN=0.5
 SOFT={'Hips': 1.8, 'Spine': 1.8, 'Chest': 1.4}
+SOLE=2.1
