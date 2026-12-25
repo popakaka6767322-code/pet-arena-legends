@@ -9,8 +9,13 @@ rim=[(.83,.05),(.845,.5),(.955,.5),(.975,.38),(.975,-1)]; key=[(.812,.05),(.825,
 def tile(name):
     f,cx,cy,rp,q0,gl,gold=SRC[name]; I=np.asarray(Image.open(f'img/{f}.png').convert('RGB'),float)/255
     at=lambda r,t: np.stack([map_coordinates(I[...,k],[cy-r*rp*np.sin(t),cx+r*rp*np.cos(t)],order=1,mode='nearest') for k in range(3)],-1)
+    G=[radians(x) for x in ((78.4,69.6,61.8,54.6,35.4,27.5,19.8,11.6))]; SW=((0,3),(1,5),(4,2),(6,3),(7,2)) if name in ('GreenHills','FireMountains') else ((0,6),(1,5))      # руны, похожие на настоящие спорные знаки, закрыты другими с того же пояса
+    def band(r,a,b):
+        c=at(r,b+a)
+        for d,s_ in SW: w=(st(radians(4.1),radians(3.3),np.abs(a-G[d]))*st(.648,.658,r)*st(.742,.732,r))[...,None]; c=c*(1-w)+at(r,b+a-G[d]+G[s_])*w
+        return c
     def ring(r,t):      # четверть повторяется по кругу, у шва первые градусы плавно перетекают из соседней
-        a=np.mod(t,pi/2); w=st(0,.16,a)[...,None]; b=q0*pi/2; r=np.minimum(r,.972+.024*st(.125,.1,np.minimum(a,np.minimum(pi/2-a,np.abs(a-pi/4))))); return at(r,b+a)*w+at(r,b+pi/2+a)*(1-w)
+        a=np.mod(t,pi/2); w=st(0,.16,a)[...,None]; b=q0*pi/2; r=np.minimum(r,.972+.024*st(.125,.1,np.minimum(a,np.minimum(pi/2-a,np.abs(a-pi/4))))); return band(r,a,b)*w+at(r,b+pi/2+a)*(1-w)
     def seal(r,t): w=st(.31,CUT-.01,r)[...,None]; return at(r,t)*(1-w)+ring(r,t)*w
     return ring,seal,gl,gold
 def maps(c,gl,gold,n,k):    # цвет, рельеф, свечение, шероховатость, металл; k: точек картинки на стад
