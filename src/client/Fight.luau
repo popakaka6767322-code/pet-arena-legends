@@ -35,7 +35,7 @@ local CLIPS = {
 }
 local HIT_AT = 0.45 -- доля движения, когда удар попадает
 
--- Что стоит вокруг арены: предметы, материал и цвет земли, каменный пол.
+-- Что стоит вокруг арены: предметы, материал и цвет земли, каменный пол и его окрас.
 local THEMES = {
 	Tower = {
 		{ "Column", "Brazier", "Column", "Banner" },
@@ -48,6 +48,7 @@ local THEMES = {
 		Enum.Material.Cobblestone,
 		Color3.fromRGB(150, 145, 138),
 		"GreenHills",
+		"Square",
 	},
 	GreenHills = {
 		{ "Oak", "Pine", "Rocks", "Oak", "Bush" },
@@ -354,16 +355,16 @@ local function buildArena(location: string)
 	}, arena)
 	Ui.make("PointLight", { Brightness = 2.2, Range = 45, Color = Color3.fromRGB(255, 240, 222) }, lamp)
 	local home = arena
-	local function stand(kind: string, at: CFrame)
-		local model = Creature.still(kind, at)
+	local function stand(kind: string, at: CFrame, paint: string?)
+		local model = Creature.still(kind, at, nil, paint)
 		if home.Parent then
 			model.Parent = home
 		end
 	end
 	task.spawn(function()
-		stand("Seal" .. theme[4], CFrame.new(ARENA) * CFrame.Angles(0, math.pi, 0)) -- верх герба от камеры
+		stand("Seal" .. theme[4], CFrame.new(ARENA) * CFrame.Angles(0, math.pi, 0), theme[5]) -- верх герба от камеры
 		for quarter = 1, 4 do
-			stand("Floor" .. theme[4], CFrame.new(ARENA) * CFrame.Angles(0, quarter * math.pi / 2, 0))
+			stand("Floor" .. theme[4], CFrame.new(ARENA) * CFrame.Angles(0, quarter * math.pi / 2, 0), theme[5])
 		end
 	end)
 	task.spawn(function()

@@ -65,6 +65,7 @@ def put(me,x,y,z,yaw,s,mat=None):
     o=bpy.data.objects.new('o',me); o.location=g2b(x,y,z); o.rotation_euler=(0,0,yaw); o.scale=(s,)*3; sc.collection.objects.link(o)
     if mat: o.material_slots[0].link='OBJECT'; o.material_slots[0].material=mat
     return o
+T.update({w+'SqA':T[w+'GreenHills'] for w in ('Floor','Seal')})   # площадь: тот же пол в своём окрасе (dye.py)
 for kind,x,y,z,yaw,s,tint in J['props']:
     if all((g2b(x,y,z)-c[0]).length>M[7]*1.5 for c in C): continue
     put(prop(kind),x,y-.25,z,yaw,s,pbr('p_'+kind,tint or None,SNOW and kind in SNOWY) if kind in T else None)

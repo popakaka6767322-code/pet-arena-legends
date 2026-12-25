@@ -99,6 +99,7 @@ end
 
 -- Снег на предметах: чем ровнее место смотрит вверх, тем оно белее.
 local SNOW = { white = Color3.fromRGB(240, 246, 255) }
+local PAINTS = { Snow = SNOW, Square = { dark = "2B2638", mid = "7F788E", light = "ECE6F4", glow = "B45CFF", keep = 0.22 } } -- не из магазина: снег и каменный пол площади
 
 local function snowed(color: Color3, normal: Vector3): Color3
 	local up = if normal.Magnitude > 0 then normal.Unit.Y else 0
@@ -373,7 +374,7 @@ local function load(name: string, paintId: string?, rank: number)
 		for clip, info in if moves then require(moves) :: any else {} do
 			entry.clips[clip] = readClip(info, #data.bones, data.moving)
 		end
-		task.spawn(finish, entry, name, if paintId == "Snow" then SNOW else paintId and Shop.find(Data.paints, paintId))
+		task.spawn(finish, entry, name, paintId and (PAINTS[paintId] or Shop.find(Data.paints, paintId)))
 	end
 	entry.rank, entry.seen = math.min(entry.rank, rank), os.clock()
 	return entry
@@ -419,7 +420,7 @@ function Creature.pieces(name: string): { MeshPart }?
 end
 
 -- Неподвижная копия на заданном месте: предмет карты или существо для картинки в меню.
--- paint: окрас из магазина или "Snow", снег сверху. early получает силуэт, если настоящее ещё не собрано.
+-- paint: окрас из магазина или из PAINTS. early получает силуэт, если настоящее ещё не собрано.
 function Creature.still(name: string, at: CFrame, tint: Color3?, paint: string?, early: ((Model) -> ())?): Model
 	local entry = load(name, paint, MENU)
 	if early and not entry.ready then

@@ -4,7 +4,7 @@ G='/home/user/pet-arena-legends/src/'; s=open(G+'client/Fight.luau').read(); T=s
 def front(sp): return [float(x) for x in re.search(r'height = ([\d.]+), front = ([\d.]+)',open(f'{G}shared/Creatures/{sp}.luau').read()).groups()]
 def make(loc,a,b):
     m=re.search(r'\n\t'+loc+r' = (\{.*?\n\t\}|\{[^\n]*\}),\n',T,re.S)[1]; kinds=re.findall(r'"(\w+)"',m); mat=re.search(r'Material\.(\w+)',m)[1]
-    floor=re.search(r'"(\w+)",?\s*\}$',m)[1]; kinds=kinds[:-1]; step=.5; R=54; n=int(2*R/step)+1; h=[]; g=[]
+    floor=re.findall(r'"(\w+)"',m[m.index('Color3'):]); kinds=kinds[:-len(floor)]; floor='SqA' if len(floor)>1 else floor[0]; step=.5; R=54; n=int(2*R/step)+1; h=[]; g=[]
     for j in range(n):
         for i in range(n): r=math.hypot(i*step-R,j*step-R); h.append(-.3 if r<48 else -30); g.append(1 if r<48 else 2)
     props=[['Seal'+floor,0,.25,0,math.pi,1,'']]+[['Floor'+floor,0,.25,0,q*math.pi/2,1,''] for q in range(1,5)]
