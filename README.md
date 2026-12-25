@@ -58,4 +58,4 @@
 
 Карта строится кодом при запуске, поэтому до нажатия Play мир в Studio пустой. Правки, сделанные прямо в Studio, в следующую сборку не попадут.
 
-Проверка правил: `luau tests/run.luau`. Сборка: `rojo build -o PetArenaLegends.rbxl`.
+Проверка правил: `luau tests/run.luau`. Замер баланса после новых существ или способностей: `luau -O2 tests/balance.luau -a 100 1`. Сборка: `rojo build -o PetArenaLegends.rbxl`.

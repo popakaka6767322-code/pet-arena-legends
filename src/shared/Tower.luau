@@ -24,7 +24,7 @@ function Tower.foe(floor: number)
 	table.move(location.rares, 1, #location.rares, #pool + 1, pool)
 	local pet = Pets.new(if boss then location.guardian.species else pool[1 + floor % #pool], 2, math.min(floor, Data.maxLevel))
 	local extra = 1 + 0.01 * math.max(0, floor - Data.maxLevel)
-	return pet, { health = (if boss then 2.3 else 2) * extra, noTrap = true }
+	return pet, { health = (if boss then 3 else 2.4) * extra, noTrap = true }
 end
 
 -- Существо в подарок или nil.

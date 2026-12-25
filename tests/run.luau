@@ -34,7 +34,8 @@ end
 
 -- Данные
 for name, s in Data.species do
-	assert(math.abs(s.health / 60 + s.power / 12 + s.speed / 10 - 3) < 1e-9, name .. ": сумма очков")
+	local points = s.health / 60 + s.power / 12 + s.speed / 22
+	assert(points > 2.3 and points < 2.7, name .. ": сумма очков")
 	eq(#s.abilities, 6, name .. ": способности")
 	for _, ability in s.abilities do
 		assert(ability.fx, name .. ": у способности нет вида")
@@ -87,7 +88,7 @@ do -- один блок 8×8: общая яркость и две самые п�
 	end
 	assert(down(0, 0) > 185 and down(7, 7) < 135, "картинка: волна сверху вниз")
 end
-for level, row in { [1] = { 60, 12, 10 }, [10] = { 87, 17, 15 }, [25] = { 132, 26, 22 }, [50] = { 207, 41, 35 }, [100] = { 357, 71, 60 } } do
+for level, row in { [1] = { 67, 12, 10 }, [10] = { 97, 17, 15 }, [25] = { 147, 26, 22 }, [50] = { 231, 41, 35 }, [100] = { 399, 71, 60 } } do
 	local s = Pets.stats({ species = "CelestialStag", rarity = 2, level = level })
 	eq(s.health, row[1], `здоровье {level}`)
 	eq(s.power, row[2], `сила {level}`)
@@ -103,9 +104,9 @@ eq(Data.familyMultiplier("Fire", "Earth"), 1, "нейтрально")
 local b = duel(Pets.new("AshWolf", 2, 1), Pets.new("SeaSerpent", 2, 1))
 local fire, water = Battle.active(b, 1), Battle.active(b, 2)
 eq(act(b, 2, 1)[1].show.actor, 1, "быстрый ходит первым")
-eq(water.health, 66 - math.round(13 * 0.7 * 0.67) - 4, "Жар и первый тик")
-eq(fire.health, 54 - 15, "Брызги с преимуществом")
-fire.health = 54
+eq(water.health, water.maxHealth - math.round(13 * 0.7 * 0.67) - 4, "Жар и первый тик")
+eq(fire.health, fire.maxHealth - 15, "Брызги с преимуществом")
+fire.health = fire.maxHealth
 act(b, 1, 1)
 act(b, 1, 1)
 eq(water.effects.burn, nil, "горение кончилось после трёх тиков")
@@ -116,7 +117,7 @@ act(b, 2, 1)
 eq(Battle.isValid(b, 1, "ability", 2), false, "перезарядка, ход 1")
 act(b, 1, 1)
 eq(Battle.isValid(b, 1, "ability", 2), false, "перезарядка, ход 2")
-eq(Battle.active(b, 1).health, 72 - 10, "первый удар до щита, второй в щит")
+eq(Battle.active(b, 1).health, Battle.active(b, 1).maxHealth - 10, "первый удар до щита, второй в щит")
 act(b, 1, 1)
 eq(Battle.isValid(b, 1, "ability", 2), true, "перезарядка прошла")
 
@@ -134,14 +135,14 @@ eq(Battle.active(b, 2).stunImmune, true, "второй раз подряд не�
 -- Ловушка и замена
 b = Battle.new({ Pets.new("AshWolf", 2, 1), Pets.new("SeaSerpent", 2, 1) }, Pets.new("CelestialStag", 2, 1), half)
 eq(Battle.trapChance(b), 0, "здоровый не ловится")
-Battle.active(b, 2).health = 6
+Battle.active(b, 2).health = Battle.active(b, 2).maxHealth / 10
 assert(math.abs(Battle.trapChance(b) - 0.72) < 1e-9, "шанс при 10% здоровья")
 Battle.active(b, 1).health = 0
 eq(Battle.mustReplace(b), true, "нужна замена")
 eq(Battle.isValid(b, 1, "trap"), false, "сначала замена")
 eq(Battle.defaultAction(b, 1).kind, "switch", "замена по таймеру")
 Battle.resolve(b, { kind = "switch", index = 2 })
-eq(Battle.active(b, 1).health, 66, "замена не тратит ход")
+eq(Battle.active(b, 1).health, Battle.active(b, 1).maxHealth, "замена не тратит ход")
 Battle.resolve(b, { kind = "trap" })
 eq(b.caught, true, "поймали")
 for _, bad in { { "ability", 9 }, { "ability", "x" }, { "ability", 0 / 0 }, { "switch", 2 }, { "switch" }, { "hack", 1 }, {} } do

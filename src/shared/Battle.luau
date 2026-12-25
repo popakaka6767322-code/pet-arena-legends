@@ -81,10 +81,7 @@ end
 local function stat(pet, name: string): number
 	local value = pet[name]
 	for key in pet.effects do
-		local effect = Data.effects[key]
-		if effect.stat == name then
-			value *= effect.mul
-		end
+		value *= Data.effects[key][name] or 1
 	end
 	return value
 end

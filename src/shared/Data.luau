@@ -84,12 +84,13 @@ local function kit(first, second, third, fourth, fifth, sixth)
 	return list
 end
 
--- Сумма health/60 + power/12 + speed/10 у всех равна 3, это проверяет тест.
+-- Здоровье подобрано расчётом: при равном уровне каждое существо побеждает случайного соперника примерно в половине боёв.
+-- Меняя числа, держите сумму health/60 + power/12 + speed/22 у границ, которые проверяет тест.
 Data.species = {
 	AshWolf = {
 		name = "Пепельный волк",
 		family = "Fire",
-		health = 54,
+		health = 59,
 		power = 13.2,
 		speed = 10,
 		starter = true,
@@ -106,7 +107,7 @@ Data.species = {
 	SeaSerpent = {
 		name = "Морской змей",
 		family = "Water",
-		health = 66,
+		health = 72,
 		power = 12,
 		speed = 9,
 		starter = true,
@@ -123,7 +124,7 @@ Data.species = {
 	StormGriffin = {
 		name = "Грозовой грифон",
 		family = "Air",
-		health = 54,
+		health = 63,
 		power = 12,
 		speed = 11,
 		starter = true,
@@ -140,7 +141,7 @@ Data.species = {
 	StoneGolem = {
 		name = "Каменный голем",
 		family = "Earth",
-		health = 72,
+		health = 73,
 		power = 12,
 		speed = 8,
 		starter = true,
@@ -157,14 +158,14 @@ Data.species = {
 	CelestialStag = {
 		name = "Небесный олень",
 		family = "Light",
-		health = 60,
+		health = 67,
 		power = 12,
 		speed = 10,
 		about = "Редкий гость холмов. Лечит себя светом звёзд.",
 		abilities = kit(
 			{ name = "Луч", power = 1, fx = "beam" },
 			-- без перезарядки лечение гасило бы обычную атаку каждый ход и бой не кончался бы
-			{ name = "Тёплый свет", heal = 1, cooldown = 2, fx = "heal" },
+			{ name = "Тёплый свет", heal = 1.5, cooldown = 2, fx = "heal" },
 			{ name = "Звёздные рога", power = 1.2, fx = "slash" },
 			{ name = "Благословение", effect = "empower", fx = "aura" },
 			{ name = "Падающая звезда", power = 1.6, cooldown = 2, fx = "rain" },
@@ -174,14 +175,14 @@ Data.species = {
 	ShadowPanther = {
 		name = "Теневая пантера",
 		family = "Shadow",
-		health = 48,
+		health = 49,
 		power = 13.2,
 		speed = 11,
 		about = "Бьёт больно и крадёт здоровье, но сама хрупкая.",
 		abilities = kit(
 			{ name = "Укус тени", power = 1, fx = "slash" },
 			{ name = "Дымная завеса", power = 0.7, effect = "weaken", fx = "storm" },
-			{ name = "Теневой коготь", power = 1.2, drain = 0.5, fx = "slash" },
+			{ name = "Теневой коготь", power = 1, drain = 0.3, fx = "slash" },
 			{ name = "Ядовитый дым", power = 0.6, effect = "poison", fx = "bolt" },
 			{ name = "Прыжок из мрака", power = 1.6, cooldown = 2, fx = "slam" },
 			{ name = "Затмение", power = 2, accuracy = 0.9, effect = "weaken", drain = 0.5, cooldown = 3, fx = "burst" }
@@ -190,7 +191,7 @@ Data.species = {
 	GoblinRaider = {
 		name = "Гоблин-налётчик",
 		family = "Fire",
-		health = 54,
+		health = 64,
 		power = 12,
 		speed = 11,
 		about = "Хитрый и ловкий. Кидается фонарём с углями.",
@@ -206,13 +207,13 @@ Data.species = {
 	ForestSpirit = {
 		name = "Лесной дух",
 		family = "Air",
-		health = 60,
+		health = 70,
 		power = 10.8,
 		speed = 11,
 		about = "Управляет ветром и листьями, лечит себя сердцем леса.",
 		abilities = kit(
 			{ name = "Порыв ветра", power = 1, fx = "bolt" },
-			{ name = "Сердце леса", heal = 1, cooldown = 2, fx = "heal" },
+			{ name = "Сердце леса", heal = 1.5, cooldown = 2, fx = "heal" },
 			{ name = "Вихрь листьев", power = 1.2, fx = "storm" },
 			{ name = "Цепкие корни", power = 0.7, effect = "slow", fx = "burst" },
 			{ name = "Дыхание бури", power = 1.6, cooldown = 2, fx = "beam" },
@@ -222,7 +223,7 @@ Data.species = {
 	MossBoar = {
 		name = "Древний вепрь",
 		family = "Earth",
-		health = 78,
+		health = 70,
 		power = 13.2,
 		speed = 6,
 		about = "Хранитель Зелёных холмов. Старше самих холмов.",
@@ -238,7 +239,7 @@ Data.species = {
 	SwampShaman = {
 		name = "Болотный шаман",
 		family = "Water",
-		health = 63,
+		health = 66,
 		power = 12.6,
 		speed = 9,
 		about = "Старая жаба с посохом-фонарём. Травит врагов и лечится болотной водой.",
@@ -254,7 +255,7 @@ Data.species = {
 	ElfRanger = {
 		name = "Эльфийка-следопыт",
 		family = "Air",
-		health = 51,
+		health = 56,
 		power = 12.6,
 		speed = 11,
 		about = "Стреляет без промаха и уходит от ударов.",
@@ -270,7 +271,7 @@ Data.species = {
 	Treant = {
 		name = "Древень",
 		family = "Earth",
-		health = 78,
+		health = 79,
 		power = 12,
 		speed = 7,
 		about = "Ходячий дуб. Медленный, но его почти не свалить.",
@@ -286,7 +287,7 @@ Data.species = {
 	FairyGuard = {
 		name = "Фея-стражница",
 		family = "Light",
-		health = 54,
+		health = 61,
 		power = 12,
 		speed = 11,
 		about = "Редкая гостья грибного круга. Копьё света и быстрые крылья.",
@@ -302,14 +303,14 @@ Data.species = {
 	Leshy = {
 		name = "Леший",
 		family = "Shadow",
-		health = 72,
+		health = 64,
 		power = 13.2,
 		speed = 7,
 		about = "Хранитель Старого леса. В его груди бьётся сердце чащи.",
 		abilities = kit(
 			{ name = "Когти чащи", power = 1, fx = "slash" },
 			{ name = "Дурман", power = 0.7, effect = "weaken", fx = "storm" },
-			{ name = "Голодные корни", power = 1.2, drain = 0.5, fx = "burst" },
+			{ name = "Голодные корни", power = 1, drain = 0.3, fx = "burst" },
 			{ name = "Моховой покров", effect = "shield", cooldown = 2, fx = "shield" },
 			{ name = "Тень старого леса", power = 1.6, cooldown = 2, fx = "beam" },
 			{ name = "Сердце чащи", power = 2, accuracy = 0.9, effect = "poison", drain = 0.5, cooldown = 3, fx = "slam" }
@@ -318,7 +319,7 @@ Data.species = {
 	SkeletonGuard = {
 		name = "Скелет-страж",
 		family = "Fire",
-		health = 60,
+		health = 62,
 		power = 13.2,
 		speed = 9,
 		about = "Давно забыл, что именно охраняет, но с поста не уходит.",
@@ -334,7 +335,7 @@ Data.species = {
 	Gargoyle = {
 		name = "Горгулья",
 		family = "Earth",
-		health = 72,
+		health = 75,
 		power = 10.8,
 		speed = 9,
 		about = "Днём это просто статуя. Так думают те, кто прошёл мимо.",
@@ -350,7 +351,7 @@ Data.species = {
 	Djinn = {
 		name = "Джинн руин",
 		family = "Air",
-		health = 54,
+		health = 59,
 		power = 13.2,
 		speed = 10,
 		about = "Три желания уже потратил на себя. Бьёт песком и ветром.",
@@ -366,13 +367,13 @@ Data.species = {
 	Sphinx = {
 		name = "Сфинкс",
 		family = "Light",
-		health = 63,
+		health = 58,
 		power = 12,
 		speed = 9.5,
 		about = "Редкий мудрец пустыни. Загадку загадает, а ответа ждать не станет.",
 		abilities = kit(
 			{ name = "Удар лапой", power = 1, fx = "slash" },
-			{ name = "Загадка", power = 0.6, effect = "stun", cooldown = 2, fx = "beam" },
+			{ name = "Загадка", power = 0.6, effect = "stun", cooldown = 3, fx = "beam" },
 			{ name = "Солнечный диск", power = 1.2, fx = "bolt" },
 			{ name = "Мудрость веков", heal = 1.5, cooldown = 2, fx = "heal" },
 			{ name = "Полдень", power = 1.6, cooldown = 2, fx = "rain" },
@@ -382,14 +383,14 @@ Data.species = {
 	BoneDragon = {
 		name = "Костяной дракон",
 		family = "Shadow",
-		health = 72,
+		health = 62,
 		power = 13.2,
 		speed = 7,
 		about = "Хранитель Забытых руин. Умер тысячу лет назад и до сих пор сердится.",
 		abilities = kit(
 			{ name = "Укус", power = 1, fx = "slash" },
 			{ name = "Страх", power = 0.7, effect = "weaken", fx = "storm" },
-			{ name = "Призрачное пламя", power = 1.2, drain = 0.5, fx = "beam" },
+			{ name = "Призрачное пламя", power = 1, drain = 0.3, fx = "beam" },
 			{ name = "Костяной панцирь", effect = "shield", cooldown = 2, fx = "shield" },
 			{ name = "Дождь костей", power = 1.6, cooldown = 2, fx = "rain" },
 			{ name = "Пробуждение", power = 2, accuracy = 0.9, effect = "poison", drain = 0.5, cooldown = 3, fx = "storm" }
@@ -398,13 +399,13 @@ Data.species = {
 	Minotaur = {
 		name = "Минотавр",
 		family = "Earth",
-		health = 66,
+		health = 64,
 		power = 13.2,
 		speed = 8,
 		about = "Знает свой лабиринт наизусть. Гостей не ждёт, но встретит.",
 		abilities = kit(
 			{ name = "Взмах секиры", power = 1, fx = "slash" },
-			{ name = "Рёв быка", effect = "empower", cooldown = 3, fx = "aura" },
+			{ name = "Рёв быка", effect = "empower", cooldown = 2, fx = "aura" },
 			{ name = "На рога", power = 1.2, fx = "slam" },
 			{ name = "Топот", power = 0.7, effect = "slow", fx = "burst" },
 			{ name = "Раскол скалы", power = 1.6, cooldown = 2, fx = "slam" },
@@ -414,7 +415,7 @@ Data.species = {
 	Salamander = {
 		name = "Саламандра",
 		family = "Fire",
-		health = 60,
+		health = 70,
 		power = 12,
 		speed = 10,
 		about = "Спит прямо в лаве и просыпается, только если та остынет.",
@@ -438,7 +439,7 @@ Data.species = {
 			{ name = "Тройной укус", power = 1, fx = "slash" },
 			{ name = "Вой трёх глоток", power = 0.7, effect = "weaken", fx = "storm" },
 			{ name = "Змеиный хвост", power = 0.8, effect = "poison", fx = "bolt" },
-			{ name = "Кровавый пир", power = 1.2, drain = 0.5, fx = "slash" },
+			{ name = "Кровавый пир", power = 1, drain = 0.3, fx = "slash" },
 			{ name = "Тёмное пламя", power = 1.6, cooldown = 2, fx = "beam" },
 			{ name = "Врата подземья", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
 		),
@@ -446,7 +447,7 @@ Data.species = {
 	Phoenix = {
 		name = "Феникс",
 		family = "Light",
-		health = 54,
+		health = 62,
 		power = 12,
 		speed = 11,
 		about = "Редкая птица. Сгорает каждую ночь, а утром летит как ни в чём не бывало.",
@@ -462,7 +463,7 @@ Data.species = {
 	FlameLord = {
 		name = "Владыка пламени",
 		family = "Fire",
-		health = 72,
+		health = 62,
 		power = 13.2,
 		speed = 7,
 		about = "Хранитель Огненных гор. Меч он выковал сам, из последнего извержения.",
@@ -478,7 +479,7 @@ Data.species = {
 	Harpy = {
 		name = "Гарпия",
 		family = "Air",
-		health = 54,
+		health = 60,
 		power = 12,
 		speed = 11,
 		about = "Кричит так, что облака сворачиваются. Блестящее лучше не показывать.",
@@ -494,7 +495,7 @@ Data.species = {
 	FrostGiant = {
 		name = "Ледяной великан",
 		family = "Water",
-		health = 72,
+		health = 71,
 		power = 13.2,
 		speed = 7,
 		about = "Дубину отколол от ледника. Ледник до сих пор обижается.",
@@ -510,13 +511,13 @@ Data.species = {
 	WingedGuard = {
 		name = "Крылатый страж",
 		family = "Light",
-		health = 63,
+		health = 67,
 		power = 12.6,
 		speed = 9,
 		about = "Стоит на посту триста лет и ни разу не присел.",
 		abilities = kit(
 			{ name = "Меч света", power = 1, fx = "slash" },
-			{ name = "Клятва", effect = "empower", cooldown = 3, fx = "aura" },
+			{ name = "Клятва", effect = "empower", cooldown = 2, fx = "aura" },
 			{ name = "Небесный луч", power = 1.2, fx = "beam" },
 			{ name = "Благословение", heal = 1.5, cooldown = 2, fx = "heal" },
 			{ name = "Карающий удар", power = 1.6, cooldown = 2, fx = "slam" },
@@ -526,7 +527,7 @@ Data.species = {
 	MoonUnicorn = {
 		name = "Лунный единорог",
 		family = "Water",
-		health = 57,
+		health = 65,
 		power = 12,
 		speed = 10.5,
 		about = "Редкий гость. Приходит на лунный лёд, когда думает, что никто не смотрит.",
@@ -542,7 +543,7 @@ Data.species = {
 	SkyDragon = {
 		name = "Небесный дракон",
 		family = "Air",
-		health = 69,
+		health = 55,
 		power = 13.2,
 		speed = 7.5,
 		about = "Хранитель Небесного предела. Держит небо, чтобы оно не упало. Пока получается.",
@@ -558,7 +559,7 @@ Data.species = {
 	Moroz = {
 		name = "Мороз-воевода",
 		family = "Water",
-		health = 66,
+		health = 76,
 		power = 12,
 		speed = 9,
 		about = "Приходит с первым снегом и уходит с последним. Подарки приносит тем, кто умеет драться.",
@@ -574,7 +575,7 @@ Data.species = {
 	Owlbear = {
 		name = "Совомедведь",
 		family = "Earth",
-		health = 72,
+		health = 63,
 		power = 12,
 		speed = 8,
 		about = "Тело медведя, голова совы. Нападает молча и ломает строй.",
@@ -582,7 +583,7 @@ Data.species = {
 			{ name = "Удар клювом", power = 1, fx = "slash" },
 			{ name = "Медвежья лапа", power = 0.8, effect = "slow", fx = "slam" },
 			{ name = "Рваные когти", power = 1.2, fx = "slash" },
-			{ name = "Ночной ух", effect = "weaken", fx = "aura" },
+			{ name = "Ночной ух", power = 0.7, effect = "weaken", fx = "burst" },
 			{ name = "Бурелом", power = 1.6, cooldown = 2, fx = "slam" },
 			{ name = "Гнев чащи", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "storm" }
 		),
@@ -590,7 +591,7 @@ Data.species = {
 	KoboldMiner = {
 		name = "Кобольд-рудокоп",
 		family = "Earth",
-		health = 54,
+		health = 59,
 		power = 12,
 		speed = 11,
 		about = "Живёт в штольнях и не расстаётся с киркой. Ловкий и упрямый.",
@@ -606,7 +607,7 @@ Data.species = {
 	RiverDrake = {
 		name = "Речной дрейк",
 		family = "Water",
-		health = 57,
+		health = 62,
 		power = 12.6,
 		speed = 10,
 		about = "Молодой водяной дракон. Прячется в омуте и бьёт хвостом.",
@@ -622,7 +623,7 @@ Data.species = {
 	RuneRhino = {
 		name = "Рунный носорог",
 		family = "Earth",
-		health = 84,
+		health = 76,
 		power = 12,
 		speed = 6,
 		about = "Древние руны горят на шкуре. Если разбежался, его не остановить.",
@@ -638,13 +639,13 @@ Data.species = {
 	Sabertooth = {
 		name = "Саблезуб",
 		family = "Air",
-		health = 48,
+		health = 46,
 		power = 13.2,
 		speed = 11,
 		about = "Зверь первых бурь. Между клыками пробегает молния.",
 		abilities = kit(
 			{ name = "Клыки-сабли", power = 1, fx = "slash" },
-			{ name = "Искра в загривке", power = 0.7, effect = "stun", cooldown = 2, fx = "bolt" },
+			{ name = "Искра в загривке", power = 0.7, effect = "stun", cooldown = 3, fx = "bolt" },
 			{ name = "Прыжок из засады", power = 1.2, fx = "slash" },
 			{ name = "Погоня", effect = "haste", fx = "aura" },
 			{ name = "Громовой рык", power = 1.6, cooldown = 2, fx = "burst" },
@@ -654,13 +655,13 @@ Data.species = {
 	Werewolf = {
 		name = "Оборотень",
 		family = "Shadow",
-		health = 57,
+		health = 56,
 		power = 13.8,
 		speed = 9,
 		about = "Разорвал цепи в первое же полнолуние. Чем дольше бой, тем он злее.",
 		abilities = kit(
 			{ name = "Рывок когтями", power = 1, fx = "slash" },
-			{ name = "Кровавый укус", power = 0.8, drain = 0.5, fx = "slash" },
+			{ name = "Кровавый укус", power = 1, drain = 0.3, fx = "slash" },
 			{ name = "Обрывок цепи", power = 1.2, fx = "slash" },
 			{ name = "Вой на луну", effect = "empower", fx = "aura" },
 			{ name = "Прыжок полнолуния", power = 1.6, cooldown = 2, fx = "slam" },
@@ -670,7 +671,7 @@ Data.species = {
 	RavenPriest = {
 		name = "Жрец воронов",
 		family = "Shadow",
-		health = 51,
+		health = 54,
 		power = 13.8,
 		speed = 10,
 		about = "Слышит, о чём кричат птицы на поле боя. Платит им чужой силой.",
@@ -686,7 +687,7 @@ Data.species = {
 	Basilisk = {
 		name = "Василиск",
 		family = "Earth",
-		health = 72,
+		health = 63,
 		power = 13.2,
 		speed = 7,
 		about = "От его взгляда тело каменеет. Лучше не смотреть в глаза.",
@@ -694,7 +695,7 @@ Data.species = {
 			{ name = "Укус василиска", power = 1, fx = "slash" },
 			{ name = "Ядовитый плевок", power = 0.7, effect = "poison", fx = "bolt" },
 			{ name = "Удар хвостом", power = 1.2, fx = "slam" },
-			{ name = "Тяжёлый взгляд", effect = "slow", fx = "aura" },
+			{ name = "Тяжёлый взгляд", power = 0.7, effect = "slow", fx = "beam" },
 			{ name = "Окаменение", power = 1.4, effect = "stun", cooldown = 3, fx = "beam" },
 			{ name = "Сад камней", power = 2, accuracy = 0.9, effect = "slow", cooldown = 3, fx = "rain" }
 		),
@@ -702,7 +703,7 @@ Data.species = {
 	Hydra = {
 		name = "Гидра",
 		family = "Water",
-		health = 78,
+		health = 67,
 		power = 13.2,
 		speed = 6,
 		about = "Три головы и ни одной доброй. Раны затягиваются прямо в бою.",
@@ -718,7 +719,7 @@ Data.species = {
 	Kitsune = {
 		name = "Кицунэ",
 		family = "Fire",
-		health = 48,
+		health = 57,
 		power = 12,
 		speed = 12,
 		about = "Огненная лиса с веером хвостов. Каждый хвост хранит своё пламя.",
@@ -734,7 +735,7 @@ Data.species = {
 	AnubisGuard = {
 		name = "Страж Анубиса",
 		family = "Light",
-		health = 63,
+		health = 64,
 		power = 12.6,
 		speed = 9,
 		about = "Стоит у врат усыпальницы и взвешивает каждого, кто вошёл.",
@@ -750,7 +751,7 @@ Data.species = {
 	Lich = {
 		name = "Лич",
 		family = "Shadow",
-		health = 54,
+		health = 52,
 		power = 15,
 		speed = 8.5,
 		about = "Король, который отказался умирать. Тянет жизнь из живых.",
@@ -766,7 +767,7 @@ Data.species = {
 	Manticore = {
 		name = "Мантикора",
 		family = "Fire",
-		health = 57,
+		health = 61,
 		power = 12.6,
 		speed = 10,
 		about = "Лев, дракон и скорпион в одной шкуре. Жало хуже клыков.",
@@ -782,7 +783,7 @@ Data.species = {
 	AbyssGuardian = {
 		name = "Страж бездны",
 		family = "Water",
-		health = 69,
+		health = 62,
 		power = 12.6,
 		speed = 8,
 		about = "Поднялся из глубины вслед за ушедшим морем. Трезубец помнит шторма.",
@@ -798,7 +799,7 @@ Data.species = {
 	Qilin = {
 		name = "Цилинь",
 		family = "Light",
-		health = 60,
+		health = 62,
 		power = 10.8,
 		speed = 11,
 		about = "Приходит к тем, кому скоро повезёт. Копыта не мнут траву.",
@@ -814,7 +815,7 @@ Data.species = {
 	OrcWarlord = {
 		name = "Вождь орков",
 		family = "Fire",
-		health = 72,
+		health = 64,
 		power = 13.2,
 		speed = 7,
 		about = "Доспех раскалён изнутри. Ведёт орду с секирой в руке.",
@@ -830,7 +831,7 @@ Data.species = {
 	OniWarlord = {
 		name = "Они-воевода",
 		family = "Fire",
-		health = 66,
+		health = 59,
 		power = 14.4,
 		speed = 7,
 		about = "Рогатый великан с шипастой палицей. Любит, когда земля дрожит.",
@@ -838,7 +839,7 @@ Data.species = {
 			{ name = "Удар палицей", power = 1, fx = "slam" },
 			{ name = "Огненный пинок", power = 0.7, effect = "burn", fx = "slam" },
 			{ name = "Размах канабо", power = 1.2, fx = "slash" },
-			{ name = "Хохот они", effect = "weaken", fx = "aura" },
+			{ name = "Хохот они", power = 0.7, effect = "weaken", fx = "burst" },
 			{ name = "Прыжок на врага", power = 1.6, cooldown = 2, fx = "slam" },
 			{ name = "Праздник огня", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "burst" }
 		),
@@ -846,7 +847,7 @@ Data.species = {
 	Behemoth = {
 		name = "Бехемот",
 		family = "Earth",
-		health = 90,
+		health = 80,
 		power = 12,
 		speed = 5,
 		about = "Гора, которая однажды встала и пошла. Под коркой течёт лава.",
@@ -862,7 +863,7 @@ Data.species = {
 	Nightmare = {
 		name = "Конь-кошмар",
 		family = "Shadow",
-		health = 51,
+		health = 56,
 		power = 12.6,
 		speed = 11,
 		about = "Скачет там, где спят плохо. Грива горит лиловым огнём.",
@@ -878,7 +879,7 @@ Data.species = {
 	Wyvern = {
 		name = "Виверна",
 		family = "Fire",
-		health = 57,
+		health = 61,
 		power = 12.6,
 		speed = 10,
 		about = "Гнездится на краю кратера. Падает на добычу, сложив крылья.",
@@ -894,13 +895,13 @@ Data.species = {
 	Thunderbird = {
 		name = "Громовая птица",
 		family = "Air",
-		health = 48,
+		health = 46,
 		power = 13.2,
 		speed = 11,
 		about = "Взмах её крыльев слышно за три острова. Гроза летит следом.",
 		abilities = kit(
 			{ name = "Клюв молнии", power = 1, fx = "slash" },
-			{ name = "Разряд", power = 0.7, effect = "stun", cooldown = 2, fx = "bolt" },
+			{ name = "Разряд", power = 0.7, effect = "stun", cooldown = 3, fx = "bolt" },
 			{ name = "Железные перья", power = 1.2, fx = "rain" },
 			{ name = "Попутный ветер", effect = "haste", fx = "aura" },
 			{ name = "Раскат грома", power = 1.6, cooldown = 2, fx = "burst" },
@@ -910,7 +911,7 @@ Data.species = {
 	FrostBear = {
 		name = "Ледяной медведь",
 		family = "Water",
-		health = 78,
+		health = 76,
 		power = 12,
 		speed = 7,
 		about = "Вырос вместе с ледником. Шерсть давно стала льдом.",
@@ -926,7 +927,7 @@ Data.species = {
 	DeathKnight = {
 		name = "Рыцарь смерти",
 		family = "Shadow",
-		health = 66,
+		health = 58,
 		power = 13.2,
 		speed = 8,
 		about = "Служит короне, которой больше нет. Руны на мече ещё светятся.",
@@ -934,7 +935,7 @@ Data.species = {
 			{ name = "Рунный меч", power = 1, fx = "slash" },
 			{ name = "Клеймо", power = 0.7, effect = "weaken", fx = "bolt" },
 			{ name = "Похищение сил", power = 1, drain = 0.6, cooldown = 2, fx = "slash" },
-			{ name = "Мёртвая хватка", effect = "slow", fx = "aura" },
+			{ name = "Мёртвая хватка", power = 0.7, effect = "slow", fx = "burst" },
 			{ name = "Казнь", power = 1.6, cooldown = 2, fx = "slash" },
 			{ name = "Марш мертвецов", power = 2, accuracy = 0.9, drain = 0.4, cooldown = 3, fx = "storm" }
 		),
@@ -942,7 +943,7 @@ Data.species = {
 	DragonTurtle = {
 		name = "Драконья черепаха",
 		family = "Water",
-		health = 96,
+		health = 82,
 		power = 10.8,
 		speed = 5,
 		about = "Старше самих островов. Говорят, один из них был её панцирем.",
@@ -958,7 +959,7 @@ Data.species = {
 	StormTitan = {
 		name = "Титан бурь",
 		family = "Light",
-		health = 69,
+		health = 61,
 		power = 13.8,
 		speed = 7,
 		about = "Куёт молнии на вершине мира. Одна всегда у него в руке.",
@@ -986,7 +987,7 @@ Data.locations = {
 			"Owlbear", "KoboldMiner", "RiverDrake", "RuneRhino",
 		},
 		rares = { "CelestialStag", "Sabertooth" },
-		guardian = { species = "MossBoar", level = 10, health = 2.3, abilities = { 1, 2, 3, 4 } },
+		guardian = { species = "MossBoar", level = 10, health = 2.55, abilities = { 1, 2, 3, 4 } },
 	},
 	{
 		id = "OldForest",
@@ -999,7 +1000,7 @@ Data.locations = {
 			"Werewolf", "RavenPriest", "Basilisk", "Hydra",
 		},
 		rares = { "FairyGuard", "Kitsune" },
-		guardian = { species = "Leshy", level = 25, health = 2.3, abilities = { 1, 2, 3, 4, 5 } },
+		guardian = { species = "Leshy", level = 25, health = 3.3, abilities = { 1, 2, 3, 4, 5 } },
 	},
 	{
 		id = "Ruins",
@@ -1012,7 +1013,7 @@ Data.locations = {
 			"AnubisGuard", "Lich", "Manticore", "AbyssGuardian",
 		},
 		rares = { "Sphinx", "Qilin" },
-		guardian = { species = "BoneDragon", level = 45, health = 2.45, abilities = { 1, 2, 3, 4, 5 } },
+		guardian = { species = "BoneDragon", level = 45, health = 3.6, abilities = { 1, 2, 3, 4, 5 } },
 	},
 	{
 		id = "FireMountains",
@@ -1025,7 +1026,7 @@ Data.locations = {
 			"OrcWarlord", "OniWarlord", "Behemoth", "Nightmare",
 		},
 		rares = { "Phoenix", "Wyvern" },
-		guardian = { species = "FlameLord", level = 70, health = 2.7, abilities = { 1, 2, 3, 4, 5 } },
+		guardian = { species = "FlameLord", level = 70, health = 3, abilities = { 1, 2, 3, 4, 5 } },
 	},
 	{
 		id = "SkyLimit",
@@ -1038,7 +1039,7 @@ Data.locations = {
 			"Thunderbird", "FrostBear", "DeathKnight", "DragonTurtle",
 		},
 		rares = { "MoonUnicorn", "StormTitan" },
-		guardian = { species = "SkyDragon", level = 100, health = 2.5, abilities = { 1, 2, 3, 4, 5 } },
+		guardian = { species = "SkyDragon", level = 100, health = 3.05, abilities = { 1, 2, 3, 4, 5 } },
 	},
 }
 
@@ -1062,7 +1063,7 @@ Data.boss = {
 	species = { "Behemoth", "StormTitan", "OniWarlord", "DragonTurtle", "DeathKnight", "Wyvern" },
 	every = 1200,
 	lasts = 300,
-	health = 3,
+	health = 3.3,
 	power = 1.2,
 	abilities = { 1, 3, 5 },
 	stage = 3,
@@ -1082,14 +1083,14 @@ function Data.location(id: string)
 	return nil, 0
 end
 
--- own: ложится на своего питомца, иначе на соперника
+-- own: ложится на своего питомца, иначе на соперника. speed и power: во сколько раз меняет характеристику
 Data.effects = {
 	burn = { name = "Горение", turns = 3, damage = 0.3 },
 	poison = { name = "Отравление", turns = 4, damage = 0.2 },
-	slow = { name = "Замедление", turns = 2, stat = "speed", mul = 0.7 },
-	weaken = { name = "Ослабление", turns = 2, stat = "power", mul = 0.75 },
-	empower = { name = "Усиление", turns = 2, stat = "power", mul = 1.25, own = true },
-	haste = { name = "Ускорение", turns = 2, stat = "speed", mul = 1.3, own = true },
+	slow = { name = "Замедление", turns = 2, speed = 0.7, power = 0.85 },
+	weaken = { name = "Ослабление", turns = 2, power = 0.75 },
+	empower = { name = "Усиление", turns = 2, power = 1.5, own = true },
+	haste = { name = "Ускорение", turns = 2, speed = 1.3, power = 1.3, own = true },
 	shield = { name = "Щит", turns = 2, absorb = 1.2, own = true },
 	dodge = { name = "Уклонение", own = true },
 	stun = { name = "Оглушение" },
