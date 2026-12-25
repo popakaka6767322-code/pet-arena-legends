@@ -23,12 +23,15 @@ def spots(sp):
     if np.mean(np.einsum('ij,ij->i',N,P-P.mean(0)))<0: N=-N
     # средняя нормаль вокруг точки: пластины не должны разворачивать кристалл вбок
     M=np.array([N[((P-p)**2).sum(1)<(hg*.07)**2].mean(0) for p in P]); M/=np.linalg.norm(M,axis=1)[:,None]+1e-9
-    D=M+np.array([0,.45,.45 if biped else .25]); D/=np.linalg.norm(D,axis=1)[:,None]; score=M[:,1]*(.5 if biped else 1)+M[:,2]*(1.1 if biped else .15)+.6*(P[:,1]-P[:,1].min())/max(np.ptp(P[:,1]),.1)
+    tall=(P[:,1]-P[:,1].min())/max(np.ptp(P[:,1]),.1); out=np.clip(P[:,0]/(hg*.12),-1,1)      # out: насколько вбок от середины тела
+    if biped: D=M+np.c_[out*.3,np.full(len(P),.7),np.full(len(P),.2)]; score=M[:,1]*.8+M[:,2]*.35+.35*M[:,0]*out+.3*abs(out)+.9*tall      # двуногим на верх плеч: в бою их видно спереди
+    else: D=M+np.array([0,.45,.25]); score=M[:,1]+M[:,2]*.15+.6*tall
+    D/=np.linalg.norm(D,axis=1)[:,None]
     # крылья, плащи и рога не должны протыкаться
     order=np.argsort(-score); free=[]
     for j in order[:4000]:
         if score[j]<.55: break
-        if biped and M[j,2]<0: continue      # не из груди и не перед лицом
+        if biped and M[j,2]<-.3: continue      # не из груди и не перед лицом
         o=Vector(P[j]+D[j]*hg*.03)
         if tree.ray_cast(o,Vector(D[j]),hg*.22)[0] is None: free.append(j)
     if len(free)<COUNT: free=list(order[:400]); print('тесно',sp)
@@ -38,7 +41,7 @@ def spots(sp):
     body=P[[bool(re.match('Chest|Spine|S[1-7]|N',q)) for q in Q]]; wide=min(1.1,max(.6,np.ptp(np.percentile(body[:,0],[4,96]))/(hg*.26)))    # худым кристаллы мельче
     print(sp,round(wide,2)); out=[]
     for r,j in enumerate(got):
-        size=(1.15,.8,.95,.62,.85,.55,.7,.6,.5)[r]*wide; b_=Q[j]; out.append((I[b_],*(P[j]-D[j]*hg*.02*size),*D[j],size))
+        size=((1.2,1.05,.8,.7,.85,.6,.7,.6,.5) if biped else (1.15,.8,.95,.62,.85,.55,.7,.6,.5))[r]*wide*(.72 if biped and Q[j][:3]=='Arm' else 1); b_=Q[j]; out.append((I[b_],*(P[j]-D[j]*hg*.02*size),*D[j],size))
     return out
 if __name__=='__main__':
     L=[]

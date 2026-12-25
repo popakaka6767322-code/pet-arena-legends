@@ -54,7 +54,7 @@ def spire(f):
 def crystals(sp,o,stage):
     from mathutils import Matrix
     m=o.active_material.copy(); next(x for x in m.node_tree.nodes if x.type=='MATH' and x.operation=='MULTIPLY').inputs[1].default_value=2+stage*1.2; o.material_slots[0].link='OBJECT'; o.material_slots[0].material=m
-    k,cnt,L=AWAKE[stage]; t=open(G+'Crystals.luau').read(); i=t.index('\t'+sp+' = {'); hg=float(re.search(r'height = ([\d.]+)',open(f'{G}Creatures/{sp}.luau').read())[1]); s,Q=POSE[sp]; o.scale=(k,)*3; out=[]; me=spire(fam(sp)); bpy.context.view_layer.update()
+    k,cnt,L=AWAKE[stage]; t=open(G+'Crystals.luau').read(); i=t.index('\t'+sp+' = {'); hg=float(re.search(r'height = ([\d.]+)',open(f'{G}Creatures/{sp}.luau').read())[1]); s,Q=POSE[sp]; o.scale=[k*q for q in o.scale]; out=[]; me=spire(fam(sp)); bpy.context.view_layer.update()
     for r,q in enumerate(re.findall(r'\{ (\d+), ([^}]*) \}',t[i:t.index('\t},',i)])[:cnt]):
         x=[float(e) for e in q[1].split(',')]; p=g2b(*x[:3])/s; d=g2b(*x[3:6]); M=Q[int(q[0])-1]; w=hg*L*x[6]/5.15; R=Matrix.Rotation(r*2.4,4,'Y')
         a=d.to_track_quat('Z','Y').to_matrix().to_4x4()@Matrix.Rotation(r*2.4,4,'Z'); c=bpy.data.objects.new('c',me); c.matrix_world=o.matrix_world@(Matrix.Translation((M@p)*s)@(M.to_3x3().to_4x4()@a)@Matrix.Scale(w,4)); sc.collection.objects.link(c); out.append((c,int(q[0])-1,p,a@Matrix.Scale(w,4)))
