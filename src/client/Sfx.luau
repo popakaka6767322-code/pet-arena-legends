@@ -19,6 +19,7 @@ local SOUNDS = {
 	beam = { "action_jump.mp3", 0.5, 0.9 },
 	burst = { "impact_explosion_03.mp3", 1.7, 0.45 },
 	rain = { "impact_water.mp3", 1, 0.6 },
+	thunder = { "impact_explosion_03.mp3", 1.1, 0.5 },
 	storm = { "action_swim.mp3", 0.6, 0.9 },
 	aura = { "volume_slider.ogg", 0.7, 0.6 },
 	heal = { "volume_slider.ogg", 1.25, 0.6 },

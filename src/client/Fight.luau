@@ -28,6 +28,7 @@ local CLIPS = {
 	beam = "Cast",
 	burst = "Cast",
 	rain = "Cast",
+	thunder = "Cast",
 	storm = "Cast",
 	aura = "Buff",
 	heal = "Buff",

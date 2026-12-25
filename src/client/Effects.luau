@@ -290,7 +290,7 @@ end
 
 -- Летящая деталь: остриём вперёд, вращается, за ней светящийся хвост. arc: насколько подбросить.
 local function throw(kind: string, from: Vector3, to: Vector3, matter, size: number, seconds: number, arc: number, wait: number?)
-	local turn = if kind == "Spire" then CFrame.Angles(-math.pi / 2, 0, 0) else CFrame.new()
+	local turn = if kind == "Rock" then CFrame.new() else CFrame.Angles(-math.pi / 2, 0, 0) -- остриём вперёд
 	local function place(t: number): Vector3
 		return from:Lerp(to, t) + Vector3.yAxis * arc * 4 * t * (1 - t)
 	end
@@ -501,11 +501,10 @@ function shows.burst(_, target, matter, size)
 	shake(0.8)
 end
 
-function shows.rain(_, target, matter, size, family)
+function shows.rain(_, target, matter, size, _, strike: boolean?)
 	local at = foot(target)
 	local high = target:height() + 8
 	seal(CFrame.new(at), matter, 5 * size, 1.15)
-	local strike = family == "Air" or family == "Light"
 	for index = 1, 8 do
 		local spot = at + around(index * 2.4, if index == 3 then 0 else (1.2 + index * 0.28) * size)
 		local top = spot + Vector3.new(-1.5, high, 0)
@@ -530,6 +529,10 @@ function shows.rain(_, target, matter, size, family)
 	end
 	task.wait(0.5)
 	flare(target:middle(), matter, 3 * size)
+end
+
+function shows.thunder(actor, target, matter, size, family)
+	shows.rain(actor, target, matter, size, family, true)
 end
 
 function shows.storm(_, target, matter, size, family)

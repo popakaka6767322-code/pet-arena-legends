@@ -70,7 +70,7 @@ Data.rarities = {
 
 -- power: коэффициент урона, heal: лечение в долях Силы, drain: доля урона, которая лечит.
 -- fx: как способность выглядит. slash: удар вблизи, slam: прыжок с ударом, bolt: снаряд, beam: луч, burst: взрыв,
--- rain: падает сверху, storm: вихрь, aura, heal и shield: на себя.
+-- rain: падает сверху, thunder: молнии сверху, storm: вихрь, aura, heal и shield: на себя.
 local function kit(first, second, third, fourth, fifth, sixth)
 	local levels = { 1, 1, 10, 25, 50, 75 }
 	local list = { first, second, third, fourth, fifth, sixth }
@@ -130,7 +130,7 @@ Data.species = {
 			{ name = "Пикирование", power = 1.2, fx = "slam" },
 			{ name = "Лёгкость пера", effect = "dodge", cooldown = 3, fx = "aura" },
 			{ name = "Вихрь крыльев", power = 1.6, cooldown = 2, fx = "storm" },
-			{ name = "Гроза", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "rain" }
+			{ name = "Гроза", power = 2, accuracy = 0.9, effect = "stun", cooldown = 3, fx = "thunder" }
 		),
 	},
 	StoneGolem = {
@@ -516,7 +516,7 @@ Data.species = {
 			{ name = "Небесный луч", power = 1.2, fx = "beam" },
 			{ name = "Благословение", heal = 1.5, cooldown = 2, fx = "heal" },
 			{ name = "Карающий удар", power = 1.6, cooldown = 2, fx = "slam" },
-			{ name = "Приговор небес", power = 2, accuracy = 0.9, effect = "weaken", cooldown = 3, fx = "rain" }
+			{ name = "Приговор небес", power = 2, accuracy = 0.9, effect = "weaken", cooldown = 3, fx = "thunder" }
 		),
 	},
 	MoonUnicorn = {
