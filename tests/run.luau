@@ -74,6 +74,36 @@ for name in Data.species do
 		end
 	end
 end
+do -- книга-лавка: все листы на месте, и каждая картинка лежит внутри своего
+	local text, index = "", 1
+	while true do
+		local ok, piece = pcall(require, `../src/skins/Tome/{index}`)
+		if not ok then
+			break
+		end
+		assert(#piece < 199000, "книга: слишком длинный кусок")
+		text ..= piece
+		index += 1
+	end
+	local sheets, art = string.split(text, "|"), require("../src/client/TomeArt") :: any
+	for _, sheet in sheets do
+		eq(#sheet % 4, 0, "книга: текст картинок обрезан")
+	end
+	local function fits(name: string, cell)
+		assert(sheets[cell[1]] and cell[2] + cell[4] <= 1024 and cell[3] + cell[5] <= 1024, "книга: нет места картинки " .. name)
+	end
+	for name, cell in art do
+		if type(cell[1]) == "table" then
+			for _, frame in cell do
+				fits(name, frame)
+			end
+		else
+			fits(name, cell)
+		end
+	end
+	eq(#art.fly, 21, "книга: кадры полёта и раскрытия")
+	eq(#art.turn, 12, "книга: кадры перелистывания")
+end
 do -- один блок 8×8: общая яркость и две самые плавные волны, вниз и вправо
 	local packed = buffer.create(4)
 	buffer.writeu8(packed, 0, 3) -- записаны три частоты

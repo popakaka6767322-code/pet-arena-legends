@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Data = require(ReplicatedStorage.Shared.Data)
@@ -23,6 +24,7 @@ local Market = require(script.Market)
 local Music = require(script.Music)
 local Prompts = require(script.Prompts)
 local Scenery = require(script.Scenery)
+local Tome = require(script.Tome)
 local Ui = require(script.Ui)
 local Wild = require(script.Wild)
 
@@ -159,21 +161,31 @@ local function closeWindow()
 	refreshHud()
 end
 
--- Возвращает место под содержимое и надпись заголовка.
-local function openWindow(size: UDim2, words: string, icon: string, onClose: (() -> ())?): (Frame, TextLabel)
+-- Пустое место на весь экран над затемнённым миром. slowly: мир темнеет не сразу.
+local function openBack(slowly: boolean?): Frame
 	if window then
 		window:Destroy()
 	end
 	toast.Visible = false
 	local back = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5 }, Ui.gui)
 	window = back
-	Ui.make("Frame", { -- мир позади темнеет до самых краёв экрана и не ловит нажатия
+	local dark = Ui.make("Frame", { -- мир позади темнеет до самых краёв экрана и не ловит нажатия
 		Position = UDim2.fromScale(-1, -1),
 		Size = UDim2.fromScale(3, 3),
 		BackgroundColor3 = Color3.fromRGB(8, 7, 16),
-		BackgroundTransparency = 0.45,
+		BackgroundTransparency = if slowly then 1 else 0.45,
 		Active = true,
 	}, back)
+	if slowly then
+		TweenService:Create(dark, TweenInfo.new(0.8), { BackgroundTransparency = 0.4 }):Play()
+	end
+	refreshHud()
+	return back
+end
+
+-- Возвращает место под содержимое и надпись заголовка.
+local function openWindow(size: UDim2, words: string, icon: string, onClose: (() -> ())?): (Frame, TextLabel)
+	local back = openBack()
 	local page, head = Ui.window(size, back, words, icon)
 	Ui.click({
 		AnchorPoint = Vector2.new(1, 0),
@@ -182,7 +194,6 @@ local function openWindow(size: UDim2, words: string, icon: string, onClose: (()
 		BackgroundColor3 = Ui.red,
 		Text = "X",
 	}, 18, page.Parent, onClose or closeWindow, { icon = "cross", alone = true })
-	refreshHud()
 	return page, head :: TextLabel
 end
 
@@ -703,17 +714,27 @@ menuButton(3, "Задания", "scroll", function()
 	}, 15, page)
 end)
 
-local function openMarket()
+-- counter: прилавок, с него книга и взлетает. Из меню она вылетает снизу.
+local function openMarket(counter: BasePart?)
 	if profile and #profile.pets > 0 then
-		Market.open(openWindow(UDim2.fromScale(0.96, 0.97), "", "pouch"), profile)
+		local size, from = Ui.gui.Size, nil :: Vector2?
+		if counter then
+			local spot, seen = (Workspace.CurrentCamera :: Camera):WorldToScreenPoint(counter.Position)
+			from = if seen then Vector2.new(spot.X, spot.Y) / Ui.scale.Scale else nil
+		end
+		Market.open(openBack(true), from or Vector2.new(size.X.Offset / 2, size.Y.Offset * 1.1), profile, closeWindow)
 	else
 		say("Сначала выберите первого бойца у одного из четырёх алтарей")
 	end
 end
-menuButton(4, "Магазин", "pouch", openMarket)
+menuButton(4, "Магазин", "pouch", function()
+	openMarket()
+end)
 
 local function watchShop(part: Instance)
-	(part:WaitForChild("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(openMarket)
+	(part:WaitForChild("ProximityPrompt") :: ProximityPrompt).Triggered:Connect(function()
+		openMarket(part :: BasePart)
+	end)
 end
 
 -- Арена: поиск соперника по уровню
@@ -882,6 +903,7 @@ ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, a
 		drawInvite(ask)
 		return
 	elseif words then
+		Tome.rest() -- не закрывать надписью круг знаков
 		say(words)
 		return
 	end
@@ -940,6 +962,7 @@ for _, prompt in CollectionService:GetTagged("PlayerPrompt") do
 end
 CollectionService:GetInstanceAddedSignal("PlayerPrompt"):Connect(hideOwnPrompt)
 Scenery.build()
+task.delay(5, Tome.load) -- чтобы книга-лавка была готова к первому открытию
 if profile then
 	Scenery.setProfile(profile)
 end

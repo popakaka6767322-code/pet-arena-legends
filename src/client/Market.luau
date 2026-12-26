@@ -1,9 +1,11 @@
--- Окно магазина: ловушки, ауры и окрасы за монеты, пропуска и краска за Robux. Покупку проверяет сервер, здесь только витрина.
+-- Лавка в виде книги: ловушки, ауры и окрасы за монеты, пропуска и краска за Robux. Покупку проверяет сервер, здесь только витрина.
+-- Сама книга и её движения в Tome.luau, здесь то, что написано на страницах. Страница 275 на 312.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
-local Sfx = require(script.Parent.Sfx)
+local Tome = require(script.Parent.Tome)
 local Ui = require(script.Parent.Ui)
 local Data = require(ReplicatedStorage.Shared.Data)
 local Pets = require(ReplicatedStorage.Shared.Pets)
@@ -13,8 +15,10 @@ local ProfileEvent = ReplicatedStorage.ProfileEvent
 
 local Market = {}
 
-local frame: Frame? = nil
-local tab = "Ловушки"
+local TABS = { "Ловушки", "Ауры", "Окрасы", "Robux" }
+
+local window: Instance? = nil
+local tab = 1
 local petId, paintId = nil :: number?, Data.paints[1].id -- что примеряем на вкладке окрасов
 local coins = 0
 local latest: any = nil -- профиль, который сейчас нарисован
@@ -22,121 +26,159 @@ local prices: { [string]: any } = {} -- [товар] = цена в Robux или 
 
 local draw
 
-local function buyButton(price: number, props, parent, onClick: () -> ())
+local function at(x: number, y: number, w: number, h: number): { [string]: any }
+	return { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h) }
+end
+
+-- Строка чернилами. left: прижать к левому краю.
+local function write(box, words: string, size: number, color: Color3, page, left: boolean?): TextLabel
+	box.Text, box.TextColor3 = words, color
+	box.TextXAlignment = if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	return Ui.text(box, size, page)
+end
+
+-- Черта с ромбом посередине
+local function rule(y: number, page)
+	for _, part in { { 40, 88 }, { 147, 88 }, { 134, 7 } } do
+		local gem = part[2] == 7
+		Ui.make("Frame", {
+			Position = UDim2.fromOffset(part[1], if gem then y - 3 else y),
+			Size = UDim2.fromOffset(part[2], if gem then 7 else 1),
+			BackgroundColor3 = Tome.line,
+			Rotation = if gem then 45 else 0,
+		}, page)
+	end
+end
+
+local function heading(words: string, page)
+	write(at(20, 16, 235, 25), words, 18, Tome.head, page)
+	rule(44, page)
+end
+
+local function purse(page)
+	Ui.icon("coin", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromOffset(126, 17), Size = UDim2.fromOffset(23, 23) }, page)
+	write(at(132, 16, 120, 25), tostring(coins), 18, Tome.head, page, true)
+	rule(44, page)
+end
+
+local function note(words: string, page)
+	local label = write(at(24, 267, 227, 28), words, 11, Tome.soft, page)
+	label.TextWrapped = true
+end
+
+local function buyButton(price: number, props, size: number, parent, onClick: () -> ())
 	local enough = coins >= price
 	props.BackgroundColor3 = if enough then Ui.green else Ui.button
 	props.Text = if enough then `Купить за {price}` else `{price}: не хватает {price - coins}`
-	return Ui.click(props, 16, parent, if enough then onClick else nil, { icon = "coin" })
+	return Ui.click(props, size, parent, if enough then onClick else nil, { icon = "coin" })
 end
 
--- Кружок с переходом цветов: вид товара
-local function swatch(colors: { string }, props, parent)
-	local dot = Ui.make("Frame", { BackgroundColor3 = Ui.white }, parent)
-	for key, value in props do
-		dot[key] = value
-	end
-	Ui.corner(dot, 30)
+-- Светлая подложка с золотой каймой: выбранное и надетое
+local function mark(props, page)
+	props.BackgroundColor3, props.BackgroundTransparency, props.ZIndex = Color3.fromRGB(255, 207, 106), 0.7, 0
+	local back = Ui.make("Frame", props, page)
+	Ui.corner(back, 6)
+	Ui.make("UIStroke", { Color = Color3.fromRGB(200, 135, 44), Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, back)
+end
+
+local function blend(colors: { string }): ColorSequence
 	local points = {}
 	for index, color in colors do
 		points[index] = ColorSequenceKeypoint.new((index - 1) / (#colors - 1), Color3.fromHex(color))
 	end
-	Ui.make("UIGradient", { Color = ColorSequence.new(points), Rotation = 60 }, dot)
-	Ui.make("UIStroke", { Color = Ui.bronze, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, dot)
+	return ColorSequence.new(points)
 end
 
-local function cardAt(position: UDim2, size: UDim2, page): Frame
-	local card = Ui.make("Frame", { Position = position, Size = size }, page)
-	Ui.skin(card, "card")
-	return card
+-- Шар с пылью внутри: так светится аура
+local function orb(aura, props, parent)
+	props.BackgroundColor3 = Color3.fromRGB(13, 11, 22)
+	local ball = Ui.make("Frame", props, parent)
+	Ui.corner(ball, 60)
+	Ui.make("UIStroke", { Color = Ui.bronze, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, ball)
+	local whole = function(size: number, color: Color3)
+		return { AnchorPoint = Vector2.one / 2, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(size, size), ImageColor3 = color }
+	end
+	local from, to = Color3.fromHex(aura.from), Color3.fromHex(aura.to)
+	if Tome.picture("glow", whole(1.1, to), ball) then
+		Tome.picture("glow", whole(1.1, to), ball)
+		Tome.picture("glow", whole(0.62, from), ball)
+		local dust = Tome.picture("dust", whole(1, from:Lerp(Ui.white, 0.5)), ball) :: any
+		TweenService:Create(dust, TweenInfo.new(16, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 }):Play()
+	else
+		ball.BackgroundColor3 = Ui.white
+		Ui.make("UIGradient", { Color = blend({ aura.from, aura.to }), Rotation = 60 }, ball)
+	end
 end
 
-local tabs = {}
+-- Клякса краски
+local function blot(paint, props, parent)
+	local colors = blend({ paint.light, paint.mid, paint.dark })
+	local drop = Tome.picture("blot", props, parent)
+	if not drop then
+		props.BackgroundColor3 = Ui.white
+		drop = Ui.make("Frame", props, parent)
+		Ui.corner(drop, 30)
+	end
+	Ui.make("UIGradient", { Color = colors, Rotation = 55 }, drop)
+end
 
-tabs["Ловушки"] = function(profile, page)
+local function trapPicture(trap, props, parent)
+	if not Tome.picture(`big{trap.id}`, props, parent) then
+		Ui.icon(`trap{trap.id}`, props, parent)
+	end
+end
+
+local tabs: { (any, Frame, Frame) -> () } = {}
+
+tabs[1] = function(profile, left, right)
+	heading("Ловушки", left)
+	purse(right)
 	for index, trap in Data.traps do
-		local card = cardAt(UDim2.new((index - 1) * 0.5, if index == 1 then 0 else 5, 0, 0), UDim2.new(0.5, -5, 0.77, 0), page)
-		local niche = Ui.niche(nil, { Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(64, 64) }, card)
-		Ui.icon("trap" .. trap.id, { Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10) }, niche)
-		Ui.text({
-			Position = UDim2.fromOffset(86, 12),
-			Size = UDim2.new(1, -98, 0, 36),
-			Text = trap.name,
-			TextColor3 = Color3.fromHex(trap.color),
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, 20, card)
-		local own = profile.traps[trap.id] or 0
-		Ui.text({
-			Position = UDim2.fromOffset(86, 50),
-			Size = UDim2.new(1, -98, 0, 24),
-			Text = `У вас: {own}`,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, 16, card)
-		Ui.text({
-			Position = UDim2.new(0.04, 0, 0, 78),
-			Size = UDim2.new(0.92, 0, 1, -138),
-			Text = `Шанс поймать больше в {trap.mul} раза`,
-			TextColor3 = Ui.muted,
-		}, 16, card)
-		buyButton(trap.price, {
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -12),
-			Size = UDim2.new(1, -24, 0, 46),
-		}, card, function()
+		local page = if index == 1 then left else right
+		Tome.picture("ring", { Position = UDim2.fromOffset(80, 50), Size = UDim2.fromOffset(115, 115), ImageColor3 = Tome.line, ImageTransparency = 0.2 }, page)
+		trapPicture(trap, at(101, 71, 73, 73), page)
+		write(at(20, 166, 235, 22), trap.name, 17, Tome.ink, page)
+		write(at(20, 187, 235, 17), `Шанс поймать больше в {trap.mul} раза`, 13, Tome.soft, page)
+		write(at(20, 203, 235, 18), `У вас: {profile.traps[trap.id] or 0}`, 14, Tome.soft, page)
+		buyButton(trap.price, at(38, 223, 199, 44), 17, page, function()
 			ProfileEvent:FireServer("trap", trap.id)
 		end)
 	end
-	Ui.text({
-		Position = UDim2.fromScale(0.01, 0.8),
-		Size = UDim2.fromScale(0.98, 0.2),
-		Text = "Действуют на обычных и редких существ. Простые ловушки бесплатны и не кончаются. Любое побеждённое существо ловится и без ловушки",
-		TextColor3 = Ui.muted,
-		TextWrapped = true,
-	}, 15, page)
+	note("Действуют на обычных и редких существ", left)
+	note("Простые ловушки бесплатны, ими ловится любое существо", right)
 end
 
-tabs["Ауры"] = function(profile, page)
+tabs[2] = function(profile, left, right)
+	heading("Ауры", left)
+	purse(right)
 	for index, aura in Data.auras do
 		if aura.pass then
-			break -- особые в конце списка, они на вкладке Robux
+			break -- особые в конце списка, они в разделе Robux
 		end
-		local card = cardAt(UDim2.new((index - 1) % 3 / 3, 3, (index - 1) // 3 * 0.445, 0), UDim2.new(1 / 3, -6, 0.43, 0), page)
+		local page, y = if index <= 3 then left else right, 48 + (index - 1) % 3 * 73
 		local worn = profile.aura == aura.id
 		if worn then
-			Ui.border(card, Ui.good)
+			mark(at(17, y, 241, 72), page)
 		end
-		swatch({ aura.from, aura.to }, { Position = UDim2.fromOffset(12, 10), Size = UDim2.fromOffset(30, 30) }, card)
-		Ui.text({
-			Position = UDim2.fromOffset(52, 8),
-			Size = UDim2.new(1, -62, 0, 34),
-			Text = aura.name,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, 17, card)
-		local props = {
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -8),
-			Size = UDim2.new(1, -18, 0, 40),
-		}
+		orb(aura, at(24, y + 9, 54, 54), page)
+		write(at(88, y + 2, 164, 22), aura.name, 15, Tome.ink, page, true)
+		local box: any = at(87, y + 25, 166, 44)
 		local function send()
 			ProfileEvent:FireServer("aura", aura.id)
 		end
 		if profile.auras[aura.id] then
-			local button: any = table.clone(props)
-			button.Text = if worn then "Снять" else "Надеть"
-			button.BackgroundColor3 = if worn then Ui.button else Ui.green
-			Ui.click(button, 16, card, send)
+			box.Text = if worn then "Снять" else "Надеть"
+			box.BackgroundColor3 = if worn then Ui.button else Ui.green
+			Ui.click(box, 15, page, send)
 		else
-			buyButton(aura.price, props, card, send)
+			buyButton(aura.price, box, 15, page, send)
 		end
 	end
-	Ui.text({
-		Position = UDim2.fromScale(0.02, 0.89),
-		Size = UDim2.fromScale(0.96, 0.1),
-		Text = "Аура светится вокруг вашего спутника и бойцов. Её видят все игроки, на силу она не влияет",
-		TextColor3 = Ui.muted,
-	}, 15, page)
+	note("Аура светится вокруг вашего спутника и бойцов", left)
+	note("Её видят все игроки, на силу она не влияет", right)
 end
 
-tabs["Окрасы"] = function(profile, page)
+tabs[3] = function(profile, left, right)
 	-- сначала отряд, потом остальные
 	local order = table.clone(profile.team)
 	for _, pet in profile.pets do
@@ -144,26 +186,23 @@ tabs["Окрасы"] = function(profile, page)
 			table.insert(order, pet.id)
 		end
 	end
-	local at = table.find(order, petId) or 1
-	petId = order[at]
+	local place = table.find(order, petId) or 1
+	petId = order[place]
 	local pet = Pets.find(profile, petId)
 	local paint = Shop.find(Data.paints, paintId)
 
-	local niche = Ui.niche(Data.species[pet.species].family, { Position = UDim2.fromScale(0.075, 0), Size = UDim2.fromScale(0.3, 0.8) }, page)
+	heading("Окрасы", left)
+	purse(right)
+	local niche = Ui.niche(Data.species[pet.species].family, at(64, 50, 147, 156), left)
 	Ui.portrait(pet.species, { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8) }, niche, paintId, pet.stage)
-	Ui.text({
-		Position = UDim2.fromScale(0, 0.82),
-		Size = UDim2.fromScale(0.45, 0.18),
-		Text = `{Ui.title(pet)}\nСейчас: {if pet.paint then Shop.find(Data.paints, pet.paint).name else "родной цвет"}`,
-	}, 15, page)
+	write(at(20, 207, 235, 21), Ui.title(pet), 15, Tome.ink, left)
+	write(at(20, 227, 235, 18), `Сейчас: {if pet.paint then Shop.find(Data.paints, pet.paint).name else "родной цвет"}`, 13, Tome.soft, left)
 	for index, words in { "<", ">" } do
-		local turn = Ui.click({
-			Position = UDim2.fromScale(if index == 1 then 0 else 0.385, 0.28),
-			Size = UDim2.fromScale(0.065, 0.24),
-			Text = words,
-		}, 26, page, if #order > 1
+		local box: any = at(if index == 1 then 18 else 215, 104, 42, 48)
+		box.Text = words
+		local turn = Ui.click(box, 26, left, if #order > 1
 			then function()
-				petId = order[(at - 1 + (if index == 1 then -1 else 1)) % #order + 1]
+				petId = order[(place - 1 + (if index == 1 then -1 else 1)) % #order + 1]
 				draw(profile)
 			end
 			else nil, { icon = "arrow", alone = true })
@@ -171,136 +210,102 @@ tabs["Окрасы"] = function(profile, page)
 			turn.arrow.Rotation = 180
 		end
 	end
+	if pet.paint then
+		local box: any = at(58, 249, 159, 44)
+		box.Text = "Вернуть родной"
+		Ui.click(box, 14, left, function()
+			ProfileEvent:FireServer("paint", petId, nil)
+		end)
+	end
 
 	for index, item in Data.paints do
-		local button, words = Ui.click({
-			Position = UDim2.new(0.48 + (index - 1) % 2 * 0.26, 0, (index - 1) // 2 * 0.24, 0),
-			Size = UDim2.fromScale(0.25, 0.22),
-			Text = item.name,
-		}, 14, page, function()
+		local x, y = 17 + (index - 1) % 2 * 121, 49 + (index - 1) // 2 * 51
+		local box: any = at(x, y, 120, 49)
+		box.Text, box.TextTransparency, box.BackgroundTransparency, box.ZIndex = item.name, 1, 1, 2
+		Ui.make("TextButton", box, right).Activated:Connect(function()
 			paintId = item.id
 			draw(profile)
 		end)
 		if item.id == paintId then
-			Ui.border(button)
+			mark(at(x, y, 120, 49), right)
 		end
-		words.Position, words.Size = UDim2.fromOffset(34, 5), UDim2.new(1, -42, 1, -10) -- слева кружок
-		swatch({ item.dark, item.mid, item.light }, {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 10, 0.5, 0),
-			Size = UDim2.fromOffset(20, 20),
-		}, button)
+		blot(item, at(x + 2, y + 6, 37, 37), right)
+		write(at(x + 40, y + 8, 79, 33), item.name, 13, if item.id == paintId then Tome.head else Tome.ink, right, true)
 	end
-	local props: any = { Position = UDim2.fromScale(0.48, 0.76), Size = UDim2.fromScale(if pet.paint then 0.36 else 0.51, 0.22) }
+	local flask = pet.paint ~= paintId and (profile.flasks > 0 or pet.flask)
+	local box: any = at(38, if flask then 205 else 224, 199, 44)
 	if pet.paint == paintId then
-		props.Text = "Уже перекрашен"
-		Ui.click(props, 16, page)
+		box.Text = "Уже перекрашен"
+		Ui.click(box, 16, right)
 	else
-		local flask = profile.flasks > 0 or pet.flask
-		if flask then
-			local half = props.Size.X.Scale / 2
-			props.Size = UDim2.fromScale(half - 0.005, 0.22)
-			Ui.click({
-				Position = UDim2.fromScale(0.48 + half, 0.76),
-				Size = UDim2.fromScale(half - 0.01, 0.22),
-				BackgroundColor3 = Ui.bronze,
-				Text = if profile.flasks > 0 then `За флакон\nу вас {profile.flasks}` else "Флаконом с этого окраса",
-			}, 14, page, function()
-				ProfileEvent:FireServer("paint", petId, paintId, true)
-			end, { icon = "flask" })
-		end
-		buyButton(paint.price, props, page, function()
+		buyButton(paint.price, box, 16, right, function()
 			ProfileEvent:FireServer("paint", petId, paintId)
 		end)
 	end
-	if pet.paint then
-		Ui.click({ Position = UDim2.fromScale(0.85, 0.76), Size = UDim2.fromScale(0.14, 0.22), Text = "Вернуть родной" }, 13, page, function()
-			ProfileEvent:FireServer("paint", petId, nil)
-		end)
+	if flask then
+		local other: any = at(38, 251, 199, 44)
+		other.BackgroundColor3 = Ui.bronze
+		other.Text = if profile.flasks > 0 then `За флакон, у вас {profile.flasks}` else "Флаконом с этого окраса"
+		Ui.click(other, 14, right, function()
+			ProfileEvent:FireServer("paint", petId, paintId, true)
+		end, { icon = "flask" })
 	end
 end
 
--- Что показать внутри карточки товара за Robux.
-local goods = {}
-
-function goods.Storage(profile, card)
-	Ui.icon("claw", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.37), Size = UDim2.fromScale(0.5, 0.25) }, card)
-	Ui.text({
-		Position = UDim2.fromScale(0.06, 0.64),
-		Size = UDim2.fromScale(0.88, 0.11),
-		Text = `Занято {#profile.pets} из {Pets.limit(profile)}`,
-	}, 16, card)
+local function robuxButton(item, profile, box, page)
+	local own, price = item.pass and profile.passes[item.id], prices[item.id]
+	box.BackgroundColor3 = Ui.green
+	box.Text = if own then "Куплено" elseif price == false then "Скоро" elseif price then `{price} Robux` else "Купить"
+	Ui.click(box, 17, page, if own or price == false
+		then nil
+		else function()
+			if item.pass then
+				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, item.product)
+			else
+				MarketplaceService:PromptProductPurchase(Players.LocalPlayer, item.product)
+			end
+		end)
 end
 
-function goods.Court(profile, card)
+tabs[4] = function(profile, left, right)
+	-- слева место для существ и флакон, справа свита с тремя особыми аурами
+	for index, goods in
+		{
+			{ id = "Storage", icon = "claw", state = `Занято {#profile.pets} из {Pets.limit(profile)}` },
+			{ id = "Flask", icon = "flask", state = `У вас: {profile.flasks}. Красить в разделе «Окрасы»` },
+		}
+	do
+		local item, y = Shop.find(Data.robux, goods.id), 16 + (index - 1) * 142
+		Ui.icon(goods.icon, at(20, y + 16, 50, 50), left)
+		write(at(20, y, 235, 20), item.name, 16, Tome.head, left)
+		write(at(76, y + 19, 179, 43), item.about, 12, Tome.soft, left).TextWrapped = true
+		write(at(20, y + 61, 235, 17), goods.state, 12, Tome.ink, left)
+		robuxButton(item, profile, at(38, y + 79, 199, 44), left)
+	end
+	rule(149, left)
+
+	local court = Shop.find(Data.robux, "Court")
+	heading(court.name, right)
+	write(at(24, 50, 227, 32), court.about, 12, Tome.soft, right).TextWrapped = true
 	local row = 0
 	for _, aura in Data.auras do
 		if aura.pass then
 			local worn = profile.aura == aura.id
-			local button, words = Ui.click({
-				Position = UDim2.new(0.06, 24, 0.36 + row * 0.145, 0),
-				Size = UDim2.new(0.88, -24, 0.135, 0),
-				BackgroundColor3 = if worn then Ui.green else Ui.button,
-				Text = if worn then `{aura.name}: надета` else aura.name,
-			}, 13, card, if profile.passes.Court
+			local y, box = 85 + row * 48, nil :: any
+			orb(aura, at(22, y + 3, 38, 38), right)
+			box = at(68, y, 186, 44)
+			box.BackgroundColor3 = if worn then Ui.green else Ui.button
+			box.Text = if worn then `{aura.name}: надета` else aura.name
+			local _, words = Ui.click(box, 14, right, if profile.passes.Court
 				then function()
 					ProfileEvent:FireServer("aura", aura.id)
 				end
 				else nil)
 			words.TextTransparency = 0 -- до покупки не нажать, но прочесть нужно
-			swatch({ aura.from, aura.to }, {
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, -24, 0.5, 0),
-				Size = UDim2.fromOffset(18, 18),
-			}, button)
 			row += 1
 		end
 	end
-end
-
-function goods.Flask(profile, card)
-	Ui.icon("flask", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.37), Size = UDim2.fromScale(0.5, 0.25) }, card)
-	Ui.text({
-		Position = UDim2.fromScale(0.06, 0.63),
-		Size = UDim2.fromScale(0.88, 0.14),
-		Text = `У вас: {profile.flasks}. Красить на вкладке «Окрасы»`,
-	}, 14, card)
-end
-
-tabs["Robux"] = function(profile, page)
-	for index, item in Data.robux do
-		local card = cardAt(UDim2.new((index - 1) / #Data.robux, 3, 0, 0), UDim2.new(1 / #Data.robux, -6, 1, 0), page)
-		Ui.text({
-			Position = UDim2.fromScale(0.06, 0.04),
-			Size = UDim2.fromScale(0.88, 0.12),
-			Text = item.name,
-			TextColor3 = Ui.gold,
-		}, 18, card)
-		Ui.text({
-			Position = UDim2.fromScale(0.06, 0.16),
-			Size = UDim2.fromScale(0.88, 0.2),
-			Text = item.about,
-			TextColor3 = Ui.muted,
-			TextWrapped = true,
-		}, 14, card)
-		goods[item.id](profile, card)
-		local own, price = item.pass and profile.passes[item.id], prices[item.id]
-		Ui.click({
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -8),
-			Size = UDim2.new(1, -18, 0.19, 0),
-			BackgroundColor3 = Ui.green,
-			Text = if own then "Куплено" elseif price == false then "Скоро" elseif price then `{price} Robux` else "Купить",
-		}, 20, card, if own or price == false
-			then nil
-			else function()
-				if item.pass then
-					MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, item.product)
-				else
-					MarketplaceService:PromptProductPurchase(Players.LocalPlayer, item.product)
-				end
-			end)
-	end
+	robuxButton(court, profile, at(38, 243, 199, 44), right)
 end
 
 -- Цена бывает разной для разных игроков, поэтому спрашиваем её у Roblox с устройства игрока.
@@ -324,49 +329,74 @@ end
 
 function draw(profile)
 	latest = profile
-	if not frame or not frame.Parent then
+	if not window or not window.Parent then
 		return
 	end
-	local home = frame :: Frame
-	local old = home:FindFirstChild("Goods")
-	if old then
-		old:Destroy()
+	local pages = Tome.pages()
+	for _, page in pages do
+		Ui.clear(page)
 	end
-	local goodsPage = Ui.make("Frame", { Name = "Goods", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, home)
-	-- Вкладки и кошелёк стоят в строке заголовка, она над местом под содержимое.
-	local top = Ui.make("Frame", { Position = UDim2.fromOffset(40, -Ui.HEAD - 2), Size = UDim2.new(1, -96, 0, 37), BackgroundTransparency = 1 }, goodsPage)
-	for index, name in { "Ловушки", "Ауры", "Окрасы", "Robux" } do
-		Ui.click({
-			Position = UDim2.new((index - 1) / 4, -(index - 1) * 29, 0, 0),
-			Size = UDim2.new(1 / 4, -34, 1, 0),
-			BackgroundColor3 = if name == tab then Ui.bronze else Ui.button,
-			Text = name,
-		}, 15, top, function()
-			tab = name
-			draw(profile)
-		end)
-	end
-	local _, purse = Ui.plate({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 108, 1, 0) }, 16, top, "coin")
-	purse.Text = tostring(profile.coins)
-	purse.TextColor3 = Ui.gold
-	tabs[tab](profile, goodsPage)
+	tabs[tab](profile, pages[1], pages[2])
 end
 
-function Market.open(home: Frame, profile)
-	frame = home
-	coins = profile.coins
+-- home: пустое окно на весь экран, from: откуда вылетает книга.
+function Market.open(home: Frame, from: Vector2, profile, onClose: () -> ())
+	window, latest, coins = home, profile, profile.coins
 	askPrices()
-	draw(profile)
+	Tome.open(home, from, tab, TABS, function(index)
+		if index ~= tab then
+			tab = index
+			Tome.turn(tab)
+		end
+	end, onClose, function()
+		draw(latest)
+	end)
 end
 
--- Пришёл новый профиль: перерисовать, если окно открыто.
-function Market.refresh(profile)
-	if frame and frame.Parent then
-		if profile.coins < coins then
-			Sfx.play("good")
+-- Что купили: как это нарисовать в круге знаков, название и строка под ним. Ничего не купили: nil.
+local function bought(old, new): (((Frame) -> ())?, string, string)
+	local whole = { Size = UDim2.fromScale(1, 1) }
+	for _, trap in Data.traps do
+		local have = new.traps[trap.id] or 0
+		if have > (old.traps[trap.id] or 0) and new.coins < old.coins then
+			return function(home)
+				trapPicture(trap, whole, home)
+			end, trap.name, `Теперь у вас: {have}`
 		end
+	end
+	for _, aura in Data.auras do
+		if new.auras[aura.id] and not old.auras[aura.id] then
+			return function(home)
+				orb(aura, whole, home)
+			end, aura.name, "Аура ваша навсегда"
+		end
+	end
+	local pet, before = Pets.find(new, petId), Pets.find(old, petId)
+	if pet and before and pet.paint and pet.paint ~= before.paint then
+		return function(home)
+			Ui.portrait(pet.species, { AnchorPoint = Vector2.one / 2, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.5, 1.5) }, home, pet.paint, pet.stage)
+		end, `{Shop.find(Data.paints, pet.paint).name} окрас`, Ui.title(pet)
+	end
+	for _, item in Data.robux do
+		local flask = item.id == "Flask" and new.flasks > old.flasks and pet and before and pet.paint == before.paint
+		if flask or item.pass and new.passes[item.id] and not old.passes[item.id] then
+			return function(home)
+				Ui.icon(if flask then "flask" elseif item.id == "Storage" then "claw" else "star", whole, home)
+			end, item.name, if flask then `Теперь у вас: {new.flasks}` else "Куплено навсегда"
+		end
+	end
+	return nil, "", ""
+end
+
+-- Пришёл новый профиль: перерисовать, если книга открыта, и показать покупку.
+function Market.refresh(profile)
+	if window and window.Parent then
+		local picture, title, line = bought(latest, profile)
 		coins = profile.coins
 		draw(profile)
+		if picture then
+			Tome.celebrate(picture, title, line)
+		end
 	end
 end
 

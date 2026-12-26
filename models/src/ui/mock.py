@@ -8,12 +8,13 @@ roblox.implementMethod("TextButton","GetPropertyChangedSignal",function(b,n) ret
 function poll() local keep={} for _,w in watched do if w[1].Parent then table.insert(keep,w) local now=w[1][w[2]] if now~=w[3] then w[3]=now w[4]() end elseif not w[5] then w[5]=true table.insert(keep,w) end end watched=keep end
 task.spawn(function() while true do task.wait(.05) poll() end end)
 SCREEN=roblox.Vector2.new(740,320) roblox.implementMethod("ScreenGui","GetPropertyChangedSignal",function() return {Connect=function() end} end)
+roblox.implementMethod("Frame","GetPropertyChangedSignal",function() return {Connect=function() return {Disconnect=function() end} end} end) prop("Frame","Destroying") roblox.implementMethod("Camera","WorldToScreenPoint",function(_,p) assert(typeof(p)=="Vector3" or p.X) return roblox.Vector3.new(260,190,20),true end)
 local pg = I.new("Folder")''')
 r('AssetService = { CreateEditableMesh=function() error("нет сеток в проверке") end },','AssetService = { CreateEditableMesh=function() error("нет сеток в проверке") end, CreateEditableImage=function(_,o) return {Size=o.Size,WritePixelsBuffer=function(_,at,size,b) assert(buffer.len(b)==size.X*size.Y*4) end} end, CreateDataModelContentAsync=function() error("нет запекания в проверке") end },')
 r('EncodingService = { DecompressBuffer=function() error("нет сжатия в проверке") end },','EncodingService = { DecompressBuffer=function(_,b) if NOART then error("нет сжатия в проверке") end return buffer.fromstring(require("@lune/serde").decompress("zstd",buffer.tostring(b))) end },')
 r('ProximityPromptService = {},','ProximityPromptService = {PromptShown=lsig()},')
 r('UserInputService = { TouchEnabled=true, KeyboardEnabled=false },','UserInputService = { TouchEnabled=true, KeyboardEnabled=false, GetStringForKeyCode=function(_,k) return k.Name end },')
-r("local text=s.Source:gsub(","if s.Name=='Look' then s={Source=s.Source:gsub('ready%[name%] = open%(info%)','assert(open(info)==\"картинка\") ready[name] = Content.fromUri(\"ui://\"..name)'),Name='Look'} assert(s.Source:find('ui://')) end local text=s.Source:gsub('screen%.AbsoluteSize','SCREEN'):gsub('button%.GuiState','guiState(button)'):gsub('Enum%.CompressionAlgorithm%.Zstd','nil'):gsub(")
+r("local text=s.Source:gsub(","if s.Name=='Look' then s={Source=s.Source:gsub('ready%[name%] = (Skin%.art%b())','assert(%1==\"картинка\") ready[name] = Content.fromUri(\"ui://\"..name)'),Name='Look'} assert(s.Source:find('ui://')) end if s.Name=='Tome' then local n s={Source=s.Source:gsub('list%[index%] = (Skin%.art%b())',(if process.args[1]=='trade' then 'assert(%1==\"картинка\") ' else '')..'list[index] = Content.fromUri(\"ui://tome\"..index)'),Name='Tome',Parent=s.Parent} assert(s.Source:find('ui://')) end local text=s.Source:gsub('screen%.AbsoluteSize','SCREEN'):gsub('button%.GuiState','guiState(button)'):gsub('Enum%.CompressionAlgorithm%.Zstd','nil'):gsub(")
 r('env.Instance={new=I.new};','env.Instance={new=I.new}; env.guiState=guiState; env.Content={fromObject=function() return "картинка" end,fromUri=roblox.Content.fromUri}')
 r('local store = {} DOWN=false','local store = {} DOWN=false NOART=process.env.NOART~=nil')
 i=s.index('-- dump to HTML'); j=s.index('function dumpBoard(name)')
@@ -51,7 +52,7 @@ function dump(name,g)
 			local isT=(c:IsA("TextLabel") or c:IsA("TextButton")) and c.TextTransparency<1 and c.Text~=""
 			local rad=c:FindFirstChildOfClass("UICorner"); local mx=c:FindFirstChildOfClass("UITextSizeConstraint") local st=c:FindFirstChildOfClass("UIStroke")
 			local css=("left:%.1fpx;top:%.1fpx;width:%.1fpx;height:%.1fpx;border-radius:%dpx;"):format(cx,cy,cw,chh,rad and math.min(rad.CornerRadius.Offset,math.min(cw,chh)/2) or 0)
-			if c.Rotation~=0 then css..=("transform:rotate(%ddeg);"):format(c.Rotation) end
+			if c.Rotation~=0 then css..=("transform:rotate(%.1fdeg);"):format(c.Rotation) end
 			if q then local v=function(a) return if a>0 then a else -40 end css..=("clip-path:inset(%.1fpx %.1fpx %.1fpx %.1fpx);"):format(v(q[2]-cy),v(cx+cw-q[3]),v(cy+chh-q[4]),v(q[1]-cx)) end
 			local data=""
 			local gr=grad(c)
@@ -66,6 +67,10 @@ function dump(name,g)
 			if isT then css..=("color:%s;opacity:%.2f;text-align:%s;"):format(col(c.TextColor3),1-c.TextTransparency,c.TextXAlignment.Name:lower())
 				if st and st.ApplyStrokeMode~=E.ApplyStrokeMode.Border then css..=("-webkit-text-stroke:%.1fpx %s;"):format(st.Thickness*2,col(st.Color)) end
 				if c.FontFace.Family:find("Merriweather") then css..="font-family:MW;" else print("ШРИФТ",name,c.Text,c.FontFace.Family) end end
+			local scale=c:FindFirstChildOfClass("UIScale")
+			if scale then local m=if c.Name=="Tome" then math.min(w/680,h/320) else scale.Scale
+				if m>0 then cx,cy=cx+c.AnchorPoint.X*cw*(1-m),cy+c.AnchorPoint.Y*chh*(1-m) table.insert(out,("<div style='left:%.2fpx;top:%.2fpx;width:%.2fpx;height:%.2fpx;transform-origin:0 0;transform:scale(%.4f)'>"):format(cx,cy,cw,chh,m)) kids(c,0,0,cw,chh) table.insert(out,"</div>") end
+				continue end
 			table.insert(out,("<div class='%s' data-max='%d' data-p='%s' style='%s'>%s</div>"):format(isT and "t" or "",mx and mx.MaxTextSize or 0,data,css,isT and "<span>"..c.Text:gsub("<","&lt;"):gsub("\n","<br>").."</span>" or ""))
 			kids(c,cx,cy,cw,chh,q)
 		end
@@ -99,4 +104,36 @@ r('	if BOSS then\n','''	if SCENE then
 		print("показов",shows,PET) assert(shows>=1,"сцены не было") assert(shows==2,"пропуск не проверен")
 	elseif BOSS then
 ''')
+r('+1 return "AAAA" end)','+1 return if (...)=="Tome" then r else "AAAA" end)')
+r(":gsub('root%.Position','root.CFrame.Position')",":gsub('root%.Position','root.CFrame.Position'):gsub('counter%.Position','counter.CFrame.Position')")
+# книга-лавка прилетает и листается не сразу
+r('assert(click("Магазин"),"нет магазина") wait_(.4)','assert(click("Магазин"),"нет магазина") wait_(4)')
+r('assert(click("Магазин")) wait_(.3) NOINFO=true click("^Robux$") wait_(1)','NOINFO=true assert(click("Магазин")) wait_(4) click("^Robux$") wait_(3)')
+r('click("Магазин") wait_(.3) click("^Robux$") wait_(.4)','click("Магазин") wait_(4) click("^Robux$") wait_(3)')
+r('fire(triggers("Shop")[1]) wait_(.4)','fire(triggers("Shop")[1]) wait_(4)')
+r('wait_(.5) dump("shop1")','wait_(4) dump("shop1")'); r('click("^Ауры$") wait_(.3)','click("^Ауры$") wait_(3)'); r('click("^Окрасы$") wait_(.4) click("^Морозный$")','click("^Окрасы$") wait_(3) click("^Морозный$")')
+r('click("^Окрасы$") wait_(.4) dump("robux2")','click("^Окрасы$") wait_(3) dump("robux2")')
+r('dump("shop4")','dump("shop4") do local n=0 while not gui:FindFirstChild("left",true) and n<300 do wait_(1) n+=1 end assert(n<300,"книга не оделась") wait_(1) dump("shop5") print("книга оделась открытой, ждали",n) end')
+# съёмка книги: TOME=1 даёт обычную скорость, настоящие плавные переходы и снимок каждого кадра в shots/film
+r('clock=function() return os.clock()*SPEED end','clock=function() return CLOCK+(os.clock()-SINCE)*SPEED end')
+r('local I = roblox.Instance\n','local I = roblox.Instance\nCLOCK,SINCE=0,0 local function setSpeed(v) CLOCK+=(os.clock()-SINCE)*SPEED SINCE=os.clock() SPEED=v end\nTWEENS=nil function tweenAll(now) for n=#TWEENS,1,-1 do local w=TWEENS[n] local t=math.min((now-w.at)/math.max(w.info.Time,.001),1) if w.info.Repeat then t=(now-w.at)/w.info.Time%1 end local e=if w.info.Style=="Linear" then t else 1-(1-t)^2 pcall(function() for k,v in w.goal do local a=w.from[k] w.o[k]=if type(v)=="number" then a+(v-a)*e else a:Lerp(v,e) end end) if t==1 then table.remove(TWEENS,n) end end end\n')
+r('return {Play=function() for k,v in g do o[k]=v end end}','return {Play=function() if TWEENS then local from={} for k in g do from[k]=o[k] end table.insert(TWEENS,{o=o,goal=g,from=from,at=CLOCK+(os.clock()-SINCE)*SPEED,info=i}) return end for k,v in g do o[k]=v end end}')
+r('Create=function(_,o,_,g)','Create=function(_,o,i,g)')
+r('env.TweenInfo={new=function(t) return {Time=t} end}','env.TweenInfo={new=function(t,s,_,n) return {Time=t,Style=s and s.Name,Repeat=n==-1} end}')
+r('local BOSS = process.args[1]=="boss"','local TOME = process.args[1]=="tome" local BOSS = process.args[1]=="boss"')
+r('local STRONG = BOSS or','local STRONG = BOSS or TOME or')
+r('SCREEN=roblox.Vector2.new(740,320)','SCREEN=if process.args[1]=="tome" then roblox.Vector2.new(1280,680) else roblox.Vector2.new(740,320)')
+r('return roblox.Vector3.new(260,190,20),true','return if process.args[1]=="tome" then roblox.Vector3.new(590,590,20) else roblox.Vector3.new(260,190,20),true')
+r("local text=s.Source:gsub('screen%.AbsoluteSize'","local text=s.Source:gsub('Name = species,','Name = species .. (paint or \"\"),'):gsub('screen%.AbsoluteSize'")
+r('	if SCENE then\n',"""	if TOME then
+		store.player_1.coins=5001 LASTP=nil for _,f in PR.l do task.spawn(f,player) end wait_(1) for _,f in PA.l do task.spawn(f,player) end wait_(12)
+		local n,script=0,{{.5,function() fire(triggers("Shop")[1]) end},{2.7,"^Купить за 120"},{4.9,"^Ауры$"},{6.7,"^Купить за 500"},{8.9,"^Окрасы$"},{10.2,"^Багровый$"},{11,"^Купить за 1300"},{13.2,"^Robux$"},{14.8,"^Ловушки$"},{16,"^X$"},{17,nil}}
+		TWEENS={} setSpeed(tonumber(process.env.SLOW or .2)) local start=CLOCK local function now() return CLOCK+(os.clock()-SINCE)*SPEED-start end
+		for _,step in script do
+			while n/30<step[1] do while now()<n/30 do task.wait(.002) end tweenAll(start+now()) dump(("film/%03d"):format(n)) n+=1 end
+			if type(step[2])=="string" then assert(click(step[2]),"нет кнопки "..step[2].." "..texts()) elseif step[2] then step[2]() end
+		end
+		print("кадров",n,"опоздание",now()-n/30)
+	elseif SCENE then
+""")
 open(p,'w').write(s)

@@ -56,6 +56,19 @@ function Skin.image(pixels: buffer, side: number): Content
 	return Content.fromObject(picture)
 end
 
+-- Картинка интерфейса из models/src/ui/pack.py: сначала записана прозрачность всех точек, за ней цвет.
+function Skin.art(packed: buffer, side: number): Content
+	local data, count = EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd), side * side
+	local pixels = Picture.decode(data, count, side, 8, Skin.COLOR, rest)
+	for index = 0, count - 1 do
+		if index % 8192 == 0 then
+			rest()
+		end
+		buffer.writeu8(pixels, index * 4 + 3, buffer.readu8(data, index))
+	end
+	return Skin.image(pixels, side)
+end
+
 -- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
 function Skin.shade(light: number, paint, middle: number): Color3
 	local level, mid = math.clamp(light / middle - 0.5, 0, 1), Color3.fromHex(paint.mid)
