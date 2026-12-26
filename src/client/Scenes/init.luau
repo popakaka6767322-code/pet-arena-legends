@@ -125,6 +125,7 @@ local function stageOf(actor, target, family: string, missed: boolean?)
 		smoke = table.clone(matter), -- дым цвета пластин
 		items = {},
 		lamps = {},
+		eyes = {}, -- где камера сейчас и где будет через миг: при смене плана она прыгает
 		eye = start, -- где камера сцены
 		glows = {}, -- сколько светится шкура обычно: у пробуждённых и окрашенных по-своему
 	}
@@ -223,7 +224,10 @@ local function stageOf(actor, target, family: string, missed: boolean?)
 			local time = if slowed then slow(t * seconds) else t * seconds
 			local y = at.Y + push.Y * time - 21 * time * time
 			local place = Vector3.new(at.X + push.X * time, math.max(start.Y + 0.15, y), at.Z + push.Z * time)
-			local clear = if s.eye then math.clamp((place - s.eye).Magnitude / 4 - 1.25, 0, 1) else 1 -- вплотную к камере обломок исчезает
+			local clear = 1 -- вплотную к камере обломок исчезает
+			for _, eye in s.eyes do
+				clear = math.min(clear, math.clamp((place - eye).Magnitude / 4 - 1.25, 0, 1))
+			end
 			return CFrame.new(place) * CFrame.Angles(time * spin, time * spin * 0.6, time) * turn, big * math.min(1, t * 12, (1 - t) * 6) * clear
 		end, wait)
 	end
@@ -272,14 +276,16 @@ function Scenes.run(actor, target, family: string, missed: boolean?, onHit: () -
 	end
 	local calm = GuiService.ReducedMotionEnabled
 
-	Scenes.view = function(dt: number): (CFrame, number)
-		local time = clock()
+	local function shot(time: number)
 		local index = 1
 		while shots[index + 1] and time >= shots[index + 1][1] do
 			index += 1
 		end
 		local ends = if shots[index + 1] then shots[index + 1][1] else scene.long
-		local eye, look, field, lean = shots[index][2](within(time, shots[index][1], ends), time)
+		return shots[index][2](within(time, shots[index][1], ends), time)
+	end
+	Scenes.view = function(dt: number): (CFrame, number)
+		local eye, look, field, lean = shot(clock())
 		s.eye = eye
 		local moved = if calm then Vector3.zero else Effects.shakeOffset(dt)
 		return CFrame.lookAt(eye + moved, look) * CFrame.Angles(0, 0, math.rad(lean or 0)), field
@@ -296,6 +302,7 @@ function Scenes.run(actor, target, family: string, missed: boolean?, onHit: () -
 				break
 			end
 			scene.move(time)
+			s.eyes = { (shot(time)), (shot(time + 0.05)) }
 			-- небо, свет и цвет
 			local night = if scene.shade then scene.shade(time) else 0 -- гасит свет совсем, видны только светящиеся детали
 			local dark = smooth(time / 0.32) * (if scene.dawn then 1 - smooth(within(time, scene.dawn, scene.dawn + 0.5)) else 1)
