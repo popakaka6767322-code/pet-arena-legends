@@ -184,8 +184,9 @@ def info(name,m,glow):
     V=A(m.t,float).reshape(-1,3); C=np.concatenate([np.broadcast_to(A(c,float),(3,3)) for c in m.c]); C=(np.clip(C,0,1.1)/1.1*255).round(); K,ix=np.unique(np.c_[V.round(4),C],axis=0,return_inverse=True); ix=ix.ravel(); V,C=K[:,:3],K[:,3:].astype('u1'); lo,hi=V.min(0),V.max(0); c=(lo+hi)/2; n=len(V); assert n<65535 and np.abs(V-c).max()<16.3
     ids=np.zeros((n,4),'u1'); w=ids.copy(); w[:,0]=255; raw=((V-c)*2000).round().astype('<i2').tobytes()+C.tobytes()+ids.tobytes()+w.tobytes()+ix.astype('<u2').tobytes(); raw+=b'\0'*(-len(raw)%3)
     return f'{{ name = "{name}", glow = {str(glow).lower()}, color = "FFFFFF", center = {lua(c)}, size = {lua(np.maximum(hi-lo,.02))}, verts = {n}, tris = {len(m.t)}, flat = 0, data = "{base64.b64encode(raw).decode()}" }}',len(m.t),(hi-lo),(lo,hi)
-def write(root):
-    for name,f in dict(Rock=rock,Spire=spire,Plate=plate,Blade=blade,Ring=ring,Seal=seal,Crack=crack,Swirl=swirl,Star=star,Bolt=bolt,Ray=ray,Slab=slab,Rift=rift,Crater=crater,Flame=flame,Sky=sky).items():
+ALL=dict(Rock=rock,Spire=spire,Plate=plate,Blade=blade,Ring=ring,Seal=seal,Crack=crack,Swirl=swirl,Star=star,Bolt=bolt,Ray=ray,Slab=slab,Rift=rift,Crater=crater,Flame=flame,Sky=sky)
+def write(root,all,made='fx_meshes.py'):
+    for name,f in all.items():
         b,g=f(); M=[info('Body',b,False)] if b else []; M.append(info('Glow',g,True)); lo=np.min([m[3][0] for m in M],0); hi=np.max([m[3][1] for m in M],0); c=(lo+hi)/2; s=hi-lo
-        t='\n'.join(['-- Собрано models/src/fx/fx_meshes.py, руками не менять.','return {',f'\theight = {hi[1]:.2f},','\tbones = { { "Root", 0, 0, 0, 0 } },','\tmoving = {},','\tmeshes = {',*[f'\t\t{m[0]},' for m in M],'\t},',f'\tshapes = {{ {{ 0, true, true, "FFFFFF", {c[0]:.3f}, {c[1]:.3f}, {c[2]:.3f}, 0, 0, 0, 1, {max(s[0],.05):.3f}, {max(s[1],.05):.3f}, {max(s[2],.05):.3f} }} }},','}','']); open(f'{root}/Props/Fx{name}.luau','w').write(t); print('Fx'+name,'треуг.',[m[1] for m in M],'размер',s.round(2),'КБ',len(t)//1000)
-if __name__=='__main__': write(sys.argv[1])
+        t='\n'.join([f'-- Собрано models/src/fx/{made}, руками не менять.','return {',f'\theight = {hi[1]:.2f},','\tbones = { { "Root", 0, 0, 0, 0 } },','\tmoving = {},','\tmeshes = {',*[f'\t\t{m[0]},' for m in M],'\t},',f'\tshapes = {{ {{ 0, true, true, "FFFFFF", {c[0]:.3f}, {c[1]:.3f}, {c[2]:.3f}, 0, 0, 0, 1, {max(s[0],.05):.3f}, {max(s[1],.05):.3f}, {max(s[2],.05):.3f} }} }},','}','']); open(f'{root}/Props/Fx{name}.luau','w').write(t); print('Fx'+name,'треуг.',[m[1] for m in M],'размер',s.round(2),'КБ',len(t)//1000)
+if __name__=='__main__': write(sys.argv[1],ALL)

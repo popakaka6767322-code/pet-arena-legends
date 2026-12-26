@@ -607,11 +607,12 @@ Effects.kit = {
 	debris = debris,
 	wave = wave,
 	crack = crack,
+	bolt = lightning,
 }
 
 -- Собирает детали заранее, чтобы первый удар в бою уже был настоящим.
 function Effects.ready()
-	for _, kind in { "Rock", "Spire", "Plate", "Blade", "Ring", "Seal", "Crack", "Swirl", "Star", "Bolt", "Ray", "Slab", "Rift", "Crater", "Flame", "Sky" } do
+	for _, kind in { "Rock", "Spire", "Plate", "Blade", "Ring", "Seal", "Crack", "Swirl", "Star", "Bolt", "Ray" } do
 		Creature.pieces("Fx" .. kind)
 	end
 end

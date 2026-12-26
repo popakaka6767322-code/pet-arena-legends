@@ -44,14 +44,14 @@ for name, s in Data.species do
 	end
 end
 -- Особый удар идёт столько, сколько длится его показ: сервер ждёт по этому числу
-for name, wait in { AshWolf = 5, SeaSerpent = 2.8 } do
+for _, name in { "AshWolf", "SeaSerpent" } do
 	local longest = 0
 	local pet = Pets.new(name, 1, 100)
 	pet.abilities = { 6 }
 	for _, event in act(duel(pet, Pets.new("StoneGolem", 1, 100)), 1, 1) do
 		longest = math.max(longest, event.seconds)
 	end
-	eq(longest, wait, name .. ": длина особого удара")
+	eq(longest, 5, name .. ": длина особого удара")
 end
 -- Существа с текстурами: в Skins должны лежать все сетки и картинки, куски не длиннее предела Roblox
 for name in Data.species do

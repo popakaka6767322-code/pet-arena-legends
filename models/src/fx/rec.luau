@@ -84,7 +84,8 @@ local DAY = { Brightness = 2.6, Ambient = C3.fromRGB(110, 116, 140), OutdoorAmbi
 for k, v in DAY do proxies.Lighting[k] = v end
 local bars = {}
 local Ui = { gui = make("ScreenGui"), muted = C3.new(1, 1, 1), text = function() end, make = function(class, props, parent) local i = Instance.new(class) for k, v in props do i[k] = v end i.Parent = parent if class == "Frame" then table.insert(bars, i) end return i end }
-local Scenes = load(G .. "client/Scenes.luau", { game = game, require = req, script = { Parent = { Creature = { value = Creature }, Effects = { value = Effects }, Sfx = { value = { play = function() end } }, Ui = { value = Ui } } } })
+local files = { FindFirstChild = function(_, name) return { path = G .. "client/Scenes/" .. name .. ".luau" } end, Parent = { Creature = { value = Creature }, Effects = { value = Effects }, Sfx = { value = { play = function() end } }, Ui = { value = Ui } } }
+local Scenes = load(G .. "client/Scenes/init.luau", { game = game, require = req, script = files })
 local glow = nil
 
 local c = string.split(cam, ",") for i, v in c do c[i] = tonumber(v) end
@@ -94,7 +95,7 @@ local function creature(species, side, size)
 	size = size or 1 h *= size f *= size
 	local x = math.max(7, tonumber(f) + 3.5) * side
 	local moves = req({ path = G .. "shared/Moves/" .. species .. ".luau" })
-	local self = { front = function() return tonumber(f) end, entry = { data = { front = tonumber(f) } }, clip = "Idle", began = -side * 0.7 - 1, speed = 1, cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
+	local self = { species = species, front = function() return tonumber(f) end, entry = { data = { front = tonumber(f) } }, clip = "Idle", began = -side * 0.7 - 1, speed = 1, cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
 	function self.length(_, clip) return moves[clip].seconds end
 	function self.play(_, clip, speed) self.clip, self.began, self.speed = clip, now, speed or 1 end
 	function self.now()
@@ -108,7 +109,7 @@ local function creature(species, side, size)
 	return self
 end
 local one, two = creature(A, -1), creature(B, 1)
-Effects.ready() all = {} -- файлы читаем до старта: чтение уступает время настоящим часам
+Effects.ready() for _, f in { 'Fire', 'Water', 'Air', 'Earth', 'Light', 'Shadow' } do if fs.isFile(G .. 'client/Scenes/' .. f .. '.luau') then req(files:FindFirstChild(f)) Scenes.has(f) end end all = {} -- файлы читаем до старта: чтение уступает время настоящим часам
 local HIT = 0
 local CLIPS = { slash = "Attack", slam = "Attack", aura = "Buff", heal = "Buff", shield = "Buff" }
 local over = if fx == "film" or fx == "awaken" then 60 else SECONDS
@@ -125,7 +126,7 @@ local function turn(side, name, kind, special) -- как play в Fight.luau
 	if special == "scene" then
 		actor.model = make("Model") glow = Instance.new("SurfaceAppearance") glow.EmissiveStrength = 2
 		local skin = make("MeshPart", { Transparency = 1 }) skin.Parent = actor.model glow.Parent = skin
-		Scenes.run(actor, target, false, function() target:play("Hit") Effects.flash(target) end)
+		Scenes.run(actor, target, kind, name == "miss", function() target:play("Hit") Effects.flash(target) end)
 		return
 	end
 	local clip, home = if special then "Ultimate" else CLIPS[name] or "Cast", actor.cframe

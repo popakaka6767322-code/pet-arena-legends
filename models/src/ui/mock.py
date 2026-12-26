@@ -79,23 +79,24 @@ r('"^Ловушка\\n(%d+)"','"^Ловушка (%d+)"',s.count('"^Ловушк�
 r('print("4.",texts())','print("4.",texts()) local signs={} for _,m in W:FindFirstChild("Marks"):GetChildren() do local p=m.CFrame.Position table.insert(signs,("%d %d"):format(p.X,p.Z)) end print("знаки «!»:",table.concat(signs,", ")) assert(#signs==1 and signs[1]=="0 -64","нет знака над зелёным порталом")'); r('Здоровье %d+ → %d+','Здоровье %d+, станет %d+'); r('Connect = function(_, f) table.insert(l, f) end, Once','Connect = function(_, f) table.insert(l, f) return {Disconnect=function() local i=table.find(l,f) if i then table.remove(l,i) end end} end, Once'); r('"ход") wait_(8) print("остаток"','"ход") till(function() return id:GetAttribute("Left")<1 end,"удар") print("остаток"'); r('\nxpcall(function()','\nroblox.implementMethod("ProximityPrompt","InputHoldBegin",function(p) HELD=p end) roblox.implementMethod("ProximityPrompt","InputHoldEnd",function(p) HELD=nil end)\nfunction promptCheck(p) for _,kind in {"Touch","Keyboard","Gamepad"} do\n\tfor _,f in proxies.ProximityPromptService.PromptShown.l do task.spawn(f,p,roblox.Enum.ProximityPromptInputType[kind]) end wait_(2)\n\tlocal g=pg:FindFirstChild("Prompt") assert(g,"подсказка не показана") dump("prompt"..kind,g)\n\tlocal b=g:FindFirstChildOfClass("TextButton") sig(b,"InputBegan"):Fire({UserInputType=roblox.Enum.UserInputType.Touch,UserInputState=roblox.Enum.UserInputState.Begin}) assert(HELD==p,"подсказка не нажимается") sig(p,"PromptButtonHoldBegan"):Fire() sig(b,"InputEnded"):Fire({}) assert(HELD==nil) sig(p,"PromptButtonHoldEnded"):Fire() sig(p,"Triggered") sig(p,"PromptHidden"):Fire() wait_(3) assert(not pg:FindFirstChild("Prompt"),"подсказка не убралась") end print("подсказки в порядке") end\nxpcall(function()'); r('print("камера", camera','promptCheck(wild[1]) print("камера", camera'); r('^Музыка включена','^Музыка$'); r('Музыка выключена"),"не выкл','Без музыки"),"не выкл'); r('^Музыка выключена','^Без музыки')
 r('local BOSS = process.args[1]=="boss" local STRONG = BOSS or','local BOSS = process.args[1]=="boss" local SCENE = process.args[1]=="scene" local STRONG = BOSS or SCENE or')
 r('and not SHINE and not BOSS then sig(gates[2]','and not SHINE and not BOSS and not SCENE then sig(gates[2]')
-r("if BOSS and s.Name=='Data' then","if SCENE and s.Name=='Creature' then local n text,n=text:gsub('return if entry.skinned then entry','if name:sub(1,2)==\"Fx\" then local t={} for i,m in Creature.data(name).meshes do t[i]=Instance.new(\"MeshPart\") end return t end return if entry.skinned then entry') assert(n==1) end if BOSS and s.Name=='Data' then")
-r('if AWAKE then store.player_1.coins=5400','if SCENE then for _,x in store.player_1.pets do x.level=12 end end if AWAKE then store.player_1.coins=5400')
+r("if BOSS and s.Name=='Data' then","if SCENE and s.Name=='Creature' then local n text,n=text:gsub('return if entry.skinned then entry','if name:sub(1,2)==\"Fx\" then assert(Creature.data(name),name) local t={} for i,m in Creature.data(name).meshes do t[i]=Instance.new(\"MeshPart\") end return t end return if entry.skinned then entry') assert(n==1) end if BOSS and s.Name=='Data' then")
+r('if AWAKE then store.player_1.coins=5400','if SCENE then PET=process.env.PET or "AshWolf" for _,d in game:GetDescendants() do if d.Name=="Data" and d:IsA("ModuleScript") then MOVES={} for name in d.Source:match("\\n\\t"..PET.." = (.-)\\n\\t}"):match("abilities = (.*)"):gmatch("{ name = %p([^%p]+)%p") do table.insert(MOVES,"^"..name:gsub("%p","%%%0")) end end end assert(#MOVES==6) store.player_1.pets[1].species=PET for _,x in store.player_1.pets do x.level=12 end end if AWAKE then store.player_1.coins=5400')
 r('	if BOSS then\n','''	if SCENE then
 		local L=game:GetService("Lighting") local function till(f,w,most) local t=os.clock() while not f() do task.wait(.005) if os.clock()-t>(most or 60)/SPEED then error("не дождались: "..w.." "..texts()) end end return (os.clock()-t)*SPEED end
 		local foe=wild.MossBoar root.CFrame=foe.Parent.CFrame fire(foe) local shows=0
 		for round=1,30 do
-			till(function() return texts():find("Дальше") or click("^Пепельная буря") or (function() for _,b in buttons() do if bound.Fight and (b.Text:find("^Огненный укус") or b.Text:find("^Прыжок вулкана")) then sig(b,"Activated"):Fire() return true end end end)() end,"ход")
-			wait_(.6) if texts():find("Дальше") then break end
+			till(function() return texts():find("Дальше") or click(MOVES[6]) or (function() for _,b in buttons() do if bound.Fight and (b.Text:find(MOVES[1]) or b.Text:find(MOVES[5])) then sig(b,"Activated"):Fire() return true end end end)() end,"ход")
+			local t=os.clock() repeat task.wait(.005) until texts():find("Нажми, чтобы пропустить") or texts():find("Дальше") or os.clock()-t>3/SPEED
+			if texts():find("Дальше") then break end
 			if texts():find("Нажми, чтобы пропустить") then shows+=1 local light={L.Brightness,L.Ambient}
-				wait_(1) assert(L.Brightness<1,"не стемнело") assert(not texts():find("Уйти"),"видны кнопки боя") dump("scene"..shows)
+				wait_(1.4) assert(L.Brightness<1,"не стемнело") assert(not texts():find("Уйти"),"видны кнопки боя") dump("scene"..shows)
 				if shows==2 then for _,b in gui:GetDescendants() do if b:IsA("TextButton") and b.Size==roblox.UDim2.fromScale(1,1) and b.ZIndex==50 then sig(b,"Activated"):Fire() end end end
-				local left=till(function() return L.Brightness>2 end,"конец сцены") print("сцена",shows,"шла ещё",left) assert(if shows==2 then left<.5 else left>1.5 and left<3.5,"длина сцены")
-				wait_(.6) assert(not texts():find("Нажми, чтобы пропустить"),"полосы остались") for _,d in L:GetChildren() do assert(not d:IsA("ColorCorrectionEffect") or d.Brightness>=0,"цвет не вернулся") end
+				local left=till(function() return not texts():find("Нажми, чтобы пропустить") end,"конец сцены") print("сцена",shows,"шла ещё",left) assert(if shows==2 then left<.5 else left>1.5 and left<3.7,"длина сцены")
+				wait_(.6) assert(L.Brightness>2,"свет не вернулся") assert(not texts():find("Нажми, чтобы пропустить"),"полосы остались") for _,d in L:GetChildren() do assert(not d:IsA("ColorCorrectionEffect") or d.Brightness>=0,"цвет не вернулся") end
 			end
 			if shows==2 then break end
 		end
-		print("показов",shows) assert(shows>=1,"сцены не было") assert(shows==2,"пропуск не проверен")
+		print("показов",shows,PET) assert(shows>=1,"сцены не было") assert(shows==2,"пропуск не проверен")
 	elseif BOSS then
 ''')
 open(p,'w').write(s)

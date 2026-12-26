@@ -137,7 +137,7 @@ local function useAbility(battle, events, side: number, slot: number)
 	pet.cooldowns[slot] = if ability.cooldown then ability.cooldown + 1 else 0
 	local awake = if index == 6 then Data.awakenings[pet.stage] else nil
 	local more = if awake then awake.best else 1
-	local show: any = { actor = side, fx = ability.fx, best = index == 6, seconds = ability.seconds or (if index == 6 then 2.8 else 2) }
+	local show: any = { actor = side, fx = ability.fx, best = index == 6, seconds = if index == 6 then 5 else 2 }
 
 	if ability.power then
 		if foe.effects.dodge or battle.random() >= (ability.accuracy or 1) then

@@ -101,8 +101,7 @@ Data.species = {
 			{ name = "Раскалённые когти", power = 1.2, fx = "slash" },
 			{ name = "Вой вожака", effect = "empower", fx = "aura" },
 			{ name = "Прыжок вулкана", power = 1.6, cooldown = 2, fx = "slam" },
-			-- seconds: столько идёт сцена из Scenes.luau вместе с возвратом к бою
-			{ name = "Пепельная буря", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "storm", seconds = 5 }
+			{ name = "Пепельная буря", power = 2, accuracy = 0.9, effect = "burn", cooldown = 3, fx = "storm" }
 		),
 	},
 	SeaSerpent = {

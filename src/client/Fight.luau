@@ -290,9 +290,9 @@ local function play(event): boolean
 				Effects.float(target, "Мимо", Ui.muted)
 			end
 		end
-		if show.best and Scenes.has(pet.species) then
+		if show.best and Scenes.has(pet.family) then
 			stage.Visible = false
-			local skipped = Scenes.run(actor, target, show.missed, strike)
+			local skipped = Scenes.run(actor, target, pet.family, show.missed, strike)
 			stage.Visible = true
 			for side = 1, 2 do
 				setPanel(side, event.health[side])
@@ -414,6 +414,13 @@ local function enter()
 	stage.Visible = true
 	Music.battle(if state.guardian then "Guardian" else "Battle")
 	buildArena(state.location)
+	task.spawn(function() -- детали сцен особых ударов собираются, пока игрок выбирает ход
+		for _, side in state.sides or {} do -- у показа пробуждения бойцов нет
+			for _, pet in side.pets do
+				Scenes.has(pet.family)
+			end
+		end
+	end)
 	Workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
 	wide, Workspace.CurrentCamera.FieldOfView = Workspace.CurrentCamera.FieldOfView, FIELD
 	zoom, zoomTo = 1.5, 1 -- камера подъезжает к бойцам
