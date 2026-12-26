@@ -149,7 +149,7 @@ return function(s)
 
 	local shots = {
 		{ 0, function(t)
-			return spot(9.4 * size, 0.9 * size, 5 * size):Lerp(spot(8.6 * size, 0.7 * size, 4.6 * size), t), spot(0.4 * size, tall * 0.6, 0):Lerp(spot(0.4 * size, tall * 0.7, 0), t), 42 - 4 * t, -4
+			return spot(9.4 * size, 0.9 * size, 5 * size):Lerp(spot(8.6 * size, 0.7 * size, 4.6 * size), t), spot(0.4 * size, tall * 0.6, 0):Lerp(spot(0.4 * size, tall * 0.76, 0), t), 42 + 6 * t, -4
 		end },
 		{ 0.64, function(t)
 			return spot(far + 5.5 * foe, 1, 6 * foe):Lerp(spot(far + 6.2 * foe, 0.9, 6.4 * foe), t), spot(0, 8, -1):Lerp(sun - Vector3.yAxis * 14, smooth(t * 1.4)), 58 + 6 * t, 5 - 5 * t
@@ -171,7 +171,7 @@ return function(s)
 			return spot(far - 8 * back, 2.2, 16.5 * back):Lerp(spot(far - 9.5 * back, 3, 19 * back), kit.out(t)), spot(far - 0.5, 6.6 * back, 0):Lerp(spot(far - 1, 5.4 * back, 0), smooth(t)), 62, 0
 		end },
 		{ 3.36, function(t)
-			return spot(11 * size, 1.2 * size, 4.6 * size):Lerp(spot(9.4 * size, 0.9 * size, 3.8 * size), smooth(t)), spot(0, tall * 0.6, 0):Lerp(spot(0, tall * 0.66, 0), t), 44 - 4 * t, 4 - 4 * t
+			return spot(11 * size, 1.2 * size, 4.6 * size):Lerp(spot(9.4 * size, 0.9 * size, 3.8 * size), smooth(t)), spot(0, tall * 0.6, 0):Lerp(spot(0, tall * 0.76, 0), t), 44 + 4 * t, 4 - 4 * t
 		end },
 	}
 

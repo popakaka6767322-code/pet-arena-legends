@@ -48,7 +48,7 @@ return function(s)
 			s.play("slam", 0.6)
 			kit.shake(0.9)
 			kit.crack(spot(1, 0.2, 0), s.matter, 8 * size, 1.6)
-			kit.wave(CFrame.new(spot(0, 0.2, 0)), s.matter, 11 * size, 0.5)
+			kit.wave(CFrame.new(spot(0, 0.2, 0)), s.matter, 5 * size, 0.5) -- шире нельзя: гребень закроет низкую камеру
 			kit.puff(spot(0, 0.6, 0), dust, 18, 2.6, 16, 2)
 		end },
 		{ 0.62, function() -- трещина бежит к врагу
@@ -125,7 +125,7 @@ return function(s)
 
 	local shots = {
 		{ 0, function(t)
-			return spot(9.2 * size, 0.9 * size, 5 * size):Lerp(spot(8.6 * size, 0.7 * size, 4.6 * size), t), spot(0.6 * size, tall * 0.55, 0):Lerp(spot(0.6 * size, tall * 0.5, 0), t), 42 - 4 * t, -5
+			return spot(9.2 * size, 0.9 * size, 5 * size):Lerp(spot(8.6 * size, 0.7 * size, 4.6 * size), t), spot(0.6 * size, tall * 0.55, 0):Lerp(spot(0.6 * size, tall * 0.8, 0), t), 42 + 9 * t, -5
 		end },
 		{ 0.64, function(t)
 			return spot(2 * size, 4.4, 8.5 + size):Lerp(spot(far * 0.62, 3.4, 9), t), spot(far * (0.3 + 0.6 * t), 0.8 + 2 * t, 0), 58, 6
@@ -142,7 +142,7 @@ return function(s)
 			return spot(far, 6 * maw, 0) + front * back * (0.96 + 0.04 * smooth(t)), spot(far, 6.4 * maw, 0) + front * 3 * maw * t, 2 * math.deg(math.atan(13.5 * maw / back)), 0
 		end },
 		{ 3.46, function(t)
-			return spot(10.4 * size, 1.4 * size, 5.4 * size):Lerp(spot(9 * size, 1 * size, 4.6 * size), smooth(t)), spot(0, tall * 0.55, 0):Lerp(spot(0, tall * 0.62, 0), t), 42 - 4 * t, 4 - 4 * t
+			return spot(10.4 * size, 1.4 * size, 5.4 * size):Lerp(spot(9 * size, 1 * size, 4.6 * size), smooth(t)), spot(0, tall * 0.55, 0):Lerp(spot(0, tall * 0.84, 0), t), 42 + 9 * t, 4 - 4 * t
 		end },
 	}
 

@@ -122,7 +122,7 @@ return function(s)
 
 	local shots = {
 		{ 0, function(t)
-			return spot(9.2 * size, 0.9 * size, 5 * size):Lerp(spot(8.4 * size, 0.7 * size, 4.4 * size), t), spot(0.6 * size, tall * 0.55, 0):Lerp(spot(0.6 * size, tall * 0.66, 0), t), 40 - 4 * t, -5
+			return spot(9.2 * size, 0.9 * size, 5 * size):Lerp(spot(8.4 * size, 0.7 * size, 4.4 * size), t), spot(0.6 * size, tall * 0.55, 0):Lerp(spot(0.6 * size, tall * 0.76, 0), t), 40 + 8 * t, -5
 		end },
 		{ 0.68, function(t)
 			return spot(far - 11 * foe, 1, 9 * foe):Lerp(spot(far - 10 * foe, 0.8, 8 * foe), t), spot(far, 22, 0):Lerp(spot(far, 12, 0), smooth(t)), 74, 6
@@ -143,7 +143,7 @@ return function(s)
 			return spot(far - 8 * back, 2.4, 16 * back):Lerp(spot(far - 9.5 * back, 3.1, 18.5 * back), kit.out(t)), spot(far - 0.5, 6 * back, 0):Lerp(spot(far - 1, 4.8 * back, 0), smooth(t)), 62, 0
 		end },
 		{ 3.36, function(t)
-			return spot(10.4 * size, 1.4 * size, 5.4 * size):Lerp(spot(9 * size, 1 * size, 4.6 * size), smooth(t)), spot(0, tall * 0.58, 0):Lerp(spot(0, tall * 0.68, 0), t), 42 - 4 * t, 4 - 4 * t
+			return spot(10.4 * size, 1.4 * size, 5.4 * size):Lerp(spot(9 * size, 1 * size, 4.6 * size), smooth(t)), spot(0, tall * 0.58, 0):Lerp(spot(0, tall * 0.76, 0), t), 42 + 5 * t, 4 - 4 * t
 		end },
 	}
 

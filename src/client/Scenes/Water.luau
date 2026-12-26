@@ -113,7 +113,7 @@ return function(s)
 			s.ripple(at + Vector3.yAxis * 0.2, 34, 0.8)
 			s.ripple(at + Vector3.yAxis * 0.8, 24, 0.6, 0.06)
 			kit.puff(at + Vector3.yAxis * 3, foam, 34, 5, 26, 4)
-			kit.debris(at + Vector3.yAxis * 3, at.Y, ice, 26, 18)
+			kit.debris(at + Vector3.yAxis * 3, at.Y, ice, 26, 18, s.way) -- уносит от камеры
 			lamp(at + Vector3.yAxis * 4, 46, 8, HIT, HIT + 0.7)
 			lamp(spot(far + 13 * big, 9 * big, 14 * big), 60, 4, HIT, HIT + 0.8, Color3.fromHex("DDF6FF"))
 		end },
@@ -123,7 +123,7 @@ return function(s)
 			s.ripple(spot(land, 0.2, 0), 7 * size, 0.6)
 			lamp(spot(land + 6 * size, 4, 5), 24, 3, 3.6, LONG + 1)
 			for index = 1, 30 do -- сверкающая ледяная пыль оседает
-				local at = spot(land + (math.random() - 0.4) * 12 * size, 3 + math.random() * 8, (math.random() - 0.5) * 10 * size)
+				local at = spot(land + (math.random() - 0.4) * 12 * size, 3 + math.random() * 8, (math.random() - 0.8) * 10 * size) -- не ближе бойца к камере
 				show(if index % 3 == 0 then "Spire" else "Star", ice, 0.9, function(t)
 					return CFrame.new(at - Vector3.yAxis * t * 3) * CFrame.Angles(t * 5 + index, t * 3, 0), 0.14 * math.min(1, t * 8)
 				end)
@@ -133,7 +133,7 @@ return function(s)
 
 	local shots = {
 		{ 0, function(t)
-			return spot(9.2 * size, 0.9 * size, 5 * size):Lerp(spot(8.2 * size, 0.7 * size, 4.4 * size), t), spot(0.6 * size, tall * 0.52, 0):Lerp(spot(0.6 * size, tall * 0.62, 0), t), 40 - 5 * t, -5
+			return spot(9.2 * size, 0.9 * size, 5 * size):Lerp(spot(8.2 * size, 0.7 * size, 4.4 * size), t), spot(0.6 * size, tall * 0.52, 0):Lerp(spot(0.6 * size, tall * 0.76, 0), t), 40 + 8 * t, -5
 		end },
 		{ 0.68, function(t)
 			return spot(far + 5 * foe, 1.1, 8 * foe):Lerp(spot(far + 6 * foe, 1, 8.5 * foe), t), spot(1, 3 * big, -1):Lerp(spot(2, 7.6 * big, -1), smooth(t)), 52 + 8 * t, 4
@@ -152,7 +152,7 @@ return function(s)
 			return spot(far + 12 * big, 3.4 * big, 14.5 * big):Lerp(spot(far + 13.6 * big, 3 * big, 17 * big), kit.out(t)), spot(far - 0.5, 5 * big, 0):Lerp(spot(far - 1, 4.4 * big, 0), t), 62, 0
 		end },
 		{ 3.62, function(t)
-			return spot(land + 9.6 * size, 1.3 * size, 5 * size):Lerp(spot(land + 8.4 * size, 1.1 * size, 4.4 * size), smooth(t)), spot(land, tall * 0.55, 0):Lerp(spot(land, tall * 0.62, 0), t), 40 - 4 * t, 4 - 4 * t
+			return spot(land + 9.6 * size, 1.3 * size, 5 * size):Lerp(spot(land + 8.4 * size, 1.1 * size, 4.4 * size), smooth(t)), spot(land, tall * 0.55, 0):Lerp(spot(land, tall * 0.76, 0), t), 42 + 5 * t, 4 - 4 * t
 		end },
 	}
 

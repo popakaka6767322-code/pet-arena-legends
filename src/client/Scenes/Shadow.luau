@@ -142,7 +142,7 @@ return function(s)
 
 	local shots = {
 		{ 0, function(t)
-			return spot(9.4 * size, 1 * size, 5.2 * size):Lerp(spot(8.6 * size, 0.8 * size, 4.6 * size), t), spot(0.4 * size, tall * 0.5, 0):Lerp(spot(0.4 * size, tall * 0.6, 0), t), 42 - 4 * t, -4
+			return spot(9.4 * size, 1 * size, 5.2 * size):Lerp(spot(8.6 * size, 0.8 * size, 4.6 * size), t), spot(0.4 * size, tall * 0.5, 0):Lerp(spot(0.4 * size, tall * 0.86, 0), t), 42 + 11 * t, -4
 		end },
 		{ 0.64, function(t)
 			return spot(far + 6 * foe, 0.9, 6.4 * foe):Lerp(spot(far + 6.6 * foe, 0.8, 6.8 * foe), t), spot(0, 7, -2):Lerp(moon - Vector3.yAxis * 9, smooth(t * 1.6)), 54 - 6 * smooth(t), 5 - 5 * t
@@ -158,7 +158,7 @@ return function(s)
 			return spot(far - 8 * back, 2.2, 16.5 * back):Lerp(spot(far - 9.5 * back, 3, 19 * back), kit.out(t)), spot(far - 0.5, 6 * back, 0):Lerp(spot(far - 1, 5 * back, 0), smooth(t)), 62, 0
 		end },
 		{ 3.36, function(t)
-			return spot(10.6 * size, 0.9 * size, 3.4 * size):Lerp(spot(9.8 * size, 0.8 * size, 3 * size), smooth(t)), spot(0, tall * 0.72, -0.6), 50 - 3 * t, 3 - 3 * t
+			return spot(10.6 * size, 0.9 * size, 3.4 * size):Lerp(spot(9.8 * size, 0.8 * size, 3 * size), smooth(t)), spot(0, tall * 0.86, -0.6), 54, 3 - 3 * t
 		end },
 	}
 
