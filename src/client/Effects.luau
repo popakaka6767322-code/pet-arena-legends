@@ -591,9 +591,27 @@ end
 
 RunService.Heartbeat:Connect(step)
 
+-- Из этого же собирает свои показы Scenes.
+Effects.kit = {
+	matter = MATTER,
+	anchor = anchor,
+	tween = tween,
+	puff = puff,
+	shake = shake,
+	show = show,
+	bright = bright,
+	out = out,
+	pop = pop,
+	around = around,
+	roll = roll,
+	debris = debris,
+	wave = wave,
+	crack = crack,
+}
+
 -- Собирает детали заранее, чтобы первый удар в бою уже был настоящим.
 function Effects.ready()
-	for _, kind in { "Rock", "Spire", "Plate", "Blade", "Ring", "Seal", "Crack", "Swirl", "Star", "Bolt", "Ray" } do
+	for _, kind in { "Rock", "Spire", "Plate", "Blade", "Ring", "Seal", "Crack", "Swirl", "Star", "Bolt", "Ray", "Slab", "Rift", "Crater", "Flame", "Sky" } do
 		Creature.pieces("Fx" .. kind)
 	end
 end

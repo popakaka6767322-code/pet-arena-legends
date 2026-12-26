@@ -31,7 +31,7 @@ def guard(Q,cf,cloud,skip,shape=False):   # точки поверхности п
         d.append(np.min(e,0))
     k=np.argmin(d,0); Q.skin={n:P[k==i][:90]-A(*Q.BONES[n][1]) for i,n in enumerate(N) if (k==i).sum()>5 and n.startswith(('Tail','Wing'))}; Q.guard={n:P[k==i] for i,n in enumerate(N) if (k==i).any() and not n.startswith(skip)}
 def quad(cf,cloud):   # четвероногий: BODY, F и B в клетках картинки
-    from beast import Beast; from wolfmoves import MOVES; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]
+    from beast import Beast; from wolfmoves import MOVES,SCENE; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]
     B={b:(p,tuple(cf.to(h)),tuple(cf.to(t))) for b,(p,h,t) in cf.BODY.items()}; F,Bk=up(cf.F),up(cf.B); o=dict(T=1.08,S=1.95,D=.63,lf=.46,lb=.34,drop=.17,RT=.5,RS=2.0,RD=.26,rf=.9,rb=.5,rdrop=.24,hop=.27,flex=.95,mf=.12,mb=-.05,fall=dict(drop=1.42,neck=34,head=4,ff=-62,bf=-52,fy=-.75,by=-.35,tail=-18)); o.update(getattr(cf,'MOVE',{})); c=cloud[(np.abs(cloud[:,0])<.25)&(cloud[:,1]>F[2][1]+.3)&(cloud[:,1]<Bk[1][1])]; o['fall']['drop']=float(np.percentile(c[:,2],1))+.05     # в обмороке ложится на брюхо
     o['fall'].update(getattr(cf,'FALLP',{}))
     Q=Beast(B,F,Bk,{'F':sole(cloud,F[3],getattr(cf,'SOLE',max(1,1.9*K))),'B':sole(cloud,Bk[3],getattr(cf,'SOLE',max(1,1.9*K)))},{},(0,0),(0,0),(0,0),0,scap=tuple(cf.to(cf.SCAP)),spring=getattr(cf,'SPRING',{'Tail':(4.2,.7,0,0),'Ear':(13,.85,0,0),'WingB':(6,.6,0,0),'WingC':(4.5,.55,0,0)}),soft=getattr(cf,'SOFTB',{'Spine':(8,.75),'Chest':(6.5,.65),'Neck':(4.6,.55),'Head':(4.4,.5),'Jaw':(8,.6)}),stand=dict(FL=(-.16,0),FR=(.14,0),BL=(.2,0),BR=(-.12,0)),low=.1,**o)
@@ -43,6 +43,7 @@ def quad(cf,cloud):   # четвероногий: BODY, F и B в клетках
     if hasattr(cf,'DOWN'): M=extra.down(M,cf.DOWN)
     if W.pop('fly',0): M.update(extra.flying(Q,1.7)); W['fly']=('Walk','Run')
     if W: M=extra.wings(M,**W)
+    if hasattr(cf,'SCENE'): M['Scene']=SCENE(Q)      # свой показ особого удара
     return Q,M
 def biped(cf,cloud):   # двуногий или парящий: суставы рук и ног в клетках картинки, MOVE задаёт оружие, вес и походку
     from biped import Biped,soles; from bipmoves import MOVES; import extra; K=cf.K; up=lambda J: [tuple(cf.to(j)) for j in J]; v=cf.MOVE; h=v.get('heavy',0); moth=getattr(cf,'MOTH',False)

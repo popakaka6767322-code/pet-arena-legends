@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Creature = require(script.Parent.Creature)
 local Effects = require(script.Parent.Effects)
 local Music = require(script.Parent.Music)
+local Scenes = require(script.Parent.Scenes)
 local Sfx = require(script.Parent.Sfx)
 local Ui = require(script.Parent.Ui)
 local Wild = require(script.Parent.Wild)
@@ -187,6 +188,11 @@ end
 
 local function moveCamera(dt: number)
 	local camera = Workspace.CurrentCamera
+	if Scenes.view then
+		camera.CFrame, camera.FieldOfView = Scenes.view(dt)
+		return
+	end
+	camera.FieldOfView = FIELD
 	local height, width = 5, GAP + 3 -- что должно попасть в кадр: рост и расстояние от центра до спины
 	for _, entry in shown do
 		height = math.max(height, entry.creature:height())
@@ -256,7 +262,8 @@ local function slide(creature, to: CFrame, seconds: number)
 	end
 end
 
-local function play(event)
+-- Возвращает true, если игрок пропустил показ.
+local function play(event): boolean
 	local show = event.show
 	message.Text = event.text
 	for side = 1, 2 do
@@ -272,6 +279,26 @@ local function play(event)
 		local clip = if show.best then "Ultimate" else CLIPS[show.fx]
 		local home = placeOf(show.actor)
 		local melee = show.fx == "slash" or show.fx == "slam"
+		local function strike()
+			if show.dealt then
+				target:play("Hit")
+				Sfx.play("hit", if show.strong then 0.75 else 1)
+				Effects.flash(target)
+				local color = if show.strong then Color3.fromRGB(255, 196, 60) else Ui.white
+				Effects.float(target, `-{show.dealt}`, color, show.strong or show.best)
+			elseif show.missed then
+				Effects.float(target, "Мимо", Ui.muted)
+			end
+		end
+		if show.best and Scenes.has(pet.species) then
+			stage.Visible = false
+			local skipped = Scenes.run(actor, target, show.missed, strike)
+			stage.Visible = true
+			for side = 1, 2 do
+				setPanel(side, event.health[side])
+			end
+			return skipped
+		end
 		if show.best then
 			zoomTo = 0.8
 		end
@@ -289,18 +316,10 @@ local function play(event)
 		actor:play(clip, actor:length(clip) / length)
 		task.wait(length * HIT_AT)
 		Sfx.play(if show.missed then "miss" else show.fx)
-		if show.missed then
-			Effects.float(target, "Мимо", Ui.muted)
-		else
+		if not show.missed then
 			Effects.cast(show.fx, actor, target, pet.family, show.best)
 		end
-		if show.dealt then
-			target:play("Hit")
-			Sfx.play("hit", if show.strong then 0.75 else 1)
-			Effects.flash(target)
-			local color = if show.strong then Color3.fromRGB(255, 196, 60) else Ui.white
-			Effects.float(target, `-{show.dealt}`, color, show.strong or show.best)
-		end
+		strike()
 		for side = 1, 2 do
 			setPanel(side, event.health[side])
 		end
@@ -312,7 +331,7 @@ local function play(event)
 			end
 		end
 		zoomTo = 1
-		return
+		return show.best and event.seconds > 3 -- сцена не собралась, её время не ждём
 	end
 
 	if show.trap ~= nil then
@@ -337,6 +356,7 @@ local function play(event)
 	for side = 1, 2 do
 		setPanel(side, event.health[side])
 	end
+	return false
 end
 
 local function buildArena(location: string)
@@ -703,8 +723,8 @@ function Fight.run()
 		end
 		for _, event in state.events do
 			local began = os.clock()
-			play(event)
-			task.wait(event.seconds - (os.clock() - began))
+			local skipped = play(event)
+			task.wait(if skipped then 1 else event.seconds - (os.clock() - began))
 		end
 		if state.result then
 			local foe = state.sides[2].pets[1]

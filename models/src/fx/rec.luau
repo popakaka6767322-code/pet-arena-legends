@@ -35,11 +35,14 @@ local function make(class, props)
 	function methods.IsA(_, name) return class == name or (name == "BasePart" and (class == "Part" or class == "MeshPart")) end
 	function methods.GetChildren() local r = {} for k in self._k do table.insert(r, k) end return r end
 	function methods.Emit(_, n) table.insert(emits, { t = now, n = n, e = self, at = self._p.Parent.CFrame.Position }) end
+	function methods.FindFirstChildOfClass() return nil end
+	function methods.FindFirstChildWhichIsA() return next(self._k) end
 	function methods.Clone() local p = table.clone(self._p) p.Parent = nil return make(class, p) end
 	self.proxy = setmetatable({}, {
 		__index = function(_, k)
 			if methods[k] then return methods[k] end
 			if k == "ClassName" then return class end if k == "_raw" then return self end
+			if k == "Activated" then return { Connect = function() end } end
 			if k == "Position" and self._p.CFrame then return self._p.CFrame.Position end
 			return self._p[k]
 		end,
@@ -50,7 +53,7 @@ local function make(class, props)
 	})
 	return self.proxy
 end
-local DEFAULT = { Transparency = 0, Size = V3.new(4, 1, 2), CFrame = CF.new(), Color = C3.new(0.64, 0.64, 0.65), Material = roblox.Enum.Material.Plastic, Shape = roblox.Enum.PartType.Block, Brightness = 0, Contrast = 0, Value = 0, TintColor = C3.new(1, 1, 1) }
+local DEFAULT = { Transparency = 0, Size = V3.new(4, 1, 2), CFrame = CF.new(), Color = C3.new(0.64, 0.64, 0.65), Material = roblox.Enum.Material.Plastic, Shape = roblox.Enum.PartType.Block, Brightness = 0, Contrast = 0, Saturation = 0, Value = 0, TintColor = C3.new(1, 1, 1) }
 local Instance = { new = function(class, parent) local i = make(class, table.clone(DEFAULT)) if parent then i.Parent = parent end return i end }
 
 local EASE = { Quad = function(t) return t * t end, Linear = function(t) return t end, Sine = function(t) return 1 - math.cos(t * math.pi / 2) end, Cubic = function(t) return t ^ 3 end, Back = function(t) return t * t * (2.7 * t - 1.7) end }
@@ -76,6 +79,13 @@ local function req(m) if type(m)=="table" and m.value then return m.value end lo
 local Creature = { data = function(name) local p = G .. "shared/Props/" .. name .. ".luau" return req({ path = p }) end }
 function Creature.pieces(name) local r = {} for i, m in Creature.data(name).meshes do r[i] = make("MeshPart", table.clone(DEFAULT)) r[i]._raw.mesh = name .. "/" .. i end return r end
 local Effects = load(G .. "client/Effects.luau", { game = game, require = req, script = { Parent = { Creature = { value = Creature } } } })
+proxies.GuiService = { ReducedMotionEnabled = false }
+local DAY = { Brightness = 2.6, Ambient = C3.fromRGB(110, 116, 140), OutdoorAmbient = C3.fromRGB(140, 146, 170) }
+for k, v in DAY do proxies.Lighting[k] = v end
+local bars = {}
+local Ui = { gui = make("ScreenGui"), muted = C3.new(1, 1, 1), text = function() end, make = function(class, props, parent) local i = Instance.new(class) for k, v in props do i[k] = v end i.Parent = parent if class == "Frame" then table.insert(bars, i) end return i end }
+local Scenes = load(G .. "client/Scenes.luau", { game = game, require = req, script = { Parent = { Creature = { value = Creature }, Effects = { value = Effects }, Sfx = { value = { play = function() end } }, Ui = { value = Ui } } } })
+local glow = nil
 
 local c = string.split(cam, ",") for i, v in c do c[i] = tonumber(v) end
 proxies.Workspace.CurrentCamera = { CFrame = CF.lookAt(V3.new(c[1], c[2], c[3]), V3.new(c[4], c[5], c[6])) }
@@ -84,14 +94,14 @@ local function creature(species, side, size)
 	size = size or 1 h *= size f *= size
 	local x = math.max(7, tonumber(f) + 3.5) * side
 	local moves = req({ path = G .. "shared/Moves/" .. species .. ".luau" })
-	local self = { front = tonumber(f), entry = { data = { front = tonumber(f) } }, clip = "Idle", began = -side * 0.7 - 1, speed = 1, cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
+	local self = { front = function() return tonumber(f) end, entry = { data = { front = tonumber(f) } }, clip = "Idle", began = -side * 0.7 - 1, speed = 1, cframe = CF.lookAt(V3.new(x, 0.3, 0), V3.new(0, 0.3, 3)), hidden = {} }
 	function self.length(_, clip) return moves[clip].seconds end
 	function self.play(_, clip, speed) self.clip, self.began, self.speed = clip, now, speed or 1 end
 	function self.now()
 		local time = (now - self.began) * self.speed
-		if self.clip ~= "Idle" and self.clip ~= "Run" and time >= moves[self.clip].seconds then self:play("Idle") time = 0 end
+		if self.clip ~= "Idle" and self.clip ~= "Run" and self.clip ~= "Walk" and time >= moves[self.clip].seconds then self:play("Idle") time = 0 end
 		local look, at = self.cframe.LookVector, self.cframe.Position
-		return { at.X, at.Y - 0.3, at.Z, math.atan2(-look.X, -look.Z), self.clip, time % moves[self.clip].seconds }
+		return { at.X, at.Y - 0.3, at.Z, math.atan2(-look.X, -look.Z), self.clip, time % moves[self.clip].seconds, { self.cframe:GetComponents() } }
 	end
 	function self.height() return tonumber(h) end function self.middle() return self.cframe.Position + V3.yAxis * tonumber(h) * 0.5 end
 	function self.hide(_, on) table.insert(self.hidden, { now, on }) end
@@ -112,11 +122,17 @@ local function slide(who, to, seconds)
 end
 local function turn(side, name, kind, special) -- как play в Fight.luau
 	local actor, target = if side == 1 then one else two, if side == 1 then two else one
+	if special == "scene" then
+		actor.model = make("Model") glow = Instance.new("SurfaceAppearance") glow.EmissiveStrength = 2
+		local skin = make("MeshPart", { Transparency = 1 }) skin.Parent = actor.model glow.Parent = skin
+		Scenes.run(actor, target, false, function() target:play("Hit") Effects.flash(target) end)
+		return
+	end
 	local clip, home = if special then "Ultimate" else CLIPS[name] or "Cast", actor.cframe
 	local melee = name == "slash" or name == "slam"
 	if melee then
 		local way = (target.cframe.Position - home.Position).Unit
-		local spot = target.cframe.Position - way * (target.front + actor.front * 0.7)
+		local spot = target.cframe.Position - way * (target:front() + actor:front() * 0.7)
 		actor:play("Run", 1.5)
 		slide(actor, CF.lookAt(spot, spot + way), 0.3)
 	end
@@ -137,8 +153,8 @@ if fx == "film" then task.defer(function()
 	for _, item in string.split(family, ",") do
 		local p = string.split(item, ":")
 		local began = now
-		turn(tonumber(p[1]), p[2], p[3], p[4] == "best")
-		task.wait((if p[4] == "best" then 2.9 else 2) - (now - began))
+		turn(tonumber(p[1]), p[2], p[3], if p[4] == "scene" then "scene" else p[4] == "best")
+		task.wait((if p[4] == "scene" then 5 elseif p[4] == "best" then 2.9 else 2) - (now - began))
 	end
 	over = now
 end) end
@@ -181,14 +197,18 @@ local frames, SUB = {}, 3
 for frame = 0, 9999 do
 	if now > over then break end
 	if frame > 0 then for _ = 1, SUB do step(1 / FPS / SUB) end else step(0.001) end
-	local parts, lights, shade = {}, {}, nil
+	local parts, lights, grades, shade = {}, {}, {}, nil
 	for i in all do local r = i._raw local p = r._p
 		if (r.ClassName == "Part" or r.ClassName == "MeshPart") and p.Transparency < 0.995 then
 			table.insert(parts, { r.mesh or p.Shape.Name, { p.Size.X, p.Size.Y, p.Size.Z }, { p.CFrame:GetComponents() }, { p.Color.R, p.Color.G, p.Color.B }, p.Transparency, p.Material.Name })
 		elseif r.ClassName == "PointLight" and p.Parent then local q = p.Parent.CFrame.Position table.insert(lights, { { q.X, q.Y, q.Z }, { p.Color.R, p.Color.G, p.Color.B }, p.Brightness, p.Range })
-		elseif r.ClassName == "ColorCorrectionEffect" then shade = { p.Brightness, p.Contrast, { p.TintColor.R, p.TintColor.G, p.TintColor.B } } end end
+		elseif r.ClassName == "ColorCorrectionEffect" then table.insert(grades, { p.Brightness, p.Contrast, p.Saturation, { p.TintColor.R, p.TintColor.G, p.TintColor.B } }) shade = { p.Brightness, p.Contrast, { p.TintColor.R, p.TintColor.G, p.TintColor.B } } end end
 	local s = Effects.shakeOffset(1 / FPS)
-	table.insert(frames, { t = now, parts = parts, lights = lights, shade = shade, shake = { s.X, s.Y }, pets = { one.now(), two.now() } })
+	local view, field = proxies.Workspace.CurrentCamera.CFrame, 55
+	if Scenes.view then view, field = Scenes.view(1 / FPS) end
+	local L = proxies.Lighting
+	local function share(key) return { L[key].R / DAY[key].R, L[key].G / DAY[key].G, L[key].B / DAY[key].B } end
+	table.insert(frames, { cam = { { view:GetComponents() }, field }, grades = grades, sun = L.Brightness / DAY.Brightness, sky = share("OutdoorAmbient"), glow = glow and glow.EmissiveStrength or 2, bars = bars[1] and not bars[1]._raw.dead and bars[1].Size.Y.Scale or 0, t = now, parts = parts, lights = lights, shade = shade, shake = { s.X, s.Y }, pets = { one.now(), two.now() } })
 end
 local function seq(s) local r = {} for _, k in s.Keypoints do table.insert(r, { k.Time, if type(k.Value) == "number" then k.Value else { k.Value.R, k.Value.G, k.Value.B } }) end return r end
 local bursts = {}
