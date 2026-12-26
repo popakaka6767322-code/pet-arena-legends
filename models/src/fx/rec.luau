@@ -84,7 +84,7 @@ local DAY = { Brightness = 2.6, Ambient = C3.fromRGB(110, 116, 140), OutdoorAmbi
 for k, v in DAY do proxies.Lighting[k] = v end
 local bars = {}
 local Ui = { gui = make("ScreenGui"), muted = C3.new(1, 1, 1), text = function() end, make = function(class, props, parent) local i = Instance.new(class) for k, v in props do i[k] = v end i.Parent = parent if class == "Frame" then table.insert(bars, i) end return i end }
-local files = { FindFirstChild = function(_, name) return { path = G .. "client/Scenes/" .. name .. ".luau" } end, Parent = { Creature = { value = Creature }, Effects = { value = Effects }, Sfx = { value = { play = function() end } }, Ui = { value = Ui } } }
+local files = { Signs = { path = G .. "client/Scenes/Signs.luau" }, FindFirstChild = function(_, name) return { path = G .. "client/Scenes/" .. name .. ".luau" } end, Parent = { Creature = { value = Creature }, Effects = { value = Effects }, Sfx = { value = { play = function() end } }, Ui = { value = Ui } } }
 local Scenes = load(G .. "client/Scenes/init.luau", { game = game, require = req, script = files })
 local glow = nil
 
@@ -109,7 +109,7 @@ local function creature(species, side, size)
 	return self
 end
 local one, two = creature(A, -1), creature(B, 1)
-Effects.ready() for _, f in { 'Fire', 'Water', 'Air', 'Earth', 'Light', 'Shadow' } do if fs.isFile(G .. 'client/Scenes/' .. f .. '.luau') then req(files:FindFirstChild(f)) Scenes.has(f) end end all = {} -- файлы читаем до старта: чтение уступает время настоящим часам
+Effects.ready() for _, f in { 'Fire', 'Water', 'Air', 'Earth', 'Light', 'Shadow' } do if fs.isFile(G .. 'client/Scenes/' .. f .. '.luau') then req(files:FindFirstChild(f)) Scenes.has(f) Scenes.has(f, A) Scenes.has(f, B) end end all = {} -- файлы читаем до старта: чтение уступает время настоящим часам
 local HIT = 0
 local CLIPS = { slash = "Attack", slam = "Attack", aura = "Buff", heal = "Buff", shield = "Buff" }
 local over = if fx == "film" or fx == "awaken" then 60 else SECONDS

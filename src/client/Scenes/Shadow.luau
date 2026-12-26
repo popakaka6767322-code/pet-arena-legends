@@ -14,7 +14,10 @@ return function(s)
 	local function opened(time: number): number
 		return kit.out(within(time, 0.98, 1.3)) * (1 - smooth(within(time, 3.86, 4.14)))
 	end
-	local function dark(time: number): number -- полная темнота
+	local function dark(time: number): number -- полная темнота, если бьют когти, а не своя вещь
+		if s.sign then
+			return 0
+		end
 		return within(time, 2.1, 2.16) * (if time < HIT then 1 else 0)
 	end
 

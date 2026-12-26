@@ -1,0 +1,2 @@
+# signs.sh файл_списка : строки «имя Локация A B бок Стихия [miss]», по очереди; готовые имена -> signs_done.txt
+cd /tmp/claude-0/s/360014489529/scratchpad/fx; while read -r n l a b k f m; do bash quick.sh $n $l $a $b $k $f ${FR:-36,50,60,70,78,84,88,92,97,106} $m < /dev/null > /dev/null 2>&1; echo "$(date +%T) $n $(head -c 90 r_$n.txt | tr '\n' ' ') $(grep -im1 'attempt\|error' r_$n.txt)" >> signs_done.txt; done < $1

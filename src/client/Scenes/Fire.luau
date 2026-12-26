@@ -192,6 +192,7 @@ return function(s)
 		pole = function(): Vector3 -- пролом в небе там, где боец зависнет для камеры снизу
 			return (peak - low).Unit * 82 + low - spot(far / 2, 0, 0)
 		end,
+		stand = land,
 		plan = plan,
 		shots = shots,
 		sky = function(time: number): number

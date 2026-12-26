@@ -163,13 +163,14 @@ return function(s)
 		pole = function(): Vector3
 			return Vector3.new(0.01, 1, 0)
 		end,
+		stand = land,
 		plan = plan,
 		shots = shots,
 		sky = function(time: number): number
 			return 0.6 + 0.4 * smooth(within(time, 0.6, 1.1))
 		end,
 		mood = function(time: number): (number, number, number)
-			local cold = if time >= FREEZE and time < HIT then 1 else 0
+			local cold = if not s.sign and time >= FREEZE and time < HIT then 1 else 0
 			local snap = if cold == 1 then (1 - within(time, FREEZE, FREEZE + 0.16)) * 0.35 else 0
 			return snap + 0.03 * cold, 0.08 + 0.1 * cold, 0.12 - 0.5 * cold
 		end,

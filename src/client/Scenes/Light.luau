@@ -28,7 +28,7 @@ return function(s)
 			for index = 1, 3 do
 				show("Ray", gold, 1.3, function(t)
 					local wide = (0.6 + index * 0.75) * size * math.min(1, t * 6, (1 - t) * 5)
-					return CFrame.new(spot(0, 34, 0)) * CFrame.Angles(-math.pi / 2, 0, index + t), Vector3.new(wide, wide, 3.6), 0.94
+					return CFrame.new(spot(-2 * size, 34, -3 * size)) * CFrame.Angles(-math.pi / 2, 0, index + t), Vector3.new(wide, wide, 3.6), 0.9 -- за спиной, чтобы не засветить бойца
 				end)
 			end
 			s.sparks(spot(0, 0, 0), 26, 3.4 * size, 0.9, 0.03)

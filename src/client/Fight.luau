@@ -290,7 +290,7 @@ local function play(event): boolean
 				Effects.float(target, "Мимо", Ui.muted)
 			end
 		end
-		if show.best and Scenes.has(pet.family) then
+		if show.best and Scenes.has(pet.family, pet.species) then
 			stage.Visible = false
 			local skipped = Scenes.run(actor, target, pet.family, show.missed, strike)
 			stage.Visible = true
@@ -417,7 +417,7 @@ local function enter()
 	task.spawn(function() -- детали сцен особых ударов собираются, пока игрок выбирает ход
 		for _, side in state.sides or {} do -- у показа пробуждения бойцов нет
 			for _, pet in side.pets do
-				Scenes.has(pet.family)
+				Scenes.has(pet.family, pet.species)
 			end
 		end
 	end)

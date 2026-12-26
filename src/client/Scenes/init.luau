@@ -1,4 +1,5 @@
--- Сцены особых ударов: четыре секунды с живой камерой и своим небом, у каждой стихии своя (соседние файлы).
+-- Сцены особых ударов: четыре секунды с живой камерой и своим небом, у каждой стихии своя (соседние файлы),
+-- а бьёт почти каждое существо своей вещью (Signs).
 -- Только картинка: урон считает сервер. Любое нажатие пропускает показ.
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -6,6 +7,7 @@ local Lighting = game:GetService("Lighting")
 local Creature = require(script.Parent.Creature)
 local Effects = require(script.Parent.Effects)
 local Sfx = require(script.Parent.Sfx)
+local Signs = require(script.Signs)
 local Ui = require(script.Parent.Ui)
 
 local kit = Effects.kit
@@ -75,9 +77,17 @@ local function curtain(onSkip: () -> ())
 	end
 end
 
--- Собраны ли детали сцены. Первый вызов собирает их, поэтому бой зовёт её заранее.
-function Scenes.has(family: string): boolean
-	for _, kind in PARTS[family] do
+-- Собраны ли детали сцены этого существа. Первый вызов собирает их, поэтому бой зовёт её заранее.
+function Scenes.has(family: string, species: string): boolean
+	local sign = Signs.of[species]
+	local parts = table.clone(if sign then Signs.parts[family] else PARTS[family])
+	if sign then
+		table.insert(parts, sign.kind)
+		if sign.act == "bite" then
+			table.insert(parts, sign.kind .. "Jaw")
+		end
+	end
+	for _, kind in parts do
 		if not Creature.pieces("Fx" .. kind) then
 			return false
 		end
@@ -213,7 +223,8 @@ local function stageOf(actor, target, family: string, missed: boolean?)
 			local time = if slowed then slow(t * seconds) else t * seconds
 			local y = at.Y + push.Y * time - 21 * time * time
 			local place = Vector3.new(at.X + push.X * time, math.max(start.Y + 0.15, y), at.Z + push.Z * time)
-			return CFrame.new(place) * CFrame.Angles(time * spin, time * spin * 0.6, time) * turn, big * math.min(1, t * 12, (1 - t) * 6)
+			local clear = if s.eye then math.clamp((place - s.eye).Magnitude / 4 - 1.25, 0, 1) else 1 -- вплотную к камере обломок исчезает
+			return CFrame.new(place) * CFrame.Angles(time * spin, time * spin * 0.6, time) * turn, big * math.min(1, t * 12, (1 - t) * 6) * clear
 		end, wait)
 	end
 	-- Искры тянутся вверх вокруг точки.
@@ -235,8 +246,12 @@ function Scenes.run(actor, target, family: string, missed: boolean?, onHit: () -
 	local home, stood = actor.cframe, target.cframe
 	local s = stageOf(actor, target, family, missed)
 	-- hit, long: секунды удара и конца; light: свет арены; pole(time): куда смотрит верхушка неба; plan: что и когда происходит;
-	-- shots: с какой секунды какой план; move(time): где бойцы; sky(time): яркость неба; mood(time): сдвиг цвета кадра; shade(time): полная темнота; dawn: когда светлеет
+	-- shots: с какой секунды какой план; move(time): где бойцы; sky(time): яркость неба; mood(time): сдвиг цвета кадра; shade(time): полная темнота; dawn: когда светлеет; stand: где боец в последнем плане
+	s.sign = Signs.of[actor.species] -- своя огромная вещь, если есть
 	local scene = (require(script:FindFirstChild(family)) :: any)(s)
+	if s.sign then
+		scene = Signs.scene(s, scene, s.sign)
+	end
 	local clock, plan, shots = s.clock, scene.plan, scene.shots
 
 	local middle = s.spot(s.far / 2, 0, 0)
@@ -274,46 +289,51 @@ function Scenes.run(actor, target, family: string, missed: boolean?, onHit: () -
 	end)
 
 	local step = 1
-	while true do
-		local time = clock()
-		if skipped or time >= scene.long then
-			break
+	local fine, problem = pcall(function() -- ошибка в показе не должна остановить бой
+		while true do
+			local time = clock()
+			if skipped or time >= scene.long then
+				break
+			end
+			scene.move(time)
+			-- небо, свет и цвет
+			local night = if scene.shade then scene.shade(time) else 0 -- гасит свет совсем, видны только светящиеся детали
+			local dark = smooth(time / 0.32) * (if scene.dawn then 1 - smooth(within(time, scene.dawn, scene.dawn + 0.5)) else 1)
+			sky.parts[#sky.parts].Color = WHITE:Lerp(Color3.new(), 1 - scene.sky(time))
+			for key, value in scene.light do
+				(Lighting :: any)[key] = if type(value) == "number"
+					then (saved[key] + (value - saved[key]) * dark) * (1 - night)
+					else saved[key]:Lerp(value, dark):Lerp(Color3.new(), night)
+			end
+			if air then
+				air.Density = haze * (1 - smooth(time / 0.32))
+			end
+			for _, item in s.lamps do
+				local on = within(time, item.from, item.from + 0.08) * (1 - within(time, item.to - 0.25, item.to))
+				item.light.Brightness = item.power * on * (0.85 + 0.15 * math.sin(time * 31))
+			end
+			local flash = time - scene.hit -- два кадра удара: белый и чёрный
+			local frozen = not calm and flash >= 0 and flash < 0.1
+			local light, contrast, colour = 0, 0.08 * dark, 0.1 * dark
+			if scene.mood then
+				light, contrast, colour = scene.mood(time)
+			end
+			grade.Brightness = if not frozen then light elseif flash < 0.034 then 0.45 else -0.12
+			grade.Contrast = if frozen then 1 else contrast
+			grade.Saturation = if frozen then -1 else colour
+			while plan[step] and time >= plan[step][1] do
+				plan[step][2]()
+				step += 1
+			end
+			if not struck and time >= scene.hit then
+				struck = true
+				onHit()
+			end
+			task.wait()
 		end
-		scene.move(time)
-		-- небо, свет и цвет
-		local night = if scene.shade then scene.shade(time) else 0 -- гасит свет совсем, видны только светящиеся детали
-		local dark = smooth(time / 0.32) * (if scene.dawn then 1 - smooth(within(time, scene.dawn, scene.dawn + 0.5)) else 1)
-		sky.parts[#sky.parts].Color = WHITE:Lerp(Color3.new(), 1 - scene.sky(time))
-		for key, value in scene.light do
-			(Lighting :: any)[key] = if type(value) == "number"
-				then (saved[key] + (value - saved[key]) * dark) * (1 - night)
-				else saved[key]:Lerp(value, dark):Lerp(Color3.new(), night)
-		end
-		if air then
-			air.Density = haze * (1 - smooth(time / 0.32))
-		end
-		for _, item in s.lamps do
-			local on = within(time, item.from, item.from + 0.08) * (1 - within(time, item.to - 0.25, item.to))
-			item.light.Brightness = item.power * on * (0.85 + 0.15 * math.sin(time * 31))
-		end
-		local flash = time - scene.hit -- два кадра удара: белый и чёрный
-		local frozen = not calm and flash >= 0 and flash < 0.1
-		local light, contrast, colour = 0, 0.08 * dark, 0.1 * dark
-		if scene.mood then
-			light, contrast, colour = scene.mood(time)
-		end
-		grade.Brightness = if not frozen then light elseif flash < 0.034 then 0.45 else -0.12
-		grade.Contrast = if frozen then 1 else contrast
-		grade.Saturation = if frozen then -1 else colour
-		while plan[step] and time >= plan[step][1] do
-			plan[step][2]()
-			step += 1
-		end
-		if not struck and time >= scene.hit then
-			struck = true
-			onHit()
-		end
-		task.wait()
+	end)
+	if not fine then
+		warn(`Сцена {actor.species}: {problem}`)
 	end
 
 	-- Назад к бою: всё убираем под чёрным кадром, который быстро светлеет.

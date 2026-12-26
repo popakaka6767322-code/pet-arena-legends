@@ -1,6 +1,6 @@
 # reel.py : ролики сцен с подписью стихии: scene_<имя>.mp4 и общий all_scenes.mp4
 import glob,subprocess,sys; from PIL import Image,ImageDraw,ImageFont
-S=[('water','Вода','Цунами','Морской змей'),('air','Воздух','Гроза','Грозовой грифон'),('earth','Земля','Живая лавина','Рунный носорог'),('light','Свет','Благословение дракона','Цилинь'),('shadow','Тень','Затмение','Теневая пантера')]
+S=[('water','Вода','Цунами','Морской змей'),('air','Воздух','Гроза','Грозовой грифон'),('earth','Земля','Живая лавина','Рунный носорог'),('light','Свет','Копьё солнца','Фея-стражница'),('shadow','Тень','Затмение','Теневая пантера')]
 FONT=sys.argv[1]; big,small=ImageFont.truetype(FONT,30),ImageFont.truetype(FONT,20)
 COL=dict(water='#8FE2FF',air='#9CF5E4',earth='#C0F56A',light='#FFE07A',shadow='#D48CFF')
 def pipe(out): return subprocess.Popen(['ffmpeg','-nostdin','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','30','-i','pipe:0','-c:v','libx264','-crf','19','-preset','slow','-pix_fmt','yuv420p','-movflags','+faststart',out],stdin=subprocess.PIPE)
