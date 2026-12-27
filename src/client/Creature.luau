@@ -160,12 +160,13 @@ local function buildMesh(data, info, paint, form): MeshPart
 	end
 
 	local places, faces, shades = form.places, form.faces, form.shades
+	local snowy = paint == SNOW and shades ~= nil
 	local function triangle(index: number)
 		local a, b, c = faces[index * 3 - 2], faces[index * 3 - 1], faces[index * 3]
-		return a, b, c, (places[b] - places[a]):Cross(places[c] - places[a])
+		return a, b, c, if snowy then (places[b] - places[a]):Cross(places[c] - places[a]) else Vector3.zero
 	end
 	local normals = table.create(info.verts, Vector3.zero)
-	for index = 1, if paint == SNOW and shades then info.tris else 0 do
+	for index = 1, if snowy then info.tris else 0 do
 		local a, b, c, normal = triangle(index)
 		normals[a] += normal
 		normals[b] += normal
@@ -192,7 +193,7 @@ local function buildMesh(data, info, paint, form): MeshPart
 		end
 	end
 	-- Цвет: у простых сеток по точкам, у существ с картинками по углам треугольников, и то лишь если картинки не собрались.
-	for index, shade in if info.glow or form.surface then {} else shades or form.colors do
+	for index, shade in if info.glow or form.surface or form.texture then {} else shades or form.colors do
 		if paint == SNOW and shades then
 			shade = snowed(shade, normals[index])
 		elseif paint and shades then
@@ -236,10 +237,12 @@ local function buildMesh(data, info, paint, form): MeshPart
 	if baked then
 		mesh:Destroy()
 	end
-	local neon = info.glow and not form.surface
+	local neon = info.glow and not form.surface and not form.texture
 	look(part, if not neon then "FFFFFF" elseif paint and paint.glow then paint.glow else info.color, neon)
 	if form.surface then
 		form.surface:Clone().Parent = part
+	elseif form.texture then
+		part.TextureContent = form.texture
 	end
 	part.Name = info.name
 	part.Size = Vector3.new(table.unpack(info.size))
@@ -280,18 +283,19 @@ local function buildShapes(data, paint): Model
 	return model
 end
 
--- Пока настоящее существо собирается, на его месте двигается светящийся силуэт из тех же шаров и блоков.
+-- Пока настоящее существо собирается, на его месте двигается дымчатый силуэт из тех же шаров и блоков.
 local function buildGhost(data): Model
 	local model = buildShapes(data)
 	for _, part in model:GetChildren() do
-		look(part, "8FC8FF", true)
-		part.Transparency = 0.7
+		look(part, "6E83A3", false)
+		part.Transparency = 0.8
 		part.CastShadow = false
 	end
 	return model
 end
 
-local building = false -- сетки собираем по одной, чтобы не занять всю память разом
+local LANES = 3 -- столько существ собираем сразу: пока Roblox запекает одно, считаем другое. Больше не влезет в память телефона
+local building, built, began = 0, 0, os.clock()
 -- [имя и окрас] = заготовка, общая для всех одинаковых существ или предметов
 local library = {}
 local KEEP = 90 -- столько секунд храним заготовку существа, которого нигде не видно
@@ -336,6 +340,7 @@ local function forget()
 	for key, entry in library do
 		if entry.data.walk and entry.ready and entry.users == 0 and os.clock() - entry.seen > KEEP then
 			entry.template:Destroy()
+			Skin.free(entry.pictures)
 			library[key] = nil
 		end
 	end
@@ -347,15 +352,15 @@ function Creature.data(name: string)
 	return require(shared.Creatures:FindFirstChild(name) or shared.Props:FindFirstChild(name)) :: any
 end
 
--- Очередь на сборку: сперва предметы карты, потом существа рядом с игроком, картинки для меню в конце.
-local ITEM, NEAR, MENU = 1, 2, 3
+-- Очередь на сборку: сперва существа рядом с игроком, потом предметы карты, картинки для меню и в конце то, что понадобится позже.
+local NEAR, ITEM, MENU, LATER = 1, 2, 3, 4
 
 local function mustWait(entry): boolean
-	if building then
+	if building >= LANES then
 		return true
 	end
 	for _, other in library do
-		if not other.ready and other.rank < entry.rank then
+		if not other.started and other.rank < entry.rank then
 			return true
 		end
 	end
@@ -366,47 +371,72 @@ end
 local function finish(entry, name: string, paint)
 	local data = entry.data
 	local got, text = true, nil
+	while entry.rank == LATER and mustWait(entry) do -- и сеть не занимаем, пока качается нужное сейчас
+		task.wait()
+	end
 	if data.skin then
 		got, text = pcall(Skin.fetch, name)
 	end
 	while mustWait(entry) do
 		task.wait()
 	end
-	building = true
+	building += 1
+	entry.started = true
 	local template = Instance.new("Model")
 	local ok, problem = pcall(function()
 		assert(got, text)
-		local forms = if data.skin then Skin.open(text, data, paint, decode) else nil
+		local forms = nil
+		if data.skin then
+			forms, entry.pictures = Skin.open(text, data, paint, decode)
+		end
 		for index, info in data.meshes do
 			buildMesh(data, info, paint, if forms then forms[index] else readPlain(info)).Parent = template
 		end
 	end)
-	building = false
+	building -= 1
+	built += 1
 	if not ok then
 		warn(`{name}: сетка не собралась, показываю простую фигуру.`, problem)
 		template = buildShapes(data, paint)
 	end
 	template.Name = name
 	entry.template, entry.skinned, entry.ready, entry.seen = template, ok, true, os.clock()
+	for _, other in library do
+		if not other.ready then
+			return
+		end
+	end
+	if RunService:IsStudio() then -- в окне Output видно, за сколько собралось всё нужное
+		print(`Собрано моделей: {built}, прошло {math.round(os.clock() - began)} с`)
+	end
 end
 
--- Заготовка. Пока ready ещё false, в ней силуэт.
+-- Заготовка. Пока ready ещё false, в ней силуэт, а у перекрашенного родной вид, если он уже собран.
 local function load(name: string, paintId: string?, rank: number)
 	local key = name .. (paintId or "")
-	local entry = library[key]
+	local entry, data = library[key], Creature.data(name)
+	if rank ~= LATER and not data.walk then -- походка есть только у существ
+		rank = ITEM
+	end
 	if not entry then
 		forget()
-		local data = Creature.data(name)
+		local plain = library[name]
+		local same = plain ~= nil and plain.ready
+		if same then
+			plain.seen = os.clock() -- её покрытие ещё на экране
+		end
 		entry = {
 			name = name,
 			ready = false,
+			started = false,
 			users = 0,
 			seen = os.clock(),
-			rank = if data.walk then rank else ITEM, -- походка есть только у существ
+			rank = rank,
 			data = data,
 			clips = {},
-			template = buildGhost(data),
-			skinned = false,
+			pictures = {},
+			template = if same then plain.template:Clone() else buildGhost(data),
+			skinned = same and plain.skinned,
 		} :: any
 		library[key] = entry
 		local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(name) -- у предметов движений нет
@@ -436,10 +466,20 @@ local function rest(data, bone: number): Vector3
 	return offset
 end
 
+-- Собирает заранее то, что скоро понадобится. Очереди не мешает: берётся за дело, когда собрано всё нужное сейчас.
+function Creature.warm(name: string, paint: string?)
+	load(name, paint, LATER)
+end
+
+-- Цвет для Neon. В Roblox он в несколько раз ярче заданного: без затемнения оранжевый выходит жёлтым, а фиолетовый розовым.
+function Creature.neon(color: Color3): Color3
+	return color:Lerp(Color3.new(), 0.45)
+end
+
 -- Части предмета россыпью, для эффектов. Не ждёт: пока сетки нет, отдаёт nil, а сборку начинает.
 function Creature.pieces(name: string): { MeshPart }?
 	local entry = load(name, nil, ITEM)
-	return if entry.skinned then entry.template:Clone():GetChildren() else nil
+	return if entry.ready and entry.skinned then entry.template:Clone():GetChildren() else nil
 end
 
 -- Кристаллы своей стихии на теле пробуждённого: часть, номер кости и место от неё.
@@ -457,7 +497,7 @@ local function grow(model: Model, entry, stage: number?, paint: string?)
 		local glow = Color3.fromHex(if dye then dye.glow else Data.families[Data.species[entry.name].family].color)
 		for number, part in (Creature.pieces(SPIRE) or {}) :: { MeshPart } do
 			local mesh = info.meshes[number]
-			part.Color = if mesh.glow then glow else glow:Lerp(Color3.new(), 0.5)
+			part.Color = if mesh.glow then Creature.neon(glow) else glow:Lerp(Color3.new(), 0.5)
 			part.Size *= tall
 			part.PivotOffset = CFrame.new()
 			part.Parent = model

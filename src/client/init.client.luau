@@ -18,6 +18,7 @@ local Match = require(ReplicatedStorage.Shared.Match)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 local Season = require(ReplicatedStorage.Shared.Season)
 local Board = require(script.Board)
+local Creature = require(script.Creature)
 local Exchange = require(script.Exchange)
 local Fight = require(script.Fight)
 local Market = require(script.Market)
@@ -578,7 +579,7 @@ function openPets()
 	Ui.make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 	drawPets()
 end
-local petsButton = menuButton(1, "Существа", "claw", openPets)
+menuButton(1, "Существа", "claw", openPets)
 
 -- Книга существ: кто уже пойман, а кого и где ещё искать
 
@@ -898,6 +899,27 @@ local function hideOwnPrompt(prompt: Instance)
 	end
 end
 
+-- Заранее собирает то, что игрок увидит следом: первый бой или арену и существ самого дальнего открытого места.
+local function prepare()
+	if not profile.tutorial then
+		Fight.warm("Square")
+		Creature.warm(Data.tutorial.species)
+		return
+	end
+	for index = #Data.locations, 1, -1 do
+		local location = Data.locations[index]
+		if Pets.unlocked(profile, location.id) then
+			Fight.warm(location.id)
+			for _, species in location.wild do
+				Creature.warm(species)
+			end
+			return
+		end
+	end
+end
+
+local warned = false -- предупредили ли, что прогресс не сохранится
+
 ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, ask)
 	if ask then
 		drawInvite(ask)
@@ -913,8 +935,12 @@ ProfileEvent.OnClientEvent:Connect(function(newProfile, saves, words: string?, a
 		task.spawn(Fight.awaken, woken, waking.lines)
 	end
 	waking = nil
-	petsButton.Text = if saves then "Существа" else "Без сохранения"
+	if not saves and not warned then
+		warned = true
+		say("Прогресс не сохранится: место не опубликовано или сохранение недоступно")
+	end
 	Scenery.setProfile(profile)
+	task.delay(5, prepare)
 	refreshGoal()
 	refreshHud()
 	purseText.Text = tostring(profile.coins)

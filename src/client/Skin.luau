@@ -4,6 +4,7 @@
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Picture = require(ReplicatedStorage.Shared.Picture)
@@ -29,22 +30,34 @@ Skin.COLOR = { -- яркость, синева, краснота
 	{ quality = 4.5, axis = vector.create(1.402, -0.714, 0) },
 }
 
-local PAUSE = 0.01 -- столько секунд подряд считаем, потом даём игре показать кадр
+local PAUSE = 0.01 -- столько секунд каждого кадра считаем, остальное время кадра у игры
 
-local since = 0
+-- Собираем несколько существ сразу, а время кадра у них общее. time() меняется раз в кадр.
+local frame, since = -1, 0
 function Skin.rest()
-	if os.clock() - since > PAUSE then
+	while true do
+		if time() ~= frame then
+			frame, since = time(), os.clock()
+		end
+		if os.clock() - since < PAUSE then
+			return
+		end
 		task.wait()
-		since = os.clock()
 	end
 end
 local rest = Skin.rest
 
-function Skin.image(pixels: buffer, side: number): Content
+local function draw(pixels: buffer): EditableImage
+	local side = math.sqrt(buffer.len(pixels) / 4)
 	local size = Vector2.new(side, side)
 	local picture = AssetService:CreateEditableImage({ Size = size })
 	assert(picture, "кончилась память под картинки")
 	picture:WritePixelsBuffer(Vector2.zero, size, pixels)
+	return picture
+end
+
+function Skin.image(pixels: buffer): Content
+	local picture = draw(pixels)
 	-- как и сетки: готовую картинку «запекаем», рабочую копию удаляем
 	local ok, result, content = pcall(function()
 		return AssetService:CreateDataModelContentAsync(Content.fromObject(picture))
@@ -66,7 +79,7 @@ function Skin.art(packed: buffer, side: number): Content
 		end
 		buffer.writeu8(pixels, index * 4 + 3, buffer.readu8(data, index))
 	end
-	return Skin.image(pixels, side)
+	return Skin.image(pixels)
 end
 
 -- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
@@ -178,38 +191,89 @@ local function deepen(pixels: buffer)
 	end
 end
 
--- Готовое покрытие и точки цвета. Если Roblox не дал собрать картинки, покрытия нет: точками красят саму сетку.
-local function surfaceOf(data: buffer, info, paint): (SurfaceAppearance?, buffer)
-	since = os.clock()
-	local layers, at, stored = {}, 0, info.side or STORED
-	for _, map in { "EmissiveMask", "RoughnessMap", if info.metal then "MetalnessMap" else nil } do
-		layers[map], at = Picture.decode(data, at, stored // 4, POINTS, GRAY, rest)
+-- Покрытие из запечённых картинок Roblox пока собирает только в бета-режиме Studio «Mixed Content for CreateSurfaceAppearanceAsync».
+-- Пробуем один раз на крошечной картинке. Где нельзя, покрытие держится на живых картинках.
+local mixes: boolean?
+local function canMix(): boolean
+	if mixes == nil then
+		mixes = pcall(function()
+			AssetService:CreateSurfaceAppearanceAsync({ ColorMap = Skin.image(buffer.create(8 * 8 * 4)) })
+		end)
 	end
-	layers.NormalMap, at = Picture.decode(data, at, stored // 2, POINTS, RELIEF, rest)
+	return mixes :: boolean
+end
+
+-- Под живые картинки у игрока мало памяти (по отзывам разработчиков, около 32 МБ), в Studio она не ограничена.
+-- shortcut: в опубликованной игре картинки существ вдвое мельче, а предметам хватает одного цвета. Уйдёт само, когда Roblox откроет эту бету всем.
+local ROOM = if RunService:IsStudio() then math.huge else 16e6
+local used = 0
+
+-- Освобождает живые картинки заготовки, которую выбросили.
+function Skin.free(pictures: { EditableImage })
+	for _, picture in pictures do
+		used -= picture.Size.X * picture.Size.Y * 4
+		picture:Destroy()
+	end
+end
+
+-- Чем покрыть сетку: surface (цвет, рельеф, блеск, свечение), иначе texture (только цвет).
+-- Нет ни того, ни другого: красим точки самой сетки цветами из pixels. pictures: живые картинки, которые держит surface.
+local function coverOf(data: buffer, body, paint)
+	local info = body.skin
+	local live = not canMix()
+	local tight = live and ROOM < math.huge
+	local full = not tight or (body.walk ~= nil and used < ROOM)
+	local points = if tight and full then 4 else POINTS
+	local layers: { [string]: buffer }, at, stored = {}, 0, info.side or STORED
+	for _, map in { "EmissiveMask", "RoughnessMap", if info.metal then "MetalnessMap" else nil } do
+		layers[map], at = Picture.decode(data, at, stored // 4, points, GRAY, rest)
+	end
+	layers.NormalMap, at = Picture.decode(data, at, stored // 2, points, RELIEF, rest)
 	deepen(layers.NormalMap)
-	layers.ColorMap, at = Picture.decode(data, at, stored, POINTS, Skin.COLOR, rest)
+	layers.ColorMap, at = Picture.decode(data, at, stored, points, Skin.COLOR, rest)
 	if paint and paint.white then
 		if info.snow then
-			whiten(layers.ColorMap, (Picture.decode(data, at, stored // 2, POINTS, SNOW, rest)), stored // 8 * POINTS, paint.white)
+			whiten(layers.ColorMap, (Picture.decode(data, at, stored // 2, points, SNOW, rest)), stored // 8 * points, paint.white)
 		end
 	elseif paint and paint.turn then
 		turnAll(layers.ColorMap, paint.turn)
 	elseif paint then
-		dye(layers.ColorMap, layers.EmissiveMask, stored // 8 * POINTS, paint, info.middle)
+		dye(layers.ColorMap, layers.EmissiveMask, stored // 8 * points, paint, info.middle)
 	end
-	local ok, result = pcall(function(): SurfaceAppearance
+	local cover = { pixels = layers.ColorMap, pictures = {} } :: any
+	local ok, problem = pcall(function()
+		if not full then
+			return
+		end
 		local maps = {}
 		for map, pixels in layers do
-			maps[map] = Skin.image(pixels, math.sqrt(buffer.len(pixels) / 4))
+			if live then
+				local picture = draw(pixels)
+				used += buffer.len(pixels)
+				table.insert(cover.pictures, picture)
+				maps[map] = Content.fromObject(picture)
+			else
+				maps[map] = Skin.image(pixels)
+			end
 		end
 		local surface = AssetService:CreateSurfaceAppearanceAsync(maps)
 		surface.EmissiveStrength = GLOW
-		return surface
+		cover.surface = surface
 	end)
 	if not ok then
-		warn("Текстуры не собрались, крашу саму сетку.", result)
+		warn("Покрытие не собралось, оставляю один цвет.", problem)
+		Skin.free(cover.pictures)
+		cover.pictures = {}
 	end
-	return if ok then result else nil, layers.ColorMap
+	if not cover.surface then
+		ok, problem = pcall(function()
+			cover.texture = Skin.image(layers.ColorMap)
+		end)
+		if not ok then
+			warn("Картинка не собралась, крашу саму сетку.", problem)
+		end
+	end
+	return cover
 end
 
 -- Просит у сервера сетки и картинки существа или предмета. Ждёт, пока придут.
@@ -218,17 +282,19 @@ function Skin.fetch(name: string): string
 end
 
 -- Всё для сборки существа с текстурами, по порядку data.meshes. text: ответ Skin.fetch, decode: перевод текста в байты.
+-- Вторым возвращает живые картинки: их надо освободить через Skin.free, когда заготовка не нужна.
 function Skin.open(text: string, data, paint, decode: (string) -> buffer)
 	local pieces = string.split(text, "|") -- сетки по порядку, последними картинки
 	local function open(index: number): buffer
 		return EncodingService:DecompressBuffer(decode(pieces[index]), Enum.CompressionAlgorithm.Zstd)
 	end
-	local surface, pixels = surfaceOf(open(#pieces), data.skin, paint)
-	local forms, side = {}, (data.skin.side or STORED) // 8 * POINTS
+	local cover = coverOf(open(#pieces), data, paint)
+	local pixels, forms = cover.pixels, {}
+	local side = math.sqrt(buffer.len(pixels) / 4)
 	for index, info in data.meshes do
 		local form = Picture.mesh(open(index), info)
-		form.surface = surface
-		if not surface then
+		form.surface, form.texture = cover.surface, cover.texture
+		if not cover.surface and not cover.texture then
 			form.colors = {}
 			for corner, place in form.uvs do
 				local x, y = place.X * side // 1, place.Y * side // 1
@@ -239,7 +305,7 @@ function Skin.open(text: string, data, paint, decode: (string) -> buffer)
 		end
 		forms[index] = form
 	end
-	return forms
+	return forms, cover.pictures
 end
 
 return Skin

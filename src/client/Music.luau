@@ -1,4 +1,5 @@
 -- Музыка: у каждого места и у боя свои треки. Переход плавный, после боя трек места продолжается с той же секунды.
+local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
@@ -6,7 +7,6 @@ local Music = {}
 
 local VOLUME = 0.3
 local FADE = TweenInfo.new(1.6)
-local LOAD_SECONDS = 12 -- не загрузился за это время: берём следующий
 
 -- Лицензионная библиотека Roblox: в играх Roblox она бесплатна, загружать ничего не надо.
 -- shortcut: треки подобраны по названиям из каталогов, на слух не проверены. Послушайте в Studio и замените номера неподходящих.
@@ -26,31 +26,48 @@ local place: string?, battle: string? = nil, nil
 local sounds: { [string]: Sound } = {}
 local current: Sound? = nil
 
+-- Все треки идут через один выравниватель: записи разной громкости, тихие поднимает, громкие прижимает.
+local group = Instance.new("SoundGroup")
+group.Name = "Music"
+local even = Instance.new("CompressorSoundEffect")
+even.Threshold, even.Ratio, even.GainMakeup = -36, 4, 9
+even.Attack, even.Release = 0.3, 2
+even.Parent = group
+group.Parent = SoundService
+
+-- Загружает трек целиком. false: такого нет или его не дают слушать.
+local function load(sound: Sound, id: number): boolean
+	sound.SoundId = `rbxassetid://{id}`
+	local status = nil
+	ContentProvider:PreloadAsync({ sound }, function(_, got)
+		status = got
+	end)
+	return status == Enum.AssetFetchStatus.Success
+end
+
 local function start(name: string): Sound
-	local list = TRACKS[name]
+	local list = table.clone(TRACKS[name])
 	local sound = Instance.new("Sound")
 	sound.Name = name
 	sound.Volume = 0
+	sound.SoundGroup = group
 	sound.Parent = SoundService
-	local index, failed = math.random(#list), 0
+	local index = math.random(#list)
 	local function following()
-		index = index % #list + 1
-		local id = `rbxassetid://{list[index]}`
-		sound.SoundId = id
-		sound:Play()
-		task.delay(LOAD_SECONDS, function()
-			if sound.IsLoaded then
-				failed = 0
-			elseif sound.SoundId == id then
-				failed += 1
-				if failed < #list then -- не играет ни один: остаёмся в тишине
-					following()
+		while #list > 0 do -- незагрузившиеся вычёркиваем, чтобы не ждать их снова
+			index = index % #list + 1
+			if load(sound, list[index]) then
+				if current == sound then
+					sound:Play()
 				end
+				return
 			end
-		end)
+			warn(`Музыка {name}: трек {list[index]} не загрузился`)
+			table.remove(list, index)
+		end
 	end
 	sound.Ended:Connect(following)
-	following()
+	task.spawn(following)
 	sounds[name] = sound
 	return sound
 end
@@ -72,7 +89,11 @@ local function refresh()
 		end)
 	end
 	if wanted then
-		wanted:Resume()
+		if wanted.TimePosition > 0 then
+			wanted:Resume()
+		elseif wanted.IsLoaded then -- загружен заранее. Ещё грузится: заиграет сам
+			wanted:Play()
+		end
 		TweenService:Create(wanted, FADE, { Volume = VOLUME }):Play()
 	end
 end
@@ -91,6 +112,11 @@ end
 function Music.set(enabled: boolean)
 	on = enabled
 	refresh()
+	for name in TRACKS do -- остальные грузим заранее, чтобы бой и новое место не начинались в тишине
+		if on and not sounds[name] then
+			start(name)
+		end
+	end
 end
 
 return Music

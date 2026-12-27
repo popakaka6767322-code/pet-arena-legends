@@ -29,7 +29,7 @@ local function matterOf(plate: string, glow: string, light: string, texture: str
 	}
 end
 local MATTER = {
-	Fire = matterOf("4A3A36", "FF6414", "FFC24A", FIRE, "Rock"),
+	Fire = matterOf("4A3A36", "FF6414", "FF9A30", FIRE, "Rock"),
 	Water = matterOf("4F9CC8", "1FA2FF", "8FE2FF", SPARK, "Spire"),
 	Air = matterOf("C4D6DE", "2CC4B4", "9CF5E4", SMOKE, "Blade"),
 	Earth = matterOf("84705A", "52C93A", "C0F56A", SMOKE, "Rock"),
@@ -82,7 +82,7 @@ local function puff(at: Vector3, matter, count: number, size: number, speed: num
 	local light = Instance.new("PointLight")
 	light.Color = matter.light
 	light.Range = 16
-	light.Brightness = 4
+	light.Brightness = 1.2
 	light.Parent = holder
 	tween(light, 0.5, { Brightness = 0 })
 end
@@ -135,7 +135,7 @@ local function show(kind: string, matter, seconds: number, look: Look, wait: num
 	for index, part in parts do
 		local mesh = info.meshes[index]
 		sizes[index], centers[index] = Vector3.new(table.unpack(mesh.size)), Vector3.new(table.unpack(mesh.center))
-		part.Color = if mesh.glow then matter.color else matter.plate
+		part.Color = if mesh.glow then Creature.neon(matter.color) else matter.plate
 		part.Material = if mesh.glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 		part.CastShadow = false

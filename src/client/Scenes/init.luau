@@ -182,7 +182,8 @@ local function stageOf(actor, target, family: string, missed: boolean?)
 		local light = Instance.new("PointLight")
 		light.Color, light.Range, light.Brightness = color or matter.light:Lerp(matter.color, 0.4), range, 0
 		light.Parent = holder
-		table.insert(s.lamps, { holder = holder, light = light, power = power, from = from, to = to })
+		-- 0.35: в самой игре точечный свет сильнее, чем в просмотре сцен, и выбеливает бойцов
+		table.insert(s.lamps, { holder = holder, light = light, power = power * 0.35, from = from, to = to })
 	end
 	-- Язык пламени, воды или света. lean: наклон наружу, up: во сколько раз выше обычного.
 	function s.flame(at: CFrame, wide: number, up: number, seconds: number, wait: number?, lean: number?)

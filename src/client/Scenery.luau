@@ -278,6 +278,11 @@ local function followMood()
 				TweenService:Create(Lighting, info, look.light):Play()
 				TweenService:Create(air, info, look.air):Play()
 				motes.Enabled = mood ~= nil
+				-- лаву вокруг Огненных гор видно издалека плоской красной полосой, поэтому с других островов она цвета моря
+				Workspace.Terrain:SetMaterialColor(
+					Enum.Material.CrackedLava,
+					if id == "FireMountains" then Color3.fromRGB(255, 110, 36) else Color3.fromRGB(48, 132, 176)
+				)
 				if WINTER then
 					snow.Enabled = id == "Square"
 					whiten(id == "Square")

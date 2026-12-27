@@ -211,23 +211,26 @@ function Ui.click(props, maxSize: number, parent, onClick: (() -> ())?, more: Mo
 			Position = UDim2.new(0, left, 1 - bottom, -2),
 			Size = UDim2.new(1, -left - 6, bottom, -4),
 			Text = extra.note,
-			TextTransparency = if onClick then 0.08 else 0.45,
+			TextTransparency = if onClick then 0.08 else 0.25,
 		}, math.max(10, maxSize - 3), button)
 	end
-	if not onClick then
-		label.TextTransparency = 0.45
+	if not onClick then -- недоступная: тёмная рамка и серые слова. Прозрачной не делаем, на светлом полу слова пропадали
+		label.TextColor3 = Color3.fromRGB(186, 182, 196)
 		if Look.body then
-			body.ImageTransparency, trim.ImageTransparency = 0.45, 0.6
+			trim.ImageTransparency = 0.6
 		end
 	end
 	press(button, function()
 		return button.BackgroundColor3
 	end, function(color)
 		label.Text = button.Text
+		if not onClick then
+			color = color:Lerp(Color3.fromRGB(44, 42, 56), 0.7)
+		end
 		if Look.body then
 			body.ImageColor3 = color
 		else
-			body.BackgroundTransparency, body.BackgroundColor3 = if onClick then 0 else 0.55, color
+			body.BackgroundTransparency, body.BackgroundColor3 = 0, color
 		end
 	end, onClick)
 	button.Parent = parent
@@ -393,10 +396,24 @@ function Ui.portrait(species: string, props, parent, paint: string?, stage: numb
 	view.Parent = parent
 	task.spawn(function()
 		local world = Ui.make("WorldModel", {}, view)
-		local height = Creature.data(species).height * Creature.scale(stage)
 		local camera = Ui.make("Camera", { FieldOfView = 30 }, view)
-		local look = Vector3.new(0, height * 0.52, 0)
-		camera.CFrame = CFrame.lookAt(look + Vector3.new(-0.55, 0.18, -0.85).Unit * height * 2.5, look)
+		local body = Creature.data(species).meshes[1]
+		local half = Vector3.new(table.unpack(body.size)) * Creature.scale(stage) / 2
+		local middle = Vector3.new(table.unpack(body.center)) * Creature.scale(stage)
+		local from = CFrame.lookAt(Vector3.new(-0.55, 0.18, -0.85).Unit, Vector3.zero)
+		local function aim() -- отходит ровно настолько, чтобы существо влезло в окошко целиком
+			local tall = math.tan(math.rad(15))
+			local wide = tall * (if view.AbsoluteSize.Y > 0 then view.AbsoluteSize.X / view.AbsoluteSize.Y else 1)
+			local away = 0
+			for corner = 0, 7 do
+				local sign = Vector3.new(corner % 2, corner // 2 % 2, corner // 4) * 2 - Vector3.one
+				local at = from:VectorToObjectSpace(half * sign)
+				away = math.max(away, at.Z + 0.97 * math.max(math.abs(at.X) / wide, math.abs(at.Y) / tall)) -- углы коробки пустые
+			end
+			camera.CFrame = from.Rotation + middle + from.Position * away
+		end
+		aim()
+		view:GetPropertyChangedSignal("AbsoluteSize"):Connect(aim)
 		view.CurrentCamera = camera
 		local draft: Model?
 		local model = Creature.still(species, CFrame.new(), nil, paint, function(ghost)

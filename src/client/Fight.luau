@@ -359,6 +359,16 @@ local function play(event): boolean
 	return false
 end
 
+-- Собирает пол и декорации арены заранее.
+function Fight.warm(location: string)
+	local theme = THEMES[location] or THEMES.GreenHills
+	Creature.warm("Floor" .. theme[4], theme[5])
+	Creature.warm("Seal" .. theme[4], theme[5])
+	for _, kind in theme[1] do
+		Creature.warm(kind)
+	end
+end
+
 local function buildArena(location: string)
 	local theme = THEMES[location] or THEMES.GreenHills
 	arena = Ui.make("Folder", { Name = "Arena" }, Workspace)
@@ -383,7 +393,7 @@ local function buildArena(location: string)
 		Size = Vector3.one,
 		CFrame = CFrame.new(ARENA + Vector3.new(0, 15, 17)),
 	}, arena)
-	Ui.make("PointLight", { Brightness = 2.2, Range = 45, Color = Color3.fromRGB(255, 240, 222) }, lamp)
+	Ui.make("PointLight", { Brightness = 0.3, Range = 45, Color = Color3.fromRGB(255, 240, 222) }, lamp)
 	local home = arena
 	local function stand(kind: string, at: CFrame, paint: string?)
 		local model = Creature.still(kind, at, nil, paint)
