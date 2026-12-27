@@ -313,18 +313,26 @@ local function stretch(at: CFrame, size: number): CFrame
 	return at + at.Position * (size - 1)
 end
 
+local function enlarge(model: Model, times: number)
+	for _, inside in model:GetDescendants() do
+		if inside:IsA("BasePart") then
+			inside.Size *= times
+			inside.PivotOffset = stretch(inside.PivotOffset, times)
+		elseif inside:IsA("Bone") then
+			inside.CFrame = stretch(inside.CFrame, times)
+		end
+	end
+end
+
 -- Копия заготовки для показа. Пока жива хоть одна, заготовку не выбрасываем.
 local function copy(entry, stage: number?): Model
 	local model = entry.template:Clone()
-	local size = Creature.scale(stage)
-	for _, inside in if stage then model:GetDescendants() else {} do
-		if inside:IsA("BasePart") then
-			inside.Size *= size
-			inside.PivotOffset = stretch(inside.PivotOffset, size)
-		elseif inside:IsA("Bone") then
-			inside.CFrame = stretch(inside.CFrame, size)
-		elseif inside:IsA("SurfaceAppearance") then
-			inside.EmissiveStrength = LOOKS[stage :: number].glow
+	if stage then
+		enlarge(model, Creature.scale(stage))
+		for _, inside in model:GetDescendants() do
+			if inside:IsA("SurfaceAppearance") then
+				inside.EmissiveStrength = LOOKS[stage].glow
+			end
 		end
 	end
 	entry.users += 1
@@ -552,6 +560,9 @@ local function dress(self, entry)
 		self.model:Destroy()
 	end
 	local model = copy(entry, self.stage)
+	if self.size ~= Creature.scale(self.stage) then
+		enlarge(model, self.size)
+	end
 	self.entry, self.model, self.skinned = entry, model, entry.skinned
 	self.parts, self.bones = {}, {}
 	for _, part in model:GetChildren() do
@@ -640,6 +651,12 @@ function Creature.hide(self, hidden: boolean)
 	if self.aura then
 		self.aura.Parent = if hidden then nil else self.parent
 	end
+end
+
+-- Другой размер, пока существо живёт: в пробе trials/wolf волк растёт. Кристаллы пробуждения при этом не растут.
+function Creature.resize(self, size: number)
+	enlarge(self.model, size / self.size)
+	self.size = size
 end
 
 -- Середина тела: сюда летят снаряды и отсюда вылетают заклинания.

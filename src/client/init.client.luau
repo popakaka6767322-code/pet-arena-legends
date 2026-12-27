@@ -987,7 +987,7 @@ for _, prompt in CollectionService:GetTagged("PlayerPrompt") do
 	hideOwnPrompt(prompt)
 end
 CollectionService:GetInstanceAddedSignal("PlayerPrompt"):Connect(hideOwnPrompt)
-Scenery.build()
+Scenery.build("Square")
 task.delay(5, Tome.load) -- чтобы книга-лавка была готова к первому открытию
 if profile then
 	Scenery.setProfile(profile)

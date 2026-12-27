@@ -204,7 +204,7 @@ end)
 
 local function setFrozen(player, frozen: boolean)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if root then
+	if root and not Workspace:GetAttribute("Live") then -- в пробе trials/live игрок бегает по арене
 		root.Anchored = frozen
 	end
 end

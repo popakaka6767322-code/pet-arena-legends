@@ -1,0 +1,215 @@
+{
+  "name": "WolfTrial",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "../src/shared"
+      },
+      "SkinFunction": {
+        "$className": "RemoteFunction"
+      }
+    },
+    "ServerStorage": {
+      "Skins": {
+        "$className": "Folder",
+        "AshWolf": {
+          "$path": "../src/skins/AshWolf"
+        },
+        "GoblinRaider": {
+          "$path": "../src/skins/GoblinRaider"
+        },
+        "KoboldMiner": {
+          "$path": "../src/skins/KoboldMiner"
+        },
+        "ShadowPanther": {
+          "$path": "../src/skins/ShadowPanther"
+        },
+        "Sabertooth": {
+          "$path": "../src/skins/Sabertooth"
+        },
+        "FrostBear": {
+          "$path": "../src/skins/FrostBear"
+        },
+        "Cerberus": {
+          "$path": "../src/skins/Cerberus"
+        },
+        "StormGriffin": {
+          "$path": "../src/skins/StormGriffin"
+        },
+        "RuneRhino": {
+          "$path": "../src/skins/RuneRhino"
+        },
+        "MossBoar": {
+          "$path": "../src/skins/MossBoar"
+        },
+        "Tent": {
+          "$path": "../src/skins/Tent"
+        },
+        "Campfire": {
+          "$path": "../src/skins/Campfire"
+        },
+        "Cart": {
+          "$path": "../src/skins/Cart"
+        },
+        "RuneStone": {
+          "$path": "../src/skins/RuneStone"
+        },
+        "Mushrooms": {
+          "$path": "../src/skins/Mushrooms"
+        },
+        "DeadTree": {
+          "$path": "../src/skins/DeadTree"
+        },
+        "Crag": {
+          "$path": "../src/skins/Crag"
+        },
+        "Ruin": {
+          "$path": "../src/skins/Ruin"
+        },
+        "Lamp": {
+          "$path": "../src/skins/Lamp"
+        },
+        "Rocks": {
+          "$path": "../src/skins/Rocks"
+        },
+        "Oak": {
+          "$path": "../src/skins/Oak"
+        },
+        "Pine": {
+          "$path": "../src/skins/Pine"
+        },
+        "Portal": {
+          "$path": "../src/skins/Portal"
+        },
+        "Bush": {
+          "$path": "../src/skins/Bush"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "server",
+        "World": {
+          "$path": "../src/server/World.luau"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "EnableMouseLockOption": false
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "wolf",
+          "Creature": {
+            "$path": "../src/client/Creature.luau"
+          },
+          "Skin": {
+            "$path": "../src/client/Skin.luau"
+          },
+          "Effects": {
+            "$path": "../src/client/Effects.luau"
+          },
+          "Scenery": {
+            "$path": "../src/client/Scenery.luau"
+          },
+          "Music": {
+            "$path": "../src/client/Music.luau"
+          },
+          "Sfx": {
+            "$path": "../src/client/Sfx.luau"
+          },
+          "Ui": {
+            "$path": "../src/client/Ui.luau"
+          },
+          "Art": {
+            "$path": "../src/client/Art.luau"
+          },
+          "Look": {
+            "$path": "../src/client/Look.luau"
+          },
+          "Stage": {
+            "$path": "common/Stage.luau"
+          },
+          "Screen": {
+            "$path": "common/Screen.luau"
+          },
+          "Rocks": {
+            "$path": "common/Rocks.luau"
+          },
+          "Hero": {
+            "$path": "common/Hero.luau"
+          }
+        }
+      }
+    },
+    "StarterGui": {
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 15.2,
+        "Brightness": 2.6,
+        "Ambient": [
+          0.36,
+          0.38,
+          0.5
+        ],
+        "OutdoorAmbient": [
+          0.5,
+          0.52,
+          0.62
+        ],
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.4,
+        "ShadowSoftness": 0.25
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.28,
+          "Offset": 0.2,
+          "Color": [
+            0.78,
+            0.86,
+            1
+          ],
+          "Decay": [
+            0.55,
+            0.62,
+            0.8
+          ],
+          "Glare": 0.2,
+          "Haze": 1.4
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.6,
+          "Size": 20,
+          "Threshold": 1.4
+        }
+      },
+      "Color": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": 0.12,
+          "Contrast": 0.06
+        }
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      },
+      "$attributes": {
+        "Island": "GreenHills",
+        "Beast": true
+      }
+    }
+  }
+}

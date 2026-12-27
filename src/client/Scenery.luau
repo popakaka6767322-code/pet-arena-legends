@@ -12,7 +12,9 @@ local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Pets = require(ReplicatedStorage.Shared.Pets)
 
-local Scenery = {}
+local Scenery = {
+	models = {}, -- [предмет из Layout.props] = модель
+}
 
 local SINK = 0.25 -- чуть утопить в землю, чтобы не было щели на склоне
 local FLORA = {
@@ -57,7 +59,7 @@ for id in Land.islands do
 	islands[id].Name = id
 end
 
-local function place(id: string, kind: string, at: CFrame, scale: number, tint: string?)
+local function place(id: string, kind: string, at: CFrame, scale: number, tint: string?): Model
 	local snow = if WINTER and id == "Square" and not WARM[kind] then "Snow" else nil
 	local model = Creature.still(kind, at, tint and Color3.fromHex(tint), snow)
 	if scale ~= 1 then
@@ -66,9 +68,10 @@ local function place(id: string, kind: string, at: CFrame, scale: number, tint: 
 		model:PivotTo(at)
 	end
 	model.Parent = islands[id]
+	return model
 end
 
-local function light(id: string, kind: string, at: CFrame, scale: number)
+local function light(model: Model, kind: string, at: CFrame, scale: number)
 	local info = LIGHTS[kind]
 	if not info then
 		return
@@ -91,7 +94,7 @@ local function light(id: string, kind: string, at: CFrame, scale: number)
 		fire.Heat = 8
 		fire.Parent = holder
 	end
-	holder.Parent = islands[id]
+	holder.Parent = model
 end
 
 local function buildFlora(id: string)
@@ -138,8 +141,8 @@ local function dress(id: string, from: Vector3)
 	end)
 	for index, prop in props do
 		local at = CFrame.new(prop.x, prop.y - SINK, prop.z) * CFrame.Angles(0, prop.yaw, 0)
-		place(id, prop.kind, at, prop.scale, prop.tint)
-		light(id, prop.kind, at, prop.scale)
+		Scenery.models[prop] = place(id, prop.kind, at, prop.scale, prop.tint)
+		light(Scenery.models[prop], prop.kind, at, prop.scale)
 		if index % 12 == 0 then
 			task.wait()
 		end
@@ -343,12 +346,14 @@ function Scenery.setProfile(profile)
 	end
 end
 
-function Scenery.build()
-	islands.Square.Parent = folder
+-- id: где игрок появляется
+function Scenery.build(id: string)
+	local island = Land.islands[id]
+	islands[id].Parent = folder
 	folder.Parent = Workspace
 	task.spawn(followMood)
 	buildGates()
-	dress("Square", Vector3.zero) -- игрок появляется там
+	dress(id, Vector3.new(island.x + island.arrival[1], 0, island.z + island.arrival[2]))
 end
 
 RunService.PreRender:Connect(function()

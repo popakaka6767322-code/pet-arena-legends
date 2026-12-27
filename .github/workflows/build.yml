@@ -20,8 +20,13 @@ jobs:
           unzip -q rojo.zip && unzip -q luau.zip
           echo "$PWD" >> "$GITHUB_PATH"
       - run: luau tests/run.luau
-      - run: rojo build -o PetArenaLegends.rbxl
+      - run: for trial in wolf lair live; do luau -O2 tests/trial_$trial.luau || exit 1; done
+      - run: |
+          rojo build -o PetArenaLegends.rbxl
+          rojo build trials/wolf.project.json -o Proba1-Volk.rbxl
+          rojo build trials/lair.project.json -o Proba2-Logovo.rbxl
+          rojo build trials/live.project.json -o Proba3-ZhivoyBoy.rbxl
       - name: Release
         run: |
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Последняя сборка" --notes "Откройте PetArenaLegends.rbxl в Roblox Studio."
-          gh release upload latest PetArenaLegends.rbxl --clobber
+          gh release upload latest PetArenaLegends.rbxl Proba*.rbxl --clobber

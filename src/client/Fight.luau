@@ -16,7 +16,8 @@ local Data = require(ReplicatedStorage.Shared.Data)
 
 local BattleEvent = ReplicatedStorage.BattleEvent
 
-local Fight = { active = false, changed = function() end }
+-- live и view ставит только проба trials/live: бой в реальном времени вместо выбора хода и его камера
+local Fight = { active = false, changed = function() end, live = nil :: any, view = nil :: any }
 
 local ARENA = Vector3.new(0, 1500, 0)
 local GAP = 7 -- от центра арены до бойца
@@ -188,8 +189,9 @@ end
 
 local function moveCamera(dt: number)
 	local camera = Workspace.CurrentCamera
-	if Scenes.view then
-		camera.CFrame, camera.FieldOfView = Scenes.view(dt)
+	local view = Scenes.view or Fight.view
+	if view then
+		camera.CFrame, camera.FieldOfView = view(dt)
 		return
 	end
 	camera.FieldOfView = FIELD
@@ -757,9 +759,28 @@ function Fight.run()
 			exit()
 		else
 			settle()
-			drawActions()
-			waiting = state.turn
-			task.spawn(countdown, state.turn)
+			if Fight.live then
+				Fight.live({
+					state = state,
+					shown = shown,
+					panels = panels,
+					stage = stage,
+					message = message,
+					arena = arena,
+					middle = ARENA,
+					clips = CLIPS,
+					placeOf = placeOf,
+					present = present,
+					setPanel = setPanel,
+					late = function(): boolean -- сервер уже закончил бой сам
+						return #queue > 1
+					end,
+				})
+			else
+				drawActions()
+				waiting = state.turn
+				task.spawn(countdown, state.turn)
+			end
 		end
 		table.remove(queue, 1)
 	end

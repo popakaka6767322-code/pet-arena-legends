@@ -608,6 +608,8 @@ Effects.kit = {
 	wave = wave,
 	crack = crack,
 	bolt = lightning,
+	flare = flare,
+	seal = seal,
 }
 
 -- Собирает детали заранее, чтобы первый удар в бою уже был настоящим.

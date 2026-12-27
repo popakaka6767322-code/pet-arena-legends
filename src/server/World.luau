@@ -75,7 +75,8 @@ local function buildIsland(island)
 	end
 end
 
-local function buildLand()
+-- only: построить один остров, так делают пробы из trials/
+function World.land(only: string?)
 	local terrain = Workspace.Terrain
 	local colors = {
 		Grass = Color3.fromRGB(104, 158, 74),
@@ -101,13 +102,20 @@ local function buildLand()
 	terrain.WaterColor = Color3.fromRGB(48, 132, 176)
 	terrain.WaterTransparency = 0.6
 	terrain.WaterWaveSize = 0.12
-	for _, island in Land.islands do
+	for id, island in Land.islands do
+		if only and id ~= only then
+			continue
+		end
 		-- море вокруг острова до самого горизонта
 		terrain:FillBlock(
 			CFrame.new(island.x, (BOTTOM + Land.water) / 2, island.z),
 			Vector3.new(1200, Land.water - BOTTOM, 1200),
 			(Enum.Material :: any)[(island :: any).sea or "Water"]
 		)
+	end
+	if only then
+		buildIsland(Land.islands[only])
+		return
 	end
 	buildIsland(Land.islands.Square) -- сначала площадь: игроки уже могли появиться
 	for id, island in Land.islands do
@@ -244,7 +252,7 @@ function World.build(handlers)
 	local event = Season.now(os.time())
 	Workspace:SetAttribute("Event", event and event.id)
 
-	buildLand()
+	World.land()
 	buildObstacles()
 
 	if event then
