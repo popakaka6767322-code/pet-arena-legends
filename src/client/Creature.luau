@@ -143,7 +143,9 @@ local function readPlain(info)
 end
 
 local function buildMesh(data, info, paint, form): MeshPart
-	local mesh = AssetService:CreateEditableMesh()
+	local mesh = Skin.claim(function()
+		return AssetService:CreateEditableMesh()
+	end)
 	assert(mesh, "кончилась память под сетки")
 	local center = Vector3.new(table.unpack(info.center))
 	local offsets, boneIds = {}, {}
@@ -243,6 +245,7 @@ local function buildMesh(data, info, paint, form): MeshPart
 		form.surface:Clone().Parent = part
 	elseif form.texture then
 		part.TextureContent = form.texture
+		part.Material = Enum.Material.Sand -- карты блеска тут нет, а гладкий пластик бликует, как мокрый
 	end
 	part.Name = info.name
 	part.Size = Vector3.new(table.unpack(info.size))
@@ -294,7 +297,7 @@ local function buildGhost(data): Model
 	return model
 end
 
-local LANES = 3 -- столько существ собираем сразу: пока Roblox запекает одно, считаем другое. Больше не влезет в память телефона
+local LANES = 3 -- столько существ собираем сразу: пока Roblox запекает одно, считаем другое. Больше не влезет в память: сетка в сборке занимает около 10 МБ
 local building, built, began = 0, 0, os.clock()
 -- [имя и окрас] = заготовка, общая для всех одинаковых существ или предметов
 local library = {}

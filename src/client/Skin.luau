@@ -4,7 +4,6 @@
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Picture = require(ReplicatedStorage.Shared.Picture)
@@ -47,10 +46,25 @@ function Skin.rest()
 end
 local rest = Skin.rest
 
+-- Память под сетки и живые картинки общая. Не хватило: соседняя сборка скоро отдаст свою, поэтому ждём до 5 секунд.
+function Skin.claim(make: () -> any): any
+	local made = make()
+	for _ = 1, 10 do
+		if made then
+			break
+		end
+		task.wait(0.5)
+		made = make()
+	end
+	return made
+end
+
 local function draw(pixels: buffer): EditableImage
 	local side = math.sqrt(buffer.len(pixels) / 4)
 	local size = Vector2.new(side, side)
-	local picture = AssetService:CreateEditableImage({ Size = size })
+	local picture = Skin.claim(function()
+		return AssetService:CreateEditableImage({ Size = size })
+	end)
 	assert(picture, "кончилась память под картинки")
 	picture:WritePixelsBuffer(Vector2.zero, size, pixels)
 	return picture
@@ -203,9 +217,10 @@ local function canMix(): boolean
 	return mixes :: boolean
 end
 
--- Под живые картинки у игрока мало памяти (по отзывам разработчиков, около 32 МБ), в Studio она не ограничена.
--- shortcut: в опубликованной игре картинки существ вдвое мельче, а предметам хватает одного цвета. Уйдёт само, когда Roblox откроет эту бету всем.
-local ROOM = if RunService:IsStudio() then math.huge else 16e6
+-- Память под живые картинки и сетки общая, и в Studio она тоже ограничена: замер в версии 0.751 дал около 84 МБ.
+-- У игроков, по отзывам разработчиков, бывает и 32. Сетка, пока собирается, занимает около 10 МБ, поэтому картинкам отдаём не больше:
+local ROOM = 16e6
+-- shortcut: картинки существ вдвое мельче, а предметам хватает одного цвета. Уйдёт само, когда Roblox откроет эту бету всем.
 local used = 0
 
 -- Освобождает живые картинки заготовки, которую выбросили.
@@ -221,9 +236,8 @@ end
 local function coverOf(data: buffer, body, paint)
 	local info = body.skin
 	local live = not canMix()
-	local tight = live and ROOM < math.huge
-	local full = not tight or (body.walk ~= nil and used < ROOM)
-	local points = if tight and full then 4 else POINTS
+	local full = not live or (body.walk ~= nil and used < ROOM)
+	local points = if live and full then 4 else POINTS
 	local layers: { [string]: buffer }, at, stored = {}, 0, info.side or STORED
 	for _, map in { "EmissiveMask", "RoughnessMap", if info.metal then "MetalnessMap" else nil } do
 		layers[map], at = Picture.decode(data, at, stored // 4, points, GRAY, rest)
