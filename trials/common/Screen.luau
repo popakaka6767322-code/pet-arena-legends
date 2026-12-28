@@ -98,10 +98,10 @@ end
 
 -- Кнопки умений справа внизу. info: { name, icon, key, size, x, y, label, parent } x и y от правого нижнего угла до середины
 -- кнопки, label: подпись под кнопкой вместо клавиши.
--- Возвращает show(доля перезарядки, запрет) и таблицу held: какие кнопки сейчас прижаты пальцем.
+-- Возвращает show(доля перезарядки, запрет, другой значок) и таблицу held: какие кнопки сейчас прижаты пальцем.
 Screen.held = {} :: { [string]: boolean }
 Screen.pressed = {} :: { [string]: number } -- когда нажали последний раз
-function Screen.button(info): (number, string?) -> ()
+function Screen.button(info): (number, string?, string?) -> ()
 	local button = Ui.click({
 		AnchorPoint = Vector2.one / 2,
 		Position = UDim2.new(1, -info.x, 1, -info.y),
@@ -130,8 +130,16 @@ function Screen.button(info): (number, string?) -> ()
 			Screen.held[info.name] = false
 		end
 	end)
-	return function(wait: number, locked: string?)
-		cover.Size = UDim2.new(1, -10, if locked then 1 else math.clamp(wait, 0, 1), if locked then -10 else 0)
+	local icon, face = info.icon, button:FindFirstChild(info.icon)
+	return function(wait: number, locked: string?, other: string?)
+		if other and other ~= icon then
+			icon = other
+			local new = Ui.icon(other, {}, nil)
+			face.ImageRectOffset = new.ImageRectOffset
+			new:Destroy()
+		end
+		local part = if locked then 1 else math.clamp(wait, 0, 1)
+		cover.Size = UDim2.new(1, -10, part, -10 * part)
 		lock.Visible = locked ~= nil
 		words.Text = locked or info.label or (if Screen.touch then "" else info.key)
 	end

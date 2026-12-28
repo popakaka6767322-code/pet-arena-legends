@@ -16,6 +16,12 @@
         "AshWolf": {
           "$path": "../src/skins/AshWolf"
         },
+        "StoneGolem": {
+          "$path": "../src/skins/StoneGolem"
+        },
+        "RiverDrake": {
+          "$path": "../src/skins/RiverDrake"
+        },
         "GoblinRaider": {
           "$path": "../src/skins/GoblinRaider"
         },

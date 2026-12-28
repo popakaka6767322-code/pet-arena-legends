@@ -135,7 +135,7 @@ function Stage.walk(body, speed: number)
 	local size = creature.size
 	local clip = if speed < 1.5 then "Idle" elseif speed < data.walk * size * 2 then "Walk" else "Run"
 	creature:play(clip)
-	creature.speed = if clip == "Idle" then 1 else math.clamp(speed / size / (if clip == "Walk" then data.walk else data.run), 0.6, 1.9)
+	creature.speed = if clip == "Idle" then 1 else math.clamp(speed / size / (if clip == "Walk" then data.walk else data.run), 0.6, 2.6)
 end
 
 -- Кусок движения от from до to секунд, растянутый на seconds.
@@ -296,13 +296,13 @@ function Stage.flame(at: Vector3, matter, wide: number, tall: number, seconds: n
 	end, wait)
 end
 
--- Струя огня из пасти, зовётся много раз подряд.
-function Stage.jet(body, matter, reach: number)
+-- Струя из пасти, зовётся много раз подряд. kind: из какой детали.
+function Stage.jet(body, matter, reach: number, kind: string?)
 	local creature = body.creature
 	local mouth = creature.cframe * CFrame.new(0, creature:height() * 0.6, -creature:front() * 0.9)
 	local way = mouth * CFrame.Angles((math.random() - 0.6) * 0.22, (math.random() - 0.5) * 0.75, 0) * CFrame.Angles(-math.pi / 2, math.random() * 6, 0)
 	local size = creature.size
-	kit.show("Flame", if math.random() < 0.6 then matter else kit.bright(matter), 0.42, function(t)
+	kit.show(kind or "Flame", if math.random() < 0.6 then matter else kit.bright(matter), 0.42, function(t)
 		local wide = size * (0.25 + 1.1 * t)
 		return way * CFrame.new(0, reach * 0.72 * kit.out(t), 0), Vector3.new(wide, size * (0.5 + 0.5 * t), wide), t * t
 	end)

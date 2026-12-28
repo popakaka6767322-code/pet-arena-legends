@@ -1,4 +1,4 @@
--- Проба «Лавовый волк»: игрок сам и есть волк. Здесь камера, управление и ход игры.
+-- Проба «Ты сам чудовище»: игрок сам и есть волк, голем или дрейк. Здесь камера, управление и ход игры.
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
@@ -17,6 +17,7 @@ local Music = require(script.Music)
 local Rocks = require(script.Rocks)
 local Scenery = require(script.Scenery)
 local Screen = require(script.Screen)
+local Sfx = require(script.Sfx)
 local Show = require(script.Show)
 local Stage = require(script.Stage)
 local Ui = require(script.Ui)
@@ -34,19 +35,23 @@ local function dry(x: number, z: number): boolean
 end
 
 local rocks = Rocks(Layout, "GreenHills") -- одни на все попытки: что сломано, то сломано
-local world = Hunt.new(dry, rocks, HOME, LAIR)
+local world = Hunt.new(dry, rocks, HOME, LAIR, "AshWolf")
 local playing = false
 
 -- Экран
 
 local health, healthText = Screen.bar(1, Color3.fromRGB(206, 58, 44))
 local growth, growthText = Screen.bar(2, Color3.fromRGB(240, 140, 40))
+local rage, rageText = Screen.bar(3, Color3.fromRGB(150, 84, 230))
 local touch = Screen.touch
 local BUTTONS = {
-	{ name = "bite", icon = "claw", key = "ЛКМ", size = 88, x = 62, y = 66, color = Ui.red },
-	{ name = "dash", icon = "arrow", key = "Пробел", size = 64, x = 148, y = 50 },
-	{ name = "breath", icon = "Fire", key = "Q", size = 64, x = 136, y = 126 },
-	{ name = "leap", icon = "up", key = "E", size = 64, x = 58, y = 152 },
+	{ name = "bite", icon = "claw", key = "ЛКМ", size = 88, x = 62, y = 64, color = Ui.red },
+	{ name = "heavy", icon = "swords", key = "ПКМ", size = 62, x = 144, y = 44, color = Ui.red },
+	{ name = "dash", icon = "arrow", key = "Shift", size = 62, x = 140, y = 114 },
+	{ name = "jump", icon = "up", key = "Пробел", size = 62, x = 66, y = 146 },
+	{ name = "first", icon = "Fire", key = "Q", size = 62, x = 214, y = 44 },
+	{ name = "second", icon = "star", key = "E", size = 62, x = 211, y = 115 },
+	{ name = "best", icon = "skull", key = "R", size = 68, x = 226, y = 190, color = Color3.fromRGB(96, 52, 160) },
 }
 local draw = {}
 for _, info in BUTTONS do
@@ -54,16 +59,53 @@ for _, info in BUTTONS do
 end
 Screen.keys({
 	[Enum.UserInputType.MouseButton1] = "bite",
-	[Enum.UserInputType.MouseButton2] = "dash",
-	[Enum.KeyCode.Space] = "dash",
+	[Enum.UserInputType.MouseButton2] = "heavy",
+	[Enum.KeyCode.Space] = "jump",
 	[Enum.KeyCode.LeftShift] = "dash",
-	[Enum.KeyCode.Q] = "breath",
-	[Enum.KeyCode.E] = "leap",
+	[Enum.KeyCode.Q] = "first",
+	[Enum.KeyCode.E] = "second",
+	[Enum.KeyCode.R] = "best",
+	[Enum.KeyCode.Tab] = "swap",
 	[Enum.KeyCode.ButtonR2] = "bite",
-	[Enum.KeyCode.ButtonA] = "dash",
-	[Enum.KeyCode.ButtonX] = "breath",
-	[Enum.KeyCode.ButtonY] = "leap",
+	[Enum.KeyCode.ButtonL2] = "heavy",
+	[Enum.KeyCode.ButtonA] = "jump",
+	[Enum.KeyCode.ButtonB] = "dash",
+	[Enum.KeyCode.ButtonX] = "first",
+	[Enum.KeyCode.ButtonY] = "second",
+	[Enum.KeyCode.ButtonL1] = "best",
+	[Enum.KeyCode.ButtonSelect] = "swap",
 })
+local swap = Ui.click({ Position = UDim2.fromOffset(8, 62), Size = UDim2.fromOffset(150, 38), BackgroundColor3 = Ui.button, Text = if touch then "Сменить" else "Tab: сменить", Visible = false }, 15, Ui.gui, function()
+	Screen.pressed.swap = os.clock()
+end, { icon = "claw" })
+
+-- Окно с тремя чудовищами. Возвращает выбранное.
+local ABOUT = {
+	AshWolf = { "Быстрый. Бьёт сериями", "и поджигает", "Подходит вплотную" },
+	StoneGolem = { "Медленный и крепкий.", "Бросает валуны", "Тяжело приземляется" },
+	RiverDrake = { "Стреляет издалека", "и замедляет льдом", "Вблизи уязвим" },
+}
+local function choose(title: string): string
+	Screen.open = true
+	local page = Ui.window(UDim2.new(0.86, 0, 0, 322), Ui.gui, title)
+	local panel = page.Parent :: Frame
+	panel.ZIndex = 9
+	local answer = Instance.new("BindableEvent")
+	for index, hero in Hunt.order do
+		local card = Ui.tile({ Position = UDim2.new((index - 1) / 3, 4, 0, 0), Size = UDim2.new(1 / 3, -8, 1, 0) }, page, function()
+			answer:Fire(hero)
+		end)
+		Ui.portrait(hero, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.new(1, -16, 1, -112) }, card)
+		Ui.text({ Position = UDim2.new(0, 6, 1, -104), Size = UDim2.new(1, -12, 0, 24), Text = Hunt.heroes[hero].name, TextColor3 = Ui.gold }, 19, card)
+		for row, line in ABOUT[hero] do
+			Ui.text({ Position = UDim2.new(0, 8, 1, -100 + row * 21), Size = UDim2.new(1, -16, 0, 20), Text = line, TextColor3 = if row == 3 then Color3.fromRGB(176, 182, 214) else Ui.white }, 15, card)
+		end
+	end
+	local chosen = answer.Event:Wait()
+	panel:Destroy()
+	Screen.open = false
+	return chosen
+end
 
 -- Стрелка вокруг середины экрана показывает, где ближайшая добыча, когда рядом никого.
 local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, Ui.gui)
@@ -85,13 +127,11 @@ local function goal(): string
 	elseif world.boss then
 		return "Древний вепрь проснулся! Он на поляне, где стоят камни"
 	elseif world.kills == 0 then
-		return "Догоните добычу и укусите"
+		return if world.you.species == "RiverDrake" then "Стреляйте в добычу издалека" else "Догоните добычу и ударьте"
 	elseif you.level < 2 then
 		return "Съедайте угли, чтобы вырасти"
-	elseif you.level < Hunt.UNLOCK.breath then
-		return `На размере {Hunt.UNLOCK.breath} откроется Дыхание углей`
-	elseif you.level < Hunt.UNLOCK.leap then
-		return `На размере {Hunt.UNLOCK.leap} откроется Прыжок вулкана`
+	elseif you.level < Hunt.UNLOCK.second then
+		return `На размере {Hunt.UNLOCK.second} откроется {Hunt.heroes[you.species].second.name}`
 	end
 	return `На размере {Hunt.BOSS_AT} проснётся Древний вепрь. Вы {place()}-й на острове`
 end
@@ -116,7 +156,7 @@ end
 
 -- Камера: своя, чтобы крутилась мышью без зажатой кнопки и отъезжала, когда волк растёт
 
-local yaw, pitch = 0, -0.24
+local yaw, pitch = 0, -0.3
 local zoom, field, focus = 1, 70, nil :: Vector3?
 
 local function turn(dx: number, dy: number)
@@ -191,22 +231,23 @@ end
 
 local function film(dt: number)
 	local you, body = world.you, Show.body(world.you)
-	local size = body.creature.size
-	local target = body.creature.cframe.Position + Vector3.yAxis * (1.2 + 4.4 * size - you.y * 0.6)
+	local size = Hunt.sizeOf(you)
+	local target = body.creature.cframe.Position + Vector3.yAxis * (1.2 + 4.4 * size - you.y * 0.4)
 	focus = if focus then focus:Lerp(target, math.min(1, dt * 16)) else target
 	local speed = math.sqrt(you.vx ^ 2 + you.vz ^ 2)
 	local wide = 70 + 10 * math.clamp(speed / Hunt.speed(you.level) - 0.4, 0, 1.2)
 	field += (wide - field) * math.min(1, dt * 7)
 	local camera = Workspace.CurrentCamera
 	local look = CFrame.new(focus :: Vector3) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
-	local back = look * CFrame.new(0, 0, (5.5 + 10 * size) * zoom)
+	local side = 0.6 + 2.2 * size -- из-за плеча: чудовище не закрывает собой цель
+	local back = look * CFrame.new(side, 0, (5.5 + 10 * size) * zoom)
 	local floor = Land.height(back.X, back.Z) + 1.6
 	if back.Y < floor then
 		back += Vector3.yAxis * (floor - back.Y)
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = field
-	camera.CFrame = CFrame.lookAt(back.Position, focus :: Vector3) * CFrame.new(Effects.shakeOffset(dt))
+	camera.CFrame = CFrame.lookAt(back.Position, look * Vector3.new(side, 0, 0)) * CFrame.new(Effects.shakeOffset(dt))
 	clearView(back.Position, target)
 end
 
@@ -245,17 +286,23 @@ local function read()
 		mz = go.Z,
 		ax = aim.X,
 		az = aim.Z,
+		auto = touch,
 		bite = Screen.wants("bite", true),
+		heavy = Screen.wants("heavy"),
 		dash = Screen.wants("dash"),
-		breath = Screen.wants("breath"),
-		leap = Screen.wants("leap"),
+		jump = Screen.wants("jump"),
+		first = Screen.wants("first"),
+		second = Screen.wants("second"),
+		best = Screen.wants("best"),
 	}
 end
 
 local NEWS = {
-	breath = { "Дыхание углей", if touch then "Новая кнопка с огнём: поджигает всех перед вами" else "Клавиша Q: поджигает всех перед вами" },
-	leap = { "Прыжок вулкана", if touch then "Новая кнопка со стрелкой вверх: бьёт всех вокруг" else "Клавиша E: бьёт всех вокруг места, куда упадёте" },
+	AshWolf = { first = "поджигает всех перед вами", second = "бьёт всех вокруг места, куда упадёте" },
+	StoneGolem = { first = "летит в цель и бьёт всех рядом с ней", second = "оглушает всех вокруг" },
+	RiverDrake = { first = "отталкивает и замедляет всех перед вами", second = "стягивает врагов в одно место" },
 }
+local ready, taught = false, false -- про полную шкалу уже сказали: крупно только в первый раз
 
 local function tell(event)
 	local you = world.you
@@ -263,8 +310,9 @@ local function tell(event)
 		local note = if you.level == 2 then "Чем вы крупнее, тем сильнее и быстрее" else "Мелкие деревья и камни теперь ломаются"
 		note = if you.level == 2 or you.level == 5 then note else ""
 		for name, level in Hunt.UNLOCK do
-			if level == you.level and NEWS[name] and you.level > world.best then
-				Screen.say(NEWS[name][1], NEWS[name][2])
+			if level == you.level and you.level > world.best then
+				local key = if name == "first" then "Q" else "E"
+				Screen.say(Hunt.heroes[you.species][name].name, `{if touch then "Новая кнопка" else `Клавиша {key}`}: {NEWS[you.species][name]}`)
 				return
 			end
 		end
@@ -291,9 +339,18 @@ local function finish()
 		`Добыто: {world.kills}. Поражений: {world.deaths}. Размер: {world.you.level}`,
 	}, { { "Ещё раз" }, { "Бегать дальше", Ui.button } })
 	if answer == 1 then
+		local hero = choose("Кем теперь?")
 		Show.clear()
-		world = Hunt.new(dry, rocks, HOME, LAIR)
+		world = Hunt.new(dry, rocks, HOME, LAIR, hero)
 		yaw, focus = 0, nil
+	end
+end
+
+local function change()
+	local hero = choose("Кем продолжить охоту?")
+	if hero ~= world.you.species and not world.you.dead then
+		Hunt.swap(world, hero)
+		Show.swap(world)
 	end
 end
 
@@ -302,8 +359,15 @@ local function frame(dt: number)
 	local free = Screen.open or GuiService.MenuIsOpen or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
 	UserInputService.MouseBehavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
 	turn(stick.X * dt * 2.8, -stick.Y * dt * 1.8)
+	local target = nil
+	if playing and not Screen.open and Screen.wants("swap") and not world.you.dead then
+		Screen.pressed.swap = nil
+		task.spawn(change)
+	end
 	if playing and not Screen.open then
-		for _, event in Hunt.step(world, Stage.time(dt), read()) do
+		local input = read()
+		target = Hunt.target(world, input)
+		for _, event in Hunt.step(world, Stage.time(dt), input) do
 			Show.event(world, event)
 			tell(event)
 			if event.kind == "win" then
@@ -311,7 +375,7 @@ local function frame(dt: number)
 			end
 		end
 	end
-	Show.update(world, dt)
+	Show.update(world, dt, target)
 	film(dt)
 
 	local you = world.you
@@ -319,9 +383,21 @@ local function frame(dt: number)
 	healthText.Text = `{math.ceil(if you.dead then 0 else you.hp)} / {math.ceil(you.max)}`
 	growth.Size = UDim2.fromScale(math.clamp(you.food / Hunt.need(you.level), 0, 1), 1)
 	growthText.Text = `Размер {you.level}`
+	local full = you.rage >= 1
+	rage.Size = UDim2.fromScale(you.rage, 1)
+	rageText.Text = if not full then "Ультимейт" elseif touch then "Ультимейт готов!" else "Ультимейт готов: R"
+	if full and not ready then
+		Sfx.play("good", 1.2)
+		if not taught then
+			taught = true
+			Screen.say(Hunt.heroes[you.species].best.name, if touch then "Ультимейт готов: кнопка с черепом" else "Ультимейт готов: клавиша R")
+		end
+	end
+	ready = full
 	for _, info in BUTTONS do
-		local need = Hunt.UNLOCK[info.name]
-		draw[info.name](you.cools[info.name] / Hunt.COOL[info.name], if you.level < need then `размер {need}` else nil)
+		local need, move = Hunt.UNLOCK[info.name] or 1, Hunt.heroes[you.species][info.name]
+		local wait = if info.name == "best" then 1 - you.rage elseif info.name == "bite" or info.name == "jump" then 0 else you.cools[info.name] / move.cool
+		draw[info.name](wait, if you.level < need then `размер {need}` else nil, move and move.icon)
 	end
 	drawn += dt
 	if drawn > 0.4 then
@@ -356,27 +432,34 @@ local function frame(dt: number)
 end
 
 Effects.ready()
-Creature.warm("AshWolf")
-for _, kind in { "Flame", "Crater" } do
+for _, hero in Hunt.order do
+	task.spawn(Creature.warm, hero)
+end
+for _, kind in { "Flame", "Crater", "Fist", "Icicle", "Wave", "Jet", "Pool" } do
 	Creature.pieces("Fx" .. kind)
 end
 table.clear(Layout.portals) -- в пробе некуда переходить
 task.spawn(Scenery.build, "GreenHills")
 RunService:BindToRenderStep("Hunt", Enum.RenderPriority.Camera.Value - 1, frame)
 
-Screen.ask("Вы лавовый волк", if touch
+Hunt.swap(world, choose("Кем вы будете?"))
+Show.swap(world)
+Screen.ask(Hunt.heroes[world.you.species].name, if touch
 	then {
-		"Левая сторона экрана: бег. Правая: повернуть камеру",
-		"Кусайте добычу, ешьте угли и растите",
-		"Красное на земле: сюда сейчас ударят. Уходите рывком",
-		"Станьте самым крупным и одолейте Древнего вепря",
+		"Слева на экране: бег. Справа: камера",
+		"Большая кнопка: удар. Мечи: тяжёлый удар",
+		"Красный след: рывок. Оранжевый: прыжок",
+		"Ешьте угли. В бою копится ультимейт",
+		"Растите и одолейте Древнего вепря",
 	}
 	else {
-		"WASD: бег. Мышь: камера. Левая кнопка: укус, можно держать",
-		"Пробел: рывок. Красное на земле: сюда сейчас ударят, уходите",
-		"Кусайте добычу, ешьте угли и растите",
-		"Станьте самым крупным и одолейте Древнего вепря",
+		"WASD: бег. Мышь: камера. Пробел: прыжок. Shift: рывок",
+		"Левая кнопка мыши: удар. Правая: тяжёлый удар",
+		"Красный след: рывок. Оранжевый: прыжок",
+		"Q и E: способности. R: ультимейт, он копится в бою",
+		"Ешьте угли, растите и одолейте Древнего вепря",
 	}, { { "Охотиться" } })
 playing = true
 Screen.start()
+swap.Visible = true
 Music.set(true)

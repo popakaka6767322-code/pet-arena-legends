@@ -53,11 +53,11 @@
 
 | Проба | Что делать | Управление |
 |---|---|---|
-| [1. Ты сам чудовище](https://github.com/popakaka6767322-code/pet-arena-legends/releases/download/latest/Proba1-Volk.rbxl) | Вы лавовый волк: охотьтесь, ешьте угли, растите, победите Древнего вепря. Партия около 6 минут | WASD и мышь, левая кнопка укус, пробел рывок, Q огненное дыхание, E прыжок |
+| [1. Ты сам чудовище](https://github.com/popakaka6767322-code/pet-arena-legends/releases/download/latest/Proba1-Volk.rbxl) | Выберите лавового волка, каменного голема или речного дрейка: охотьтесь, ешьте угли, растите, победите Древнего вепря. Партия около 6 минут | WASD и мышь, левая кнопка удар, правая тяжёлый удар, пробел прыжок, Shift рывок, Q и E способности, R ультимейт, Tab сменить существо |
 | [2. Логово](https://github.com/popakaka6767322-code/pet-arena-legends/releases/download/latest/Proba2-Logovo.rbxl) | Оглушайте чудовищ, несите к себе, воруйте у соседей, первым накопите 25 000 золота. Партия около 6 минут | WASD, левая кнопка дубинка, Q рывок, правая кнопка поворачивает камеру |
 | [3. Живой бой](https://github.com/popakaka6767322-code/pet-arena-legends/releases/download/latest/Proba3-ZhivoyBoy.rbxl) | Нынешняя игра целиком, но в бою вы сами бегаете по арене. Выберите бойца, поговорите с наставником, идите в портал | WASD, 1–3 удары, R особый удар, E «Назад!», Q рывок, F ловушка, 4 и 5 смена бойца |
 
-Код в папке `trials`, правила каждой пробы проверяет свой робот: `luau -O2 tests/trial_wolf.luau`, `trial_lair.luau`, `trial_live.luau`. Соперники в пробах управляются компьютером. Сборка: `rojo build trials/wolf.project.json -o Proba1-Volk.rbxl`.
+Код в папке `trials`, правила каждой пробы проверяет свой робот: `luau -O2 tests/trial_wolf.luau`, `trial_lair.luau`, `trial_live.luau`. Соперники в пробах управляются компьютером. Существа первой пробы и все их удары описаны одной таблицей `Hunt.heroes` в `trials/wolf/Hunt.luau`: чтобы добавить нового, допишите туда строку, в `MOVES` и `JUMPS` файла `Show.luau` его движения, в `ABOUT` файла `init.client.luau` описание. Сборка: `rojo build trials/wolf.project.json -o Proba1-Volk.rbxl`.
 
 ## Где что лежит
 

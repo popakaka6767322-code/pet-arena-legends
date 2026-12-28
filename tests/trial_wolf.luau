@@ -1,6 +1,6 @@
--- Проба «Лавовый волк»: робот играет много партий на настоящем острове и меряет темп охоты.
--- luau -O2 tests/trial_wolf.luau               проверка, 3 партии
--- luau -O2 tests/trial_wolf.luau -a 1 15 show  подробный замер партий с 1 по 15
+-- Проба «Ты сам чудовище»: робот играет партии за каждого из трёх на настоящем острове и меряет темп охоты.
+-- luau -O2 tests/trial_wolf.luau                          проверка, по 3 партии за каждого
+-- luau -O2 tests/trial_wolf.luau -a 1 15 show StoneGolem  подробный замер партий с 1 по 15 за голема
 local Hunt = require("../trials/wolf/Hunt")
 local Rocks = require("../trials/common/Rocks")
 local Land = require("../src/shared/Land")
@@ -9,6 +9,7 @@ local Layout = require("../src/shared/Layout")
 local args = { ... }
 local FROM, TO, SHOW = tonumber(args[1]) or 1, tonumber(args[2]) or 3, args[3] == "show"
 local GAMES = TO - FROM + 1
+local HEROES = if args[4] then { args[4] } else Hunt.order
 local ISLAND = Land.islands.GreenHills
 local LAIR = { ISLAND.x + ISLAND.arena[1], ISLAND.z + ISLAND.arena[2] }
 local HOME = { ISLAND.x + ISLAND.arrival[1], ISLAND.z + ISLAND.arrival[2] }
@@ -44,8 +45,12 @@ local function brain(world, skill: number)
 					seen, react = act, if math.random() < skill then 0.2 + math.random() * 0.25 else math.huge
 				end
 				if act.time > react then
+					if act.way.low and you.y == 0 and act.time < act.long - 0.15 then -- ждёт удобного мига для прыжка
+						continue
+					end
 					input.mx, input.mz = -act.zone.dz, act.zone.dx
-					input.dash = true
+					input.jump = act.way.low
+					input.dash = not act.way.low
 					return input
 				end
 			end
@@ -73,10 +78,16 @@ local function brain(world, skill: number)
 			input.mx, input.mz, input.ax, input.az = dx, dz, dx, dz
 			if best.species then
 				local size = Hunt.sizeOf(you)
-				input.bite = away < 6 + 7 * size
+				local shoots = Hunt.heroes[you.species].bite[1].way == "shot"
+				input.bite = away < (if shoots then 20 + 7 * size else 6 + 7 * size)
 				if best.kind ~= "prey" then
-					input.breath = away < 6 + 6 * size
-					input.leap = away < 12 + 8 * size
+					input.first = away < 6 + 6 * size
+					input.second = away < 10 + 7 * size
+					input.best = away < 6 + 6 * size
+					input.heavy = away < 5 + 6 * size and (skill > 0.7 or best.act == nil or best.act.name ~= "wind")
+					if shoots and away < 10 + 6 * size then -- держится на расстоянии, но бьёт
+						input.mx, input.mz = -dx * 0.8 - dz * 0.6, -dz * 0.8 + dx * 0.6
+					end
 				end
 			end
 		end
@@ -84,10 +95,10 @@ local function brain(world, skill: number)
 	end
 end
 
-local function play(skill: number)
-	local world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR)
+local function play(hero: string, skill: number)
+	local world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR, hero)
 	local think = brain(world, skill)
-	local log = { levels = { 0 }, first = nil, idle = 0, rivals = 0, dodges = 0, smashed = 0, worst = 0, winds = 0, fight = 0, boss = nil :: number? }
+	local log = { levels = { 0 }, first = nil, idle = 0, rivals = 0, dodges = 0, smashed = 0, worst = 0, winds = 0, fight = 0, broken = 0, used = {} :: { [string]: number }, boss = nil :: number? }
 	local quiet = 0
 	while world.time < 900 and not world.won do
 		quiet += DT
@@ -103,6 +114,10 @@ local function play(skill: number)
 				log.dodges += 1
 			elseif event.kind == "smash" then
 				log.smashed += 1
+			elseif event.kind == "stagger" then
+				log.broken += 1
+			elseif event.kind == "skill" then
+				log.used[event.use] = (log.used[event.use] or 0) + 1
 			end
 			if event.kind == "wind" and event.target == world.you then
 				log.winds += 1
@@ -125,6 +140,8 @@ local function play(skill: number)
 			assert(beast.hp > 0 and beast.hp <= beast.max + 1e-6, "здоровье вне границ")
 		end
 		assert(#world.beasts < 45, "зверей становится всё больше")
+		assert(#world.shots < 20 and #world.pools < 4, "снаряды не исчезают")
+		assert(world.you.rage >= 0 and world.you.rage <= 1, "шкала ультимейта вне границ")
 	end
 	return world, log
 end
@@ -133,26 +150,34 @@ local function clock(seconds: number?): string
 	return if seconds then string.format("%d:%02d", seconds // 60, seconds % 60) else "нет"
 end
 
-local won, times = 0, {}
-for game = FROM, TO do
-	math.randomseed(game)
-	local skill = ({ 0.35, 0.6, 0.85 })[game % 3 + 1]
-	local world, log = play(skill)
-	if world.won then
-		won += 1
-		table.insert(times, world.won)
-	end
-	assert(log.first and log.first < 25, "первая добыча далеко")
-	if SHOW then
-		local marks = {}
-		for level = 2, 12 do
-			table.insert(marks, clock(log.levels[level]))
+for _, hero in HEROES do
+	local won, times, name = 0, {}, Hunt.heroes[hero].name
+	for game = FROM, TO do
+		math.randomseed(game)
+		local skill = ({ 0.35, 0.6, 0.85 })[game % 3 + 1]
+		local world, log = play(hero, skill)
+		if world.won then
+			won += 1
+			table.insert(times, world.won)
 		end
-		print(
-			`сноровка {skill}: победа {clock(world.won)}, размер {world.best}, смертей {world.deaths}, добыто {world.kills}, соперников {log.rivals}, уворотов {log.dodges}, сломано {log.smashed}, первая добыча {clock(log.first)}, без драки {math.floor(log.idle)} с, самая долгая пауза {math.floor(log.worst)} с, замахов на игрока {log.winds}, в драках с крупными {math.floor(log.fight)} с, вепрь проснулся {clock(log.boss)}\n   рост: {table.concat(marks, " ")}`
-		)
+		assert(log.first and log.first < 25, "первая добыча далеко")
+		for _, use in { "bite", "heavy", "first", "second", "best" } do
+			assert(log.used[use], `{name}: ни разу не пригодился приём {use}`)
+		end
+		if SHOW then
+			local marks, uses = {}, {}
+			for level = 2, 12 do
+				table.insert(marks, clock(log.levels[level]))
+			end
+			for use, count in log.used do
+				table.insert(uses, `{use} {count}`)
+			end
+			print(
+				`{name}, сноровка {skill}: победа {clock(world.won)}, размер {world.best}, смертей {world.deaths}, добыто {world.kills}, соперников {log.rivals}, уворотов {log.dodges}, сбито {log.broken}, сломано {log.smashed}, первая добыча {clock(log.first)}, без драки {math.floor(log.idle)} с, самая долгая пауза {math.floor(log.worst)} с, замахов на игрока {log.winds}, в драках с крупными {math.floor(log.fight)} с, вепрь проснулся {clock(log.boss)}\n   рост: {table.concat(marks, " ")}\n   приёмы: {table.concat(uses, ", ")}`
+			)
+		end
 	end
+	table.sort(times)
+	print(`{name}: охота в порядке. Робот победил вепря в {won} партиях из {GAMES}, обычно на {clock(times[(#times + 1) // 2])}`)
+	assert(won >= GAMES * 0.5, "робот слишком редко доходит до победы")
 end
-table.sort(times)
-print(`Охота в порядке. Робот победил вепря в {won} партиях из {GAMES}, обычно на {clock(times[(#times + 1) // 2])}`)
-assert(won >= GAMES * 0.5, "робот слишком редко доходит до победы")
