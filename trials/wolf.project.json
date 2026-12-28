@@ -171,7 +171,14 @@
         ],
         "EnvironmentDiffuseScale": 0.6,
         "EnvironmentSpecularScale": 0.4,
-        "ShadowSoftness": 0.25
+        "ShadowSoftness": 0.25,
+        "Technology": "Voxel"
+      },
+      "Tone": {
+        "$className": "ColorGradingEffect",
+        "$properties": {
+          "TonemapperPreset": "Retro"
+        }
       },
       "Atmosphere": {
         "$className": "Atmosphere",
