@@ -125,10 +125,10 @@ local function girth(beast): number
 	return 2.1 * sizeOf(beast) * (if beast.kind == "prey" then 0.6 else 1)
 end
 
-local RIVALS = {
-	{ "ShadowPanther", "Ночная Тень", 1 },
+local RIVALS = { -- she: женское имя, для слов вроде «повержена»
+	{ "ShadowPanther", "Ночная Тень", 1, she = true },
 	{ "Sabertooth", "Клык", 2 },
-	{ "StormGriffin", "Гроза", 2 },
+	{ "StormGriffin", "Гроза", 2, she = true },
 	{ "Cerberus", "Триголов", 3 },
 	{ "FrostBear", "Ледолом", 4 },
 	{ "RuneRhino", "Таран", 5 },

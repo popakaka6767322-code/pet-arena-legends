@@ -2,6 +2,7 @@
 -- Правила каждой пробы лежат у неё самой, здесь только картинка.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Creature = require(script.Parent.Creature)
@@ -45,6 +46,7 @@ end
 -- Время
 
 local pause, slow = 0, 0
+local lost = 0 -- на сколько секунд игра отстала от настоящих часов из-за замираний и замедлений
 
 -- Замирание на сильном ударе.
 function Stage.stop(seconds: number)
@@ -55,10 +57,33 @@ function Stage.drag(seconds: number)
 	slow = math.max(slow, seconds)
 end
 -- Сколько времени проходит в игре за настоящие dt секунд.
-function Stage.time(dt: number): number
-	dt = math.min(dt, 0.05)
+function Stage.time(real: number): number
+	local dt = math.min(real, 0.05)
 	pause, slow = math.max(0, pause - dt), math.max(0, slow - dt)
-	return dt * (if pause > 0 then 0.04 elseif slow > 0 then 0.35 else 1)
+	local passed = dt * (if pause > 0 then 0.04 elseif slow > 0 then 0.35 else 1)
+	lost += real - passed
+	return passed
+end
+-- Часы, которые замирают вместе с игрой.
+function Stage.clock(): number
+	return os.clock() - lost
+end
+
+-- Вибрация геймпада: power от 0 до 1, за seconds секунд затихает. Слабая не перебивает сильную.
+local buzz = Ui.make("HapticEffect", { Type = Enum.HapticEffectType.Custom }, folder)
+local buzzing, buzzed = 0, 0
+function Stage.buzz(power: number, seconds: number)
+	local now = os.clock()
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad or (now < buzzed and power < buzzing) then
+		return
+	end
+	buzzing, buzzed = power, now + seconds
+	buzz:Stop()
+	buzz:SetWaveformKeys({
+		FloatCurveKey.new(0, power, Enum.KeyInterpolationMode.Linear),
+		FloatCurveKey.new(seconds * 1000, 0, Enum.KeyInterpolationMode.Linear),
+	})
+	buzz:Play()
 end
 
 -- Существа

@@ -167,9 +167,11 @@ function on.ring(world, event)
 	Stage.slam(at, matter, radius)
 	if event.use == "bite" then
 		Stage.stop(if event.touched > 0 then 0.07 else 0)
+		Stage.buzz(if event.touched > 0 then 0.6 else 0.3, 0.18)
 		return
 	end
 	Stage.stop(0.08)
+	Stage.buzz(1, 0.35)
 	Sfx.play("burst", 0.7)
 	kit.shake(1.25)
 	if world.you.species == "AshWolf" then
@@ -240,6 +242,9 @@ end
 function on.boom(world, event)
 	local shot = event.shot
 	local at = Stage.ground(shot.x, shot.z)
+	if event.struck or shot.use == "first" then -- валун бьёт и о землю, остальные снаряды только в цель
+		Stage.buzz(if shot.use == "bite" then 0.3 else 0.8, if shot.use == "bite" then 0.1 else 0.25)
+	end
 	if shot.use == "first" then
 		Stage.slam(at, mine(world), shot.radius)
 		ringOf(at, mine(world), "Rock", 7, shot.radius * 0.6, 0.3 + shot.radius * 0.05, 0.8)
@@ -360,6 +365,7 @@ function on.hit(world, event)
 	elseif skill.way == "line" then
 		ridge(event.zone, matter)
 		Stage.stop(if event.touched > 0 then 0.12 else 0.03)
+		Stage.buzz(1, 0.3)
 	elseif skill.way == "shot" then
 		fly(world, event.shot)
 		local at = front(creature, 0.2)
@@ -387,6 +393,7 @@ function on.hit(world, event)
 		if event.touched > 0 then
 			Stage.stop(if strong then 0.13 elseif event.heavy then 0.09 else 0.035)
 			kit.shake(if strong then 1.1 elseif event.heavy then 0.75 else 0.35)
+			Stage.buzz(if strong then 1 elseif event.heavy then 0.65 else 0.35, if strong then 0.28 elseif event.heavy then 0.18 else 0.1)
 			Sfx.play("hit", if event.heavy then 0.7 else 0.95 + math.random() * 0.25)
 			if event.heavy then
 				Sfx.play("burst", 1.2)
@@ -428,6 +435,7 @@ function on.hurt(world, event)
 		Stage.hit(body, Stage.family((event.by or you).species), event.heavy)
 		Effects.float(body.creature, `-{math.ceil(event.amount)}`, DEADLY, event.heavy)
 		Stage.stop(if event.heavy then 0.07 else 0)
+		Stage.buzz(0.8, 0.25)
 		kit.shake(0.8)
 		Sfx.play("hit", 0.6)
 	elseif Stage.near(body.creature.cframe.Position, 90) > 0 then
@@ -615,6 +623,38 @@ local function ring()
 		local wide = 0.45 * bodies[aim].size + 0.12
 		return CFrame.new((Stage.ground(aim.x, aim.z)) + up * 0.15) * CFrame.Angles(0, os.clock() * 2, 0), Vector3.new(wide, 0.7, wide), 0.35
 	end)
+end
+
+-- Зверь между камерой и игроком бледнеет, как деревья. В ближнем бою голова вепря накрывает волка целиком, поэтому
+-- смотрим, проходит ли взгляд сквозь тело, а не где у зверя середина.
+local VEIL = 0.5 -- вдвое бледнее: и волка видно, и босс не призрак
+function Show.veil(you, from: Vector3, dt: number)
+	local to = bodies[you].creature:middle()
+	for beast, body in bodies do
+		local creature = body.creature
+		local long, high = creature:front(), creature:height()
+		local want = 0
+		if beast ~= you and (creature.cframe.Position - to).Magnitude < long + (to - from).Magnitude then
+			for step = 0, 8 do
+				local at = creature.cframe:PointToObjectSpace(from:Lerp(to, step / 10))
+				if math.abs(at.X) < high * 0.3 and at.Y < high * 0.95 and math.abs(at.Z) < long * 0.9 then
+					want = VEIL
+					break
+				end
+			end
+		end
+		local veil = body.veil or 0
+		veil += (want - veil) * math.min(1, dt * 12)
+		veil = if math.abs(want - veil) < 0.01 then want else veil
+		if veil ~= (body.veil or 0) or body.veiled ~= creature.model then -- у собранного существа модель уже другая
+			body.veil, body.veiled = veil, creature.model
+			for _, part in creature.model:GetChildren() do
+				if part:IsA("BasePart") then
+					part.LocalTransparencyModifier = veil
+				end
+			end
+		end
+	end
 end
 
 local puffed, ringed = 0, false

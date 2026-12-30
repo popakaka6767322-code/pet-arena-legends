@@ -76,7 +76,7 @@ Screen.keys({
 	[Enum.KeyCode.ButtonSelect] = "swap",
 })
 local swap = Ui.click({ Position = UDim2.fromOffset(8, 62), Size = UDim2.fromOffset(150, 38), BackgroundColor3 = Ui.button, Text = if touch then "Сменить" else "Tab: сменить", Visible = false }, 15, Ui.gui, function()
-	Screen.pressed.swap = os.clock()
+	Screen.press("swap")
 end, { icon = "claw" })
 
 -- Окно с тремя чудовищами. Возвращает выбранное.
@@ -247,8 +247,13 @@ local function film(dt: number)
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = field
-	camera.CFrame = CFrame.lookAt(back.Position, look * Vector3.new(side, 0, 0)) * CFrame.new(Effects.shakeOffset(dt))
+	local shaken = Effects.shakeOffset(dt)
+	if GuiService.ReducedMotionEnabled then -- игрок попросил в настройках Roblox меньше движения
+		shaken = Vector3.zero
+	end
+	camera.CFrame = CFrame.lookAt(back.Position, look * Vector3.new(side, 0, 0)) * CFrame.new(shaken)
 	clearView(back.Position, target)
+	Show.veil(you, back.Position, dt)
 end
 
 -- Куда бежать: стандартное управление Roblox, оно же рисует палочку на телефоне.
@@ -274,6 +279,10 @@ local function wish(): Vector3
 end
 
 local function read()
+	local early = 0 -- приём, нажатый посреди обычного удара, ждёт его конца
+	for _, skill in Hunt.heroes[world.you.species].bite do
+		early = math.max(early, skill.long + 0.05)
+	end
 	local want = wish()
 	local right, ahead = Vector3.new(math.cos(yaw), 0, -math.sin(yaw)), Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	local go = right * want.X - ahead * want.Z
@@ -288,12 +297,12 @@ local function read()
 		az = aim.Z,
 		auto = touch,
 		bite = Screen.wants("bite", true),
-		heavy = Screen.wants("heavy"),
+		heavy = Screen.wants("heavy", false, early),
 		dash = Screen.wants("dash"),
 		jump = Screen.wants("jump"),
-		first = Screen.wants("first"),
-		second = Screen.wants("second"),
-		best = Screen.wants("best"),
+		first = Screen.wants("first", false, early),
+		second = Screen.wants("second", false, early),
+		best = Screen.wants("best", false, early),
 	}
 end
 
@@ -303,6 +312,10 @@ local NEWS = {
 	RiverDrake = { first = "отталкивает и замедляет всех перед вами", second = "стягивает врагов в одно место" },
 }
 local ready, taught = false, false -- про полную шкалу уже сказали: крупно только в первый раз
+
+local function she(beast): boolean
+	return beast.info ~= nil and beast.info.she == true
+end
 
 local function tell(event)
 	local you = world.you
@@ -320,9 +333,9 @@ local function tell(event)
 	elseif event.beast == you and event.kind == "hurt" then
 		Screen.pain(event.amount / you.max)
 	elseif event.beast == you and event.kind == "die" then
-		Screen.say(if event.by then `Вас одолел {event.by.name}` else "Вы пали", "Размер меньше на один. Часть углей осталась там, где вы упали", Color3.fromRGB(255, 104, 84))
+		Screen.say(if event.by then `Вас {if she(event.by) then "одолела" else "одолел"} {event.by.name}` else "Вы пали", "Размер меньше на один. Часть углей осталась там, где вы упали", Color3.fromRGB(255, 104, 84))
 	elseif event.kind == "die" and event.by == you and event.beast.kind == "rival" then
-		Screen.say(`{event.beast.name} повержен`, "Скоро вернётся мстить")
+		Screen.say(`{event.beast.name} {if she(event.beast) then "повержена" else "повержен"}`, "Скоро вернётся мстить")
 	elseif event.kind == "boss" then
 		Screen.say("Древний вепрь проснулся", "Он на поляне, где стоят камни. Победите его, и холмы ваши", Color3.fromRGB(255, 104, 84))
 	end

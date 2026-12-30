@@ -4,6 +4,7 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local Stage = require(script.Parent.Stage)
 local Ui = require(script.Parent.Ui)
 
 local Screen = {}
@@ -100,7 +101,10 @@ end
 -- кнопки, label: подпись под кнопкой вместо клавиши.
 -- Возвращает show(доля перезарядки, запрет, другой значок) и таблицу held: какие кнопки сейчас прижаты пальцем.
 Screen.held = {} :: { [string]: boolean }
-Screen.pressed = {} :: { [string]: number } -- когда нажали последний раз
+Screen.pressed = {} :: { [string]: number } -- когда нажали последний раз, по часам Stage.clock
+function Screen.press(name: string)
+	Screen.pressed[name] = Stage.clock()
+end
 function Screen.button(info): (number, string?, string?) -> ()
 	local button = Ui.click({
 		AnchorPoint = Vector2.one / 2,
@@ -122,7 +126,8 @@ function Screen.button(info): (number, string?, string?) -> ()
 	Ui.outline(words, 2)
 	button.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			Screen.held[info.name], Screen.pressed[info.name] = true, os.clock()
+			Screen.held[info.name] = true
+			Screen.press(info.name)
 		end
 	end)
 	button.InputEnded:Connect(function(input)
@@ -151,7 +156,8 @@ function Screen.keys(keys)
 		local name = keys[input.KeyCode] or keys[input.UserInputType]
 		local mouse = input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.MouseButton2
 		if name and not (mouse and taken) and not UserInputService:GetFocusedTextBox() and not GuiService.MenuIsOpen then
-			Screen.held[name], Screen.pressed[name] = true, os.clock()
+			Screen.held[name] = true
+			Screen.press(name)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
@@ -162,9 +168,9 @@ function Screen.keys(keys)
 	end)
 end
 
--- Нажато сейчас или только что: чуть раннее нажатие не пропадает.
-function Screen.wants(name: string, hold: boolean?): boolean
-	return (hold and Screen.held[name]) or os.clock() - (Screen.pressed[name] or -9) < 0.2
+-- Нажато сейчас или только что: чуть раннее нажатие не пропадает. early: сколько секунд игры его помним.
+function Screen.wants(name: string, hold: boolean?, early: number?): boolean
+	return (hold and Screen.held[name]) or Stage.clock() - (Screen.pressed[name] or -9) < (early or 0.2)
 end
 
 -- Окно: заголовок, строки, кнопки { слово, цвет }. Ждёт нажатия и возвращает номер кнопки.

@@ -187,7 +187,7 @@ function Fight.live(fight)
 					BackgroundColor3 = Ui.familyColor(pet.family),
 					Text = pet.name,
 				}, 13, cluster, if pet.health > 0 then function()
-					Screen.pressed["s" .. mine] = os.clock()
+					Screen.press("s" .. mine)
 				end else nil, { icon = pet.family, note = if pet.health > 0 then `{if touch then "" else `{mine + 3}: `}{pet.health}/{pet.maxHealth}` else "повержен" })
 			end
 		end
