@@ -2,6 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Effects = require(script.Parent.Effects)
+local Glow = require(script.Parent.Glow)
 local Hunt = require(script.Parent.Hunt)
 local Scenery = require(script.Parent.Scenery)
 local Sfx = require(script.Parent.Sfx)
@@ -10,6 +11,7 @@ local Ui = require(script.Parent.Ui)
 local Data = require(ReplicatedStorage.Shared.Data)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
+local Wolf = require(script.Parent.Powers.AshWolf)
 
 local kit = Effects.kit
 local fire = kit.matter.Fire
@@ -108,6 +110,13 @@ local function front(creature, far: number?): Vector3
 	return creature.cframe * Vector3.new(0, creature:height() * 0.55, -creature:front() - (far or 0.6) * creature.size)
 end
 
+local paw = 1 -- лапы бьют по очереди: 1 или -1
+
+-- Волк бьёт своим огнём, как только его картинки нарисованы.
+local function lava(world): boolean
+	return world.you.species == "AshWolf" and Glow.ready()
+end
+
 local function moveOf(world, use: string)
 	local move = MOVES[world.you.species][use]
 	return if use == "bite" then move[world.you.combo] else move
@@ -124,8 +133,24 @@ function on.skill(world, event)
 	end
 	if event.use == "heavy" then
 		Sfx.play("aura", 1.4)
+		if lava(world) then
+			task.delay(math.max(0, skill.hit - Wolf.SNAP), function()
+				if bodies[event.beast] == body and event.beast.act and event.beast.act.skill == skill then
+					Wolf.jaws(function()
+						return front(creature, 2.2) + up * 0.9 * creature.size
+					end, 1.35 * creature.size, creature.cframe.LookVector)
+				end
+			end)
+		end
 	elseif event.use == "best" then
-		kit.seal(CFrame.new(creature.cframe.Position + up * 0.2), matter, 5 + 4 * body.size, 0.9)
+		if lava(world) then
+			Glow.dusk(0.8, 0.7)
+			Wolf.howl(function()
+				return creature.cframe
+			end, creature:height(), body.size, 1.1)
+		else
+			kit.seal(CFrame.new(creature.cframe.Position + up * 0.2), matter, 5 + 4 * body.size, 0.9)
+		end
 		kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 6 + 5 * body.size, 0.5)
 		Sfx.play("thunder", 0.8)
 		kit.shake(0.7)
@@ -133,6 +158,15 @@ function on.skill(world, event)
 		Sfx.play("burst", 0.6)
 		Sfx.play(if world.you.species == "RiverDrake" then "rain" else "storm", 1.3)
 		kit.shake(0.5)
+		if lava(world) then
+			local act = event.beast.act
+			Wolf.breath(function(): CFrame?
+				if event.beast.act ~= act or not creature.model then
+					return nil
+				end
+				return creature.cframe * CFrame.new(0, creature:height() * 0.62, -creature:front() * 0.92) * CFrame.Angles(-0.02, 0, 0)
+			end, skill.reach[1] * Hunt.sizeOf(event.beast) + skill.reach[2], skill.long, 1.7 * creature.size, 26)
+		end
 	elseif skill.way == "leap" then
 		kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 4 * creature.size + 2, 0.4)
 		Sfx.play("slash", 0.55)
@@ -174,7 +208,10 @@ function on.ring(world, event)
 	Stage.buzz(1, 0.35)
 	Sfx.play("burst", 0.7)
 	kit.shake(1.25)
-	if world.you.species == "AshWolf" then
+	if lava(world) then
+		crater(at, matter, radius)
+		Wolf.erupt(at, radius)
+	elseif world.you.species == "AshWolf" then
 		crater(at, matter, radius)
 		for index = 1, 9 do
 			local angle = index * 2 * math.pi / 9 + math.random() * 0.5
@@ -266,6 +303,16 @@ end
 -- Буря вокруг волка и водоворот: крутятся, пока место бьёт.
 local function brew(world, pool)
 	local storm = pool.skill.follow
+	if storm and lava(world) then
+		pool.lava = true
+		Wolf.storm(function(): (Vector3?, number?)
+			if pool.gone or pool.left <= 0 then
+				return nil, nil
+			end
+			return (Stage.ground(pool.x, pool.z)), pool.radius
+		end, pool.skill.lasts, true)
+		return
+	end
 	local matter = if storm then mine(world) else kit.matter.Water
 	local items = {}
 	local function add(kind: string, paint, look)
@@ -305,7 +352,11 @@ local function brew(world, pool)
 end
 
 local licks = 0
-local function boil(world, pool, dt: number) -- языки пламени бегут по краю бури, капли летят к середине водоворота
+-- Языки пламени бегут по краю бури, капли летят к середине водоворота.
+local function boil(world, pool, dt: number)
+	if pool.lava then
+		return
+	end
 	licks += dt
 	while licks > 0.035 do
 		licks -= 0.035
@@ -383,7 +434,18 @@ function on.hit(world, event)
 		kit.shake(0.9)
 	else
 		local at, strong = front(creature), event.use == "heavy"
-		if world.you.species == "AshWolf" then
+		if lava(world) then
+			-- камера за спиной: следы крупные и выше волка, иначе он сам их закроет
+			local size = creature.size * (if event.heavy then 1.35 else 0.95)
+			if not strong then -- сильный удар это пасть, она началась ещё на замахе
+				local spot = front(creature, 1.8) + up * 0.7 * creature.size
+				paw = -paw
+				Wolf.claws(spot, size, math.rad(38 + math.random() * 14) * paw, if event.heavy then 4 else 3)
+				if event.touched > 0 then
+					Wolf.impact(spot, size * 0.7, creature.cframe.LookVector)
+				end
+			end
+		elseif world.you.species == "AshWolf" then
 			Stage.claws(at, matter, creature.size * (if strong then 1.5 else 1), event.heavy)
 		else
 			kit.flare(at, matter, 1.8 * creature.size)
@@ -429,7 +491,16 @@ end
 function on.hurt(world, event)
 	local body, you = bodies[event.beast], world.you
 	if event.by == you then
-		Stage.hit(body, mine(world), event.heavy)
+		if lava(world) then
+			local creature = body.creature
+			Effects.flash(creature, Wolf.HEAT, if event.heavy then 0.75 else 0.5)
+			Wolf.scorch(creature:middle(), math.clamp(creature.size, 0.6, 2.2) * (if event.heavy then 1.3 else 0.8))
+			if os.clock() > body.busy then
+				Stage.act(body, "Hit", 0.05, 0.4, 0.3)
+			end
+		else
+			Stage.hit(body, mine(world), event.heavy)
+		end
 		Effects.float(body.creature, tostring(math.ceil(event.amount)), if event.heavy then Color3.fromRGB(255, 196, 70) else Color3.fromRGB(255, 240, 220), event.heavy)
 	elseif event.beast == you then
 		Stage.hit(body, Stage.family((event.by or you).species), event.heavy)
@@ -526,6 +597,13 @@ function on.dash(world, event)
 	local body = bodies[event.beast]
 	body.busy = 0
 	Sfx.play("miss", 0.6)
+	if lava(world) then
+		local creature = body.creature
+		Wolf.dash(function()
+			return creature.cframe
+		end, creature:height(), 1.7 * creature.size, 0.3)
+		return
+	end
 	for index = 0, 5 do
 		task.delay(index * 0.045, function()
 			local creature = body.creature
@@ -545,6 +623,15 @@ function on.grow(world, event)
 	local at = body.creature.cframe.Position
 	if event.beast.kind == "you" then
 		kit.wave(CFrame.new(at + up * 0.3), mine(world), 6 + 5 * body.size, 0.6)
+		if lava(world) then
+			local creature = body.creature
+			Wolf.howl(function()
+				return creature.cframe
+			end, creature:height(), body.size, 1.2)
+			kit.shake(0.7)
+			task.spawn(Sfx.tune, true)
+			return
+		end
 		kit.seal(CFrame.new(at + up * 0.2), mine(world), 4 + 3 * body.size, 1)
 		for index = 1, 10 do
 			local spot = at + kit.around(index * 0.63, 2.6 * body.size)
@@ -701,7 +788,7 @@ function Show.update(world, dt: number, target)
 		fury.Adornee = body.creature.model
 		fury.Enabled = you.fury > 0 or you.guard > 0
 		fury.OutlineColor = if you.guard > 0 then STONE else GOLD
-		if you.act and you.act.name == "breath" then
+		if you.act and you.act.name == "breath" and not lava(world) then
 			local reach = you.act.skill.reach
 			puffed += dt
 			while puffed > 0 do

@@ -316,10 +316,10 @@ local function play(event): boolean
 			Effects.charge(actor, pet.family, length * HIT_AT)
 		end
 		actor:play(clip, actor:length(clip) / length)
-		task.wait(length * HIT_AT)
+		task.wait(math.max(0, length * HIT_AT - (if show.missed then 0 else Effects.lead(actor, show.slot))))
 		Sfx.play(if show.missed then "miss" else show.fx)
 		if not show.missed then
-			Effects.cast(show.fx, actor, target, pet.family, show.best)
+			Effects.cast(show.fx, actor, target, pet.family, show.best, show.slot)
 		end
 		strike()
 		for side = 1, 2 do

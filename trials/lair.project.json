@@ -132,6 +132,15 @@
           "Effects": {
             "$path": "../src/client/Effects.luau"
           },
+          "Glow": {
+            "$path": "../src/client/Glow.luau"
+          },
+          "GlowArt": {
+            "$path": "../src/client/GlowArt.luau"
+          },
+          "Powers": {
+            "$path": "../src/client/Powers"
+          },
           "Scenery": {
             "$path": "../src/client/Scenery.luau"
           },

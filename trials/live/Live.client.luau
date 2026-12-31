@@ -287,7 +287,9 @@ function Fight.live(fight)
 			Sfx.play("hit", 1.15)
 		else
 			Sfx.play(event.ability.fx)
-			Effects.cast(event.ability.fx, actor.creature, target.creature, event.unit.pet.family)
+			local pet = event.unit.pet
+			local slot = table.find(Data.species[pet.species].abilities, event.ability)
+			Effects.cast(event.ability.fx, actor.creature, target.creature, pet.family, nil, slot)
 		end
 	end
 	function on.wind(event)

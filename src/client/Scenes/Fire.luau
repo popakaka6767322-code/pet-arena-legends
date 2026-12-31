@@ -3,10 +3,20 @@
 local FLIGHT = { { 1.5, 0, 0, 0 }, { 1.7, 0.24, 5, 34 }, { 1.95, 0.45, 8.6, 22 }, { 2.27, 0.58, 9.4, -6 } }
 local HIT, LONG = 2.5, 3.9
 
+local Glow = require(script.Parent.Parent.Glow)
+local Wolf = require(script.Parent.Parent.Powers.AshWolf)
+
 return function(s)
 	local kit, spot, within, smooth, show, flame, lamp = s.kit, s.spot, s.within, s.smooth, s.show, s.flame, s.lamp
 	local actor, target, far, way, size, matter = s.actor, s.target, s.far, s.way, s.size, s.matter
 	local wolf = actor.species == "AshWolf" -- у него для сцены своё движение
+	local glow = wolf and Glow.ready() -- и свой огонь
+	if glow then
+		flame = function(at: CFrame, wide: number, tall: number, seconds: number, wait: number?, lean: number?)
+			local left = LONG - s.clock() - (wait or 0) -- на арене после сцены гореть не должно
+			Wolf.tongue(at, 3.2 * wide, 5.4 * tall, math.clamp(left, 0.1, seconds), wait, lean)
+		end
+	end
 	local stone = Color3.fromHex("6E5B54")
 	s.hot.plate = stone
 	local slabs = table.clone(matter)
@@ -57,6 +67,11 @@ return function(s)
 			s.play("aura", 0.5)
 			s.ripple(spot(0, 0.2, 0), 11 * size, 0.6)
 			lamp(spot(1, 6, 0), 34, 3, 0.8, 2.6)
+			if glow then
+				Wolf.howl(function()
+					return actor.cframe
+				end, actor:height(), size, 0.85)
+			end
 		end },
 		{ 1.08, function() -- разломы бегут к врагу
 			s.play("slam", 0.7)
@@ -94,7 +109,12 @@ return function(s)
 		end },
 		{ 2.27, function() -- камнем вниз в огненном коконе
 			s.play("bolt", 0.6)
-			for index = 1, 6 do
+			if glow then
+				Wolf.dash(function()
+					return actor.cframe
+				end, actor:height(), 1.6 * size, HIT - 2.27)
+			end
+			for index = 1, if glow then 0 else 6 do
 				local angle, wide = (if way.X > 0 then 1 else -1) * math.pi / 2 + (index - 3.5) * 0.78, 0.5 + math.random() * 0.3
 				show("Flame", s.hot, HIT - 2.27, function(t)
 					local chest = actor.cframe * CFrame.new(0, 2.6 * size, -1.2 * size)
@@ -113,6 +133,9 @@ return function(s)
 			s.crater(at, size, 3)
 			for index = 1, 7 do
 				s.rift(at + kit.around(index * 0.9, 3.6 * size), -index * 0.9 - math.pi / 2 + (if way.X > 0 then 0 else math.pi), 7 + math.random() * 5, 0.8, 0.2)
+			end
+			if glow then
+				Wolf.erupt(at, 7 * size)
 			end
 			s.ripple(at + Vector3.yAxis * 0.2, 34, 0.8)
 			s.ripple(at + Vector3.yAxis * 0.6, 22, 0.6, 0.06)
@@ -149,6 +172,12 @@ return function(s)
 					local at = spot(land, high + t * 2, 0) + kit.around(angle - t * 2.6, reach)
 					return CFrame.new(at) * CFrame.Angles(t * 7, t * 5, 0), 0.2 * math.min(1, t * 8)
 				end)
+			end
+			if glow then
+				local eye = spot(land, 0, 0)
+				Wolf.storm(function()
+					return eye, 6 * size
+				end, 1, true)
 			end
 			lamp(spot(land - 6, 4, -2), 30, 6, 3.05, LONG + 1)
 			lamp(spot(land + 6, 3, 5), 16, 1.6, 3.05, LONG + 1)

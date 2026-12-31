@@ -70,7 +70,8 @@ local function draw(pixels: buffer): EditableImage
 	return picture
 end
 
-function Skin.image(pixels: buffer): Content
+-- Второй ответ: запеклась ли. Незапечённую картинку ленты и частицы не показывают.
+function Skin.image(pixels: buffer): (Content, boolean)
 	local picture = draw(pixels)
 	-- как и сетки: готовую картинку «запекаем», рабочую копию удаляем
 	local ok, result, content = pcall(function()
@@ -78,9 +79,9 @@ function Skin.image(pixels: buffer): Content
 	end)
 	if ok and result == (Enum :: any).CreateContentResult.Success then
 		picture:Destroy()
-		return content
+		return content, true
 	end
-	return Content.fromObject(picture)
+	return Content.fromObject(picture), false
 end
 
 -- Картинка интерфейса из models/src/ui/pack.py: сначала записана прозрачность всех точек, за ней цвет.
@@ -93,7 +94,7 @@ function Skin.art(packed: buffer, side: number): Content
 		end
 		buffer.writeu8(pixels, index * 4 + 3, buffer.readu8(data, index))
 	end
-	return Skin.image(pixels)
+	return (Skin.image(pixels))
 end
 
 -- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
@@ -211,7 +212,7 @@ local mixes: boolean?
 local function canMix(): boolean
 	if mixes == nil then
 		mixes = pcall(function()
-			AssetService:CreateSurfaceAppearanceAsync({ ColorMap = Skin.image(buffer.create(8 * 8 * 4)) })
+			AssetService:CreateSurfaceAppearanceAsync({ ColorMap = (Skin.image(buffer.create(8 * 8 * 4))) })
 		end)
 	end
 	return mixes :: boolean

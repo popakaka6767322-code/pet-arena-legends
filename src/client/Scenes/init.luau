@@ -87,12 +87,11 @@ function Scenes.has(family: string, species: string): boolean
 			table.insert(parts, sign.kind .. "Jaw")
 		end
 	end
-	for _, kind in parts do
-		if not Creature.pieces("Fx" .. kind) then
-			return false
-		end
+	local ready = true
+	for _, kind in parts do -- спрашиваем про все сразу: первый же вопрос и начинает сборку детали
+		ready = Creature.pieces("Fx" .. kind) ~= nil and ready
 	end
-	return true
+	return ready
 end
 
 -- Всё, из чего сцены собирают показ: место, размеры бойцов, детали, свет.

@@ -10,6 +10,8 @@ local Workspace = game:GetService("Workspace")
 local Data = require(ReplicatedStorage.Shared.Data)
 local Shop = require(ReplicatedStorage.Shared.Shop)
 local Creature = require(script.Parent.Creature)
+local Glow = require(script.Parent.Glow)
+local Powers = require(script.Parent.Powers)
 
 local Effects = {}
 
@@ -617,6 +619,7 @@ function Effects.ready()
 	for _, kind in { "Rock", "Spire", "Plate", "Blade", "Ring", "Seal", "Crack", "Swirl", "Star", "Bolt", "Ray" } do
 		Creature.pieces("Fx" .. kind)
 	end
+	Glow.prepare()
 end
 
 -- Мир на миг темнеет и окрашивается в цвет стихии, чтобы особую способность было видно лучше всего.
@@ -628,11 +631,28 @@ local function dim(matter, seconds: number)
 	task.delay(seconds, tween, shade, 0.45, { Brightness = 0, Contrast = 0, TintColor = WHITE })
 end
 
+-- Свой вид способностей этого существа, если он есть и его картинки уже нарисованы.
+local function powerOf(actor)
+	return if Glow.ready() then Powers[actor.species] else nil
+end
+
+-- За сколько секунд до удара звать Effects.cast.
+function Effects.lead(actor, slot: number?): number
+	local power = powerOf(actor)
+	return power and power.lead[slot] or 0
+end
+
 -- Показ способности. Возвращается в тот миг, когда она попадает. best: особая, всё крупнее и с ударной волной на всю арену.
-function Effects.cast(fx: string, actor, target, family: string, best: boolean?)
+-- slot: номер способности у существа, по нему находится её собственный вид.
+function Effects.cast(fx: string, actor, target, family: string, best: boolean?, slot: number?)
 	local matter = MATTER[family]
 	local own = fx == "aura" or fx == "heal" or fx == "shield"
 	local size = sizeOf(if own then actor else target) * (if best then 1.35 else 1)
+	local power = powerOf(actor)
+	if power and power.shows[slot] then
+		shake(power.shows[slot](actor, target, size))
+		return
+	end
 	shows[fx](actor, target, matter, size, family)
 	if best and not own then
 		local at = foot(target)
@@ -648,6 +668,11 @@ end
 -- Существо собирает силу перед особой способностью: круг рун, кристаллы вокруг, искры слетаются к груди.
 function Effects.charge(actor, family: string, seconds: number)
 	local matter, size = MATTER[family], sizeOf(actor)
+	local power = powerOf(actor)
+	if power then
+		power.charge(actor, size, seconds)
+		return
+	end
 	dim(matter, seconds + 0.5)
 	seal(CFrame.new(foot(actor)), matter, 6 * size, seconds + 0.5)
 	spikes(foot(actor), matter, 8, 4.6 * size, 2.6 * size, seconds + 0.3)
@@ -664,13 +689,14 @@ function Effects.enter(creature, family: string)
 	puff(creature:middle(), matter, 18, 1.4, 12)
 end
 
-function Effects.flash(creature)
+-- color и seen: каким цветом и насколько плотно вспыхивает тело, обычно белым.
+function Effects.flash(creature, color: Color3?, seen: number?)
 	if not creature.model then
 		return
 	end
 	local glow = Instance.new("Highlight")
-	glow.FillColor = WHITE
-	glow.FillTransparency = 0.15
+	glow.FillColor = color or WHITE
+	glow.FillTransparency = 1 - (seen or 0.85)
 	glow.OutlineTransparency = 1
 	glow.DepthMode = Enum.HighlightDepthMode.Occluded
 	glow.Adornee = creature.model
