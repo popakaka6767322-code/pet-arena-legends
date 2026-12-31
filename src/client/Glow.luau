@@ -111,7 +111,9 @@ function Glow.beam(picture: string, color: Color3, seconds: number, draw: (numbe
 	local info = look or {} :: Look
 	local first, last, beam = point(), point(), Instance.new("Beam")
 	beam.Attachment0, beam.Attachment1 = first, last
-	beam.TextureContent = pictures[picture]
+	if pictures[picture] then -- без картинки остаётся ровная полоска
+		beam.TextureContent = pictures[picture]
+	end
 	beam.TextureMode = if info.long then Enum.TextureMode.Wrap else Enum.TextureMode.Stretch
 	beam.TextureLength = info.long or 1
 	beam.TextureSpeed = info.speed or 0
@@ -141,9 +143,13 @@ local function seenOf(seen: number | NumberSequence): NumberSequence
 end
 
 -- Плоская картинка. look каждый кадр отвечает: место, ширина, длина, видимость (число или Glow.window). Лежит в плоскости XZ, верхом к -Z.
-function Glow.quad(picture: string, color: Color3, seconds: number, look: (number) -> (CFrame, number, number, number | NumberSequence), wait: number?, info: Look?)
+-- Нет места: закончить раньше.
+function Glow.quad(picture: string, color: Color3, seconds: number, look: (number) -> (CFrame?, number, number, number | NumberSequence), wait: number?, info: Look?)
 	Glow.beam(picture, color, seconds, function(t, beam, first, last)
 		local at, wide, long, seen = look(t)
+		if not at then
+			return false
+		end
 		local turn = CFrame.fromMatrix(Vector3.zero, at.ZVector, -at.XVector, -at.YVector)
 		local half = at.ZVector * long / 2
 		first.WorldCFrame = turn + (at.Position - half)

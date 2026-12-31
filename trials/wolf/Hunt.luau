@@ -11,6 +11,10 @@ local GRACE = 25 -- первые секунды соперники новичк�
 local HUNTERS = 2 -- столько соперников сразу могут гнаться за игроком
 local DODGE = 2.2 -- столько секунд после удачного уворота удары сильнее
 local GUARD = 0.35 -- доля урона, которая проходит сквозь каменную кожу
+-- Сетка. weak: ниже этой доли здоровья соперника уже можно удержать, hold: столько секунд он в ней бьётся,
+-- again: перезарядка, если сетка соскользнула
+local NET = { cool = 7, again = 1.5, speed = 60, far = { 10, 24 }, radius = { 0.8, 1.2 }, weak = 0.5, hold = 1.5 }
+Hunt.NET = NET
 
 -- Чудовища, за которых играют. Новое чудовище: ещё одна запись здесь и её показ в Show.luau.
 -- Приёмы: bite обычный удар (несколько подряд), heavy тяжёлый, first и second способности, best ультимейт.
@@ -64,14 +68,87 @@ Hunt.heroes = {
 		second = { name = "Водоворот", icon = "star", way = "pool", hit = 0.3, long = 0.55, cool = 12, far = { 9, 18 }, lasts = 3.2, tick = 0.35, power = 0.5, radius = { 4.5, 4 }, pull = 24, slow = 1, walk = 0.5 },
 		best = { name = "Большое половодье", way = "shot", hit = 0.5, long = 1, power = 6, speed = 36, far = { 12, 46 }, radius = { 4, 4 }, pierce = true, push = 60, heavy = true, stun = 1.4, slow = 4, walk = 0.2 },
 	},
+	-- Те, кого ловят сеткой. Удары пока простые, у каждого будут свои.
+	ShadowPanther = {
+		name = "Теневая пантера",
+		speed = 1.1,
+		health = 0.82,
+		dash = { cool = 1.7, far = { 10, 14 }, power = 0.7 },
+		jump = { high = { 3.4, 5.5 }, long = 0.62, cool = 0.1 },
+		bite = { claw(0.8, 0.07, 0.2, 0.26), claw(0.8, 0.07, 0.2, 0.26), claw(0.8, 0.07, 0.2, 0.26), claw(1.8, 0.15, 0.4, 0.48, true) },
+		heavy = { way = "swing", hit = 0.34, long = 0.7, cool = 2.4, power = 3, reach = { 4.4, 2 }, slide = { 8, 12 }, cone = 0.1, push = 30, heavy = true, breaks = true, walk = 0.3 },
+		first = { name = "Дымная завеса", icon = "Shadow", way = "ring", hit = 0.3, long = 0.6, cool = 9, power = 1, radius = { 7, 5 }, push = 4, heavy = true, stun = 0.8, slow = 4, walk = 0.5 },
+		second = { name = "Прыжок из мрака", icon = "star", way = "leap", long = 0.6, cool = 9, power = 2.6, radius = { 4, 2.5 }, far = { 14, 18 }, high = { 4, 4 }, push = 20, heavy = true },
+		best = { name = "Затмение", way = "pool", follow = true, hit = 0.4, long = 0.7, lasts = 5, tick = 0.4, power = 0.8, radius = { 6, 6 }, slow = 1, walk = 0.4 },
+	},
+	Sabertooth = {
+		name = "Саблезуб",
+		speed = 1.05,
+		health = 0.95,
+		dash = { cool = 2, far = { 10, 14 }, power = 0.8 },
+		jump = { high = { 3, 5 }, long = 0.6, cool = 0.15 },
+		bite = { claw(1.3, 0.12, 0.34, 0.42), claw(1.3, 0.12, 0.34, 0.42), claw(2.3, 0.2, 0.5, 0.6, true) },
+		heavy = { way = "swing", hit = 0.4, long = 0.8, cool = 2.6, power = 3.6, reach = { 4.4, 2 }, slide = { 9, 12 }, cone = 0.1, push = 40, heavy = true, breaks = true, walk = 0.3 },
+		first = { name = "Громовой рык", icon = "Air", way = "ring", hit = 0.3, long = 0.7, cool = 10, power = 1.4, radius = { 8, 6 }, push = 10, heavy = true, stun = 1.2, walk = 0.3 },
+		second = { name = "Прыжок из засады", icon = "star", way = "leap", long = 0.65, cool = 10, power = 2.6, radius = { 4.5, 2.5 }, far = { 13, 17 }, high = { 4, 4 }, push = 26, heavy = true },
+		best = { name = "Охота бури", way = "pool", follow = true, hit = 0.4, long = 0.7, lasts = 5, tick = 0.35, power = 0.75, radius = { 5.5, 6 }, push = 3, slow = 1, walk = 0.4 },
+	},
+	StormGriffin = {
+		name = "Грозовой грифон",
+		speed = 1.05,
+		health = 0.88,
+		dash = { cool = 2, far = { 11, 15 }, power = 0.6 },
+		jump = { high = { 5, 7 }, long = 1, cool = 0.15 },
+		bite = { claw(1, 0.1, 0.28, 0.36), claw(1, 0.1, 0.28, 0.36), claw(1.9, 0.16, 0.42, 0.5, true) },
+		heavy = { way = "swing", hit = 0.4, long = 0.8, cool = 2.6, power = 3.2, reach = { 4.4, 2 }, slide = { 8, 10 }, cone = 0.1, push = 40, heavy = true, breaks = true, walk = 0.3 },
+		first = { name = "Вихрь крыльев", icon = "Air", way = "breath", long = 1.1, cool = 8, power = 0.42, reach = { 9, 8 }, push = 10, slow = 2, walk = 0.55 },
+		second = { name = "Пикирование", icon = "star", way = "leap", long = 0.95, cool = 10, power = 3, radius = { 5.5, 3 }, far = { 14, 20 }, high = { 9, 8 }, push = 30, heavy = true, stun = 0.8 },
+		best = { name = "Гроза", way = "ring", hit = 0.4, long = 1.9, power = 1.9, radius = { 6, 6 }, waves = 4, gap = 0.4, wider = 1.22, push = 10, heavy = true, stun = 0.6, walk = 0.35 },
+	},
+	Cerberus = {
+		name = "Цербер",
+		speed = 0.98,
+		health = 1.15,
+		dash = { cool = 2.2, far = { 9, 13 }, power = 0.9 },
+		jump = { high = { 2.8, 4.6 }, long = 0.62, cool = 0.2 },
+		bite = { claw(0.9, 0.09, 0.25, 0.32), claw(0.9, 0.09, 0.25, 0.32), claw(2.1, 0.18, 0.46, 0.56, true) },
+		heavy = { way = "swing", hit = 0.44, long = 0.86, cool = 2.8, power = 3.6, reach = { 4.8, 2.2 }, slide = { 6, 8 }, cone = 0, push = 38, heavy = true, breaks = true, burn = 3, walk = 0.3 },
+		first = { name = "Тёмное пламя", icon = "Shadow", way = "breath", long = 1.3, cool = 9, power = 0.42, reach = { 8, 7 }, push = 3, burn = 3, walk = 0.5 },
+		second = { name = "Вой трёх глоток", icon = "star", way = "ring", hit = 0.4, long = 0.85, cool = 12, power = 1.3, radius = { 9, 7 }, push = 6, heavy = true, stun = 1.1, slow = 5, walk = 0.2 },
+		best = { name = "Врата подземья", way = "ring", hit = 0.5, long = 2, power = 2.2, radius = { 5.5, 5 }, waves = 3, gap = 0.55, wider = 1.4, push = 12, heavy = true, burn = 4, stun = 0.8, walk = 0.25 },
+	},
+	FrostBear = {
+		name = "Ледяной медведь",
+		speed = 0.94,
+		health = 1.35,
+		dash = { cool = 2.6, far = { 8, 11 }, power = 1.3 },
+		jump = { high = { 2, 4 }, long = 0.6, cool = 0.4 },
+		bite = { claw(1.6, 0.16, 0.44, 0.52), claw(1.6, 0.16, 0.44, 0.52), claw(2.8, 0.26, 0.6, 0.72, true) },
+		heavy = { way = "swing", hit = 0.5, long = 0.95, cool = 3, power = 4, reach = { 4.8, 2.4 }, slide = { 5, 7 }, cone = 0, push = 46, heavy = true, breaks = true, slow = 3, walk = 0.25 },
+		first = { name = "Морозный рёв", icon = "Water", way = "breath", long = 1.2, cool = 9, power = 0.4, reach = { 8, 8 }, push = 6, slow = 4, walk = 0.5 },
+		second = { name = "Удар ледника", icon = "star", way = "line", hit = 0.5, long = 1, cool = 10, power = 3.4, ahead = { 12, 9 }, wide = { 2, 1.4 }, push = 20, heavy = true, stun = 1, slow = 4, walk = 0.1 },
+		best = { name = "Вечная мерзлота", way = "ring", hit = 0.5, long = 2, power = 2.1, radius = { 5.5, 4.5 }, waves = 3, gap = 0.55, wider = 1.45, push = 6, heavy = true, stun = 1.1, slow = 4, walk = 0.25 },
+	},
+	RuneRhino = {
+		name = "Рунный носорог",
+		speed = 0.94,
+		health = 1.45,
+		dash = { cool = 2.4, far = { 11, 14 }, power = 1.6 },
+		jump = { high = { 1.4, 3.4 }, long = 0.55, cool = 0.5, land = { power = 0.8, radius = { 3, 2 }, push = 14 } },
+		bite = { claw(1.5, 0.16, 0.42, 0.5), claw(1.5, 0.16, 0.42, 0.5), claw(2.7, 0.24, 0.58, 0.7, true) },
+		heavy = { way = "swing", hit = 0.5, long = 0.95, cool = 3, power = 4, reach = { 4.6, 2.2 }, slide = { 9, 11 }, cone = 0.1, push = 56, heavy = true, breaks = true, walk = 0.25 },
+		first = { name = "Топот", icon = "Earth", way = "ring", hit = 0.35, long = 0.75, cool = 9, power = 1.6, radius = { 7, 6 }, push = 10, heavy = true, stun = 0.9, slow = 4, walk = 0.15 },
+		second = { name = "Таран", icon = "star", way = "leap", long = 0.6, cool = 9, power = 3.2, radius = { 4, 3 }, far = { 17, 22 }, high = { 0.3, 0.6 }, push = 48, heavy = true },
+		best = { name = "Живая лавина", way = "ring", hit = 0.5, long = 2, power = 2.3, radius = { 5, 4.5 }, waves = 3, gap = 0.55, wider = 1.45, push = 24, heavy = true, stun = 0.7, guard = 6, walk = 0.3 },
+	},
 } :: { [string]: any }
-Hunt.order = { "AshWolf", "StoneGolem", "RiverDrake" }
+Hunt.order = { "AshWolf", "StoneGolem", "RiverDrake" } -- с одного из них игра начинается, остальных ловят сеткой
 
 -- body: во сколько раз крупнее или мельче волка того же размера, ways: чем бьёт, по кругу
 Hunt.kinds = {
-	AshWolf = { body = 1 },
-	StoneGolem = { body = 0.95, stands = true }, -- на двух ногах: на склоне не наклоняется
-	RiverDrake = { body = 1.05 },
+	AshWolf = { body = 1, ways = { "lunge", "pounce" } },
+	StoneGolem = { body = 0.95, stands = true, ways = { "slam", "lunge" } }, -- на двух ногах: на склоне не наклоняется
+	RiverDrake = { body = 1.05, ways = { "lunge", "slam" } },
 	GoblinRaider = { body = 0.78 },
 	KoboldMiner = { body = 0.76 },
 	ShadowPanther = { body = 1.05, ways = { "lunge", "lunge", "pounce" } },
@@ -125,13 +202,19 @@ local function girth(beast): number
 	return 2.1 * sizeOf(beast) * (if beast.kind == "prey" then 0.6 else 1)
 end
 
-local RIVALS = { -- she: женское имя, для слов вроде «повержена»
-	{ "ShadowPanther", "Ночная Тень", 1, she = true },
-	{ "Sabertooth", "Клык", 2 },
-	{ "StormGriffin", "Гроза", 2, she = true },
-	{ "Cerberus", "Триголов", 3 },
-	{ "FrostBear", "Ледолом", 4 },
-	{ "RuneRhino", "Таран", 5 },
+local RIVALS = { -- she: женское имя, для слов вроде «повержена», kin: сородич, который придёт на место пойманного
+	{ "ShadowPanther", "Ночная Тень", 1, she = true, kin = "Сумрак" },
+	{ "Sabertooth", "Клык", 2, kin = "Рваный Бок" },
+	{ "StormGriffin", "Гроза", 2, she = true, kin = "Вихрь" },
+	{ "Cerberus", "Триголов", 3, kin = "Чёрный Зев" },
+	{ "FrostBear", "Ледолом", 4, kin = "Белый Вал" },
+	{ "RuneRhino", "Таран", 5, kin = "Гранит" },
+}
+-- Кем игрок не начал, тех тоже можно поймать: они приходят на место первых пойманных.
+local WILD = {
+	{ "StoneGolem", "Валун", 3, kin = "Утёс" },
+	{ "RiverDrake", "Омут", 3, kin = "Перекат" },
+	{ "AshWolf", "Уголёк", 3, kin = "Пепел" },
 }
 local HERDS, HERD = 6, 3
 Hunt.prey = { "GoblinRaider", "KoboldMiner" }
@@ -228,9 +311,23 @@ local function newRival(world, info, level: number, near: number)
 	})
 end
 
+-- Кто живёт на этом месте. Своего игрок здесь больше не встретит: вместо него тот, кого у игрока ещё нет, а потом сородич.
+local function tenant(world, info)
+	if not table.find(world.pack, info[1]) then
+		return info
+	end
+	for _, other in WILD do
+		if not table.find(world.pack, other[1]) and not world.came[other[1]] then
+			world.came[other[1]] = true
+			return other
+		end
+	end
+	return { info[1], info.kin, info[3] }
+end
+
 -- dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, rocks: преграды из common/Rocks,
--- hero: за кого играет, из Hunt.heroes
-function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lair: { number }, hero: string)
+-- hero: за кого играет, из Hunt.heroes, pack: кого уже поймал раньше
+function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lair: { number }, hero: string, pack: { string }?)
 	local world = {
 		time = 0,
 		count = 0,
@@ -241,6 +338,9 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		pools = {}, -- места, которые бьют сами: буря, водоворот
 		events = {},
 		later = {}, -- { время, дело }
+		pack = pack or { hero }, -- в кого игрок умеет превращаться
+		came = {}, -- кто из WILD уже приходил
+		net = nil :: any, -- сетка: летит или держит
 		dry = dry,
 		rocks = rocks,
 		home = home,
@@ -255,7 +355,7 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		fz = -1,
 		name = "Вы",
 		tough = Hunt.heroes[hero].health,
-		cools = { bite = 0, heavy = 0, dash = 0, jump = 0, first = 0, second = 0, best = 0 },
+		cools = { bite = 0, heavy = 0, dash = 0, jump = 0, first = 0, second = 0, best = 0, net = 0 },
 		combo = 0,
 		chain = 0,
 		fury = 0,
@@ -268,7 +368,7 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		newHerd(world)
 	end
 	for _, info in RIVALS do
-		newRival(world, info, info[3], 110)
+		newRival(world, tenant(world, info), info[3], 110)
 	end
 	return world
 end
@@ -282,7 +382,7 @@ function Hunt.swap(world, hero: string)
 	you.hp = you.max * share
 	you.act, you.hop, you.y, you.guard, you.combo, you.chain = nil, nil, 0, 0, 0, 0
 	for name in you.cools do
-		you.cools[name] = 0
+		you.cools[name] = if name == "net" then you.cools.net else 0 -- сетка у всех одна
 	end
 	for _, list in { world.shots, world.pools } do
 		for _, item in list do
@@ -381,7 +481,7 @@ end
 -- Рана. push: насколько отбрасывает, heavy: сбивает замах соперника, breaks: сбивает и вепря.
 -- Возвращает false, если цель увернулась.
 local function hurt(world, by, to, amount: number, dx: number, dz: number, push: number, heavy: boolean?, breaks: boolean?): boolean
-	if to.dead then
+	if to.dead or to.net then -- под сеткой его уже не добить
 		return false
 	end
 	local act, you = to.act, world.you
@@ -547,6 +647,135 @@ local function begin(world, name: string, skill, input, running: boolean)
 	say(world, "skill", { beast = you, use = name, skill = skill, combo = you.combo, act = act })
 end
 
+-- Сетка
+
+-- С какой вероятностью сетка его удержит. nil: такого не поймать никогда, 0: пока слишком здоров.
+function Hunt.chance(world, beast): number?
+	if beast.kind ~= "rival" or table.find(world.pack, beast.species) then
+		return nil
+	end
+	local share = beast.hp / beast.max / NET.weak
+	if share > 1 then
+		return 0
+	end
+	return math.min(1, 0.35 + 0.6 * (1 - share) + (if beast.stun > 0 then 0.15 else 0) + 0.2 * (beast.torn or 0))
+end
+
+-- В кого полетит сетка, если бросить сейчас: сперва те, кого она удержит.
+function Hunt.prize(world, input)
+	local you, best, score = world.you, nil, math.huge
+	local reach = of(NET.far, sizeOf(you))
+	for _, other in world.beasts do
+		local chance = Hunt.chance(world, other)
+		if chance and not other.net then
+			local dx, dz, away = flat(other.x - you.x, other.z - you.z)
+			local gap, ahead = away - girth(other), dx * input.ax + dz * input.az
+			local value = gap * (1.6 - ahead) + (if chance > 0 then 0 else 1000)
+			if gap < reach and (ahead > 0.3 or gap < 5 or input.auto) and value < score then
+				best, score = other, value
+			end
+		end
+	end
+	return best
+end
+
+local function throw(world, input)
+	local you, to = world.you, Hunt.prize(world, input)
+	local size, dx, dz = sizeOf(you), input.ax, input.az
+	if to then
+		dx, dz = flat(to.x - you.x, to.z - you.z)
+		if dx == 0 and dz == 0 then
+			dx, dz = input.ax, input.az
+		end
+	end
+	you.cools.net = NET.cool
+	world.net = {
+		x = you.x + dx * size,
+		z = you.z + dz * size,
+		dx = dx,
+		dz = dz,
+		way = 0,
+		far = of(NET.far, size) * (if to then 1.6 else 1), -- за убегающим летит дальше
+		radius = of(NET.radius, size),
+		to = to,
+	}
+	say(world, "throw", { beast = you, net = world.net })
+end
+
+-- Сетка долетела: держит или соскальзывает.
+local function snare(world, net, beast)
+	local you, chance = world.you, Hunt.chance(world, beast)
+	if not chance or chance == 0 then
+		world.net, net.gone = nil, true
+		you.cools.net = math.min(you.cools.net, NET.again)
+		say(world, "slip", { beast = beast, net = net, why = if beast.kind == "boss" then "boss" elseif chance then "strong" else "own" })
+		return
+	end
+	net.on, net.left, net.caught = beast, NET.hold, math.random() < chance
+	beast.net, beast.act, beast.burn, beast.y, beast.calm = net, nil, nil, 0, 0 -- calm: под сеткой раны не заживают
+	beast.vx, beast.vz, beast.kx, beast.kz = 0, 0, 0, 0
+	say(world, "snare", { beast = beast, net = net, chance = chance })
+end
+
+local function stepNet(world, dt: number)
+	local net, you = world.net, world.you
+	if not net then
+		return
+	end
+	local beast = net.on
+	if beast then
+		net.left -= dt
+		if net.left > 0 then
+			return
+		end
+		world.net, net.gone, beast.net = nil, true, nil
+		if net.caught then
+			beast.dead = true
+			table.remove(world.beasts, table.find(world.beasts, beast) :: number)
+			table.insert(world.pack, beast.species)
+			say(world, "caught", { beast = beast, net = net })
+			drop(world, beast.x, beast.z, Hunt.need(beast.level) * 0.6, 12) -- как за победу: ловить не хуже, чем добить
+			after(world, 10, function()
+				newRival(world, tenant(world, beast.info), you.level + math.random(-1, 1), 120)
+			end)
+		else -- вырвался: злится, зато следующая сетка вернее
+			beast.torn = (beast.torn or 0) + 1
+			beast.stun, beast.cool, beast.calm, beast.anger = 0, 0.4, 0, you
+			beast.brave = world.time + 6
+			say(world, "free", { beast = beast, net = net })
+		end
+		return
+	end
+	local to = net.to
+	if to and to.dead then
+		net.to, to = nil, nil
+	end
+	if to then
+		local dx, dz = flat(to.x - net.x, to.z - net.z)
+		if dx ~= 0 or dz ~= 0 then
+			net.dx, net.dz = dx, dz
+		end
+	end
+	local go = math.min(NET.speed * dt, net.far - net.way)
+	for _, other in if to then { to } else foes(world, you) do -- мелочь сетка пролетает
+		local x, z = other.x - net.x, other.z - net.z
+		local along = math.clamp(x * net.dx + z * net.dz, 0, go)
+		if other.kind ~= "prey" and (x - net.dx * along) ^ 2 + (z - net.dz * along) ^ 2 < (net.radius + girth(other)) ^ 2 then
+			net.x, net.z = net.x + net.dx * along, net.z + net.dz * along
+			snare(world, net, other)
+			return
+		end
+	end
+	net.x += net.dx * go
+	net.z += net.dz * go
+	net.way += go
+	if net.way >= net.far - 1e-3 then
+		world.net, net.gone = nil, true
+		you.cools.net = math.min(you.cools.net, NET.again)
+		say(world, "fall", { net = net })
+	end
+end
+
 local ORDER = { "best", "second", "first", "heavy", "bite" } -- что важнее, если нажато сразу несколько
 local function stepYou(world, you, input, dt: number): (number, number, number)
 	local hero, size, cools = Hunt.heroes[you.species], sizeOf(you), you.cools
@@ -576,6 +805,10 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 	elseif input.jump and cools.jump <= 0 and not (act and act.name == "leap") then
 		you.hop = { time = 0, long = hero.jump.long, high = of(hero.jump.high, size) }
 		say(world, "jump", { beast = you })
+	end
+
+	if input.net and cools.net <= 0 and not world.net then -- бросок ничему не мешает: можно и на бегу, и в прыжке
+		throw(world, input)
 	end
 
 	if input.dash and cools.dash <= 0 and not (act and act.name == "leap") then -- рывок прерывает всё, кроме прыжка на цель
@@ -870,7 +1103,7 @@ local function choose(world, beast)
 	for _, other in world.beasts do
 		if other ~= beast and other.kind ~= "prey" and other.kind ~= "boss" then
 			local away = math.sqrt((other.x - beast.x) ^ 2 + (other.z - beast.z) ^ 2)
-			if away < 34 and (other.level >= beast.level + 3 or (weak and other.level >= beast.level - 1 and beast.calm < 6)) then
+			if away < 34 and (other.level >= beast.level + 3 or (weak and other.level >= beast.level - 1 and beast.calm < 6 and world.time > (beast.brave or 0))) then
 				beast.flee, beast.target = other, nil
 				return
 			end
@@ -960,7 +1193,7 @@ local function stepFighter(world, beast, dt: number): (number, number, number)
 	local size, top = sizeOf(beast), Hunt.speed(beast.level) * 0.93
 	beast.cool = math.max(0, beast.cool - dt)
 	beast.bored = math.max(0, (beast.bored or 0) - dt)
-	if beast.stun > 0 then
+	if beast.stun > 0 or beast.net then
 		return 0, 0, 0
 	end
 	local act = beast.act
@@ -1173,7 +1406,7 @@ local function stepEmbers(world, dt: number)
 end
 
 -- input: mx, mz куда бежать, ax, az куда целиться (единичная длина), auto: стрелять в ближайшего, если впереди никого,
--- bite, heavy, dash, jump, first, second, best
+-- bite, heavy, dash, jump, first, second, best, net
 -- Возвращает, что случилось за это время: список { kind = ..., beast = ... }
 function Hunt.step(world, dt: number, input): { any }
 	world.events = {}
@@ -1269,6 +1502,7 @@ function Hunt.step(world, dt: number, input): { any }
 	end
 	stepShots(world, dt)
 	stepPools(world, dt)
+	stepNet(world, dt)
 	part(world)
 	stepEmbers(world, dt)
 	world.best = math.max(world.best, you.level)
