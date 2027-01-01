@@ -2,7 +2,6 @@
 -- в искру и улетает к хозяину или рвётся. Только картинка: кто пойман, решает Hunt.luau.
 local Effects = require(script.Parent.Effects)
 local Glow = require(script.Parent.Glow)
-local Hunt = require(script.Parent.Hunt)
 local Land = require(game:GetService("ReplicatedStorage").Shared.Land)
 
 local Net = {}
@@ -12,7 +11,6 @@ local up = Vector3.yAxis
 local ROWS, COLS = 5, 9 -- рядов узлов от макушки до обода и узлов в ряду
 local THREAD, CORE, DEEP = Color3.fromHex("6CFFDC"), Color3.fromHex("E6FFF8"), Color3.fromHex("18C8A8")
 Net.COLOR = THREAD
-local KICKS = { 0.32, 0.72, 1.12 } -- когда зверь рвётся, секунды в сетке
 local WRAP = 0.16 -- столько сетка накрывает
 local GATHER, TEAR, FALL, FLIGHT = 0.34, 0.4, 0.55, 0.55
 
@@ -148,16 +146,30 @@ function Net.throw(net, from: Vector3, size: number)
 	dots(from, 12, size, 14 * size)
 end
 
--- Накрывает существо. kick(номер): оно рванулось.
-function Net.hold(net, creature, kick: (number) -> ())
+-- Накрывает существо.
+function Net.hold(net, creature)
 	if not now or now.net ~= net then
 		return
 	end
-	now.creature, now.kick, now.kicked = creature, kick, 0
+	now.creature, now.jerked = creature, -9
 	begin("hold")
 	ripple(creature.cframe.Position, 1.6 * creature:front() + 2, 0.45)
 	flash(creature:middle(), 0.6 * creature.size + 0.3)
 	dots(creature:middle(), 26, creature.size, 20 * creature.size)
+end
+
+-- Зверь рванулся, а хозяин затянул сетку. tight: насколько она уже затянута, torn: насколько порвана, от 0 до 1.
+function Net.pull(net, good: boolean, tight: number, torn: number)
+	if not now or now.net ~= net then
+		return
+	end
+	local creature = now.creature
+	now.jerked, now.tight, now.torn = os.clock(), tight, torn
+	now.lean = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * (if good then 0.7 else 2) * creature.size
+	dots(creature:middle(), if good then 16 else 30, 0.8 * creature.size, (if good then 14 else 26) * creature.size)
+	if good then
+		ripple(creature.cframe.Position, 1.3 * creature:front() + 1.5, 0.4)
+	end
 end
 
 -- Стянулась в искру, искра летит к хозяину. shut: зверя больше не видно, home: где хозяин, done: искра долетела.
@@ -242,19 +254,9 @@ function Net.step(dt: number)
 		local wide = (1 + 2.1 * size) * open
 		shape({ place = CFrame.fromMatrix(at, ahead:Cross(up), back) * CFrame.Angles(0, now.spin, 0), wide = wide, long = wide, tall = (1 + 1.4 * size) * (1.3 - 0.6 * open) }, 0.12 * size)
 	elseif now.mode == "hold" then
-		local creature, held = now.creature, Hunt.NET.hold - net.left
-		local jerk = 0
-		for index, at in KICKS do
-			if held >= at then
-				jerk = math.max(jerk, (1 - math.min(1, (held - at) / 0.3)) ^ 2)
-				if now.kicked < index then
-					now.kicked = index
-					now.lean = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 1.3 * creature.size
-					dots(creature:middle(), 10, 0.8 * creature.size, 16 * creature.size)
-					now.kick(index)
-				end
-			end
-		end
+		local creature, held = now.creature, since
+		local jerk = math.max(0, 1 - (os.clock() - now.jerked) / 0.35) ^ 2
+		local snug = 1 - 0.16 * (now.tight or 0) -- чем туже затянута, тем ближе к телу
 		local frame = creature.cframe
 		local right = frame.RightVector
 		if right:Dot(now.from.place.RightVector) < 0 then
@@ -264,9 +266,9 @@ function Net.step(dt: number)
 		local flat = Vector3.new(right.X, 0, right.Z).Unit
 		local over = {
 			place = CFrame.fromMatrix(frame.Position + up * 0.25 + (now.lean or Vector3.zero) * jerk, flat, up),
-			wide = math.max(0.62 * long, 0.5 * tall) * (1 + 0.2 * jerk) + 0.4,
-			long = long * 1.25 * (1 + 0.14 * jerk) + 0.4,
-			tall = tall * 1.18 * (1 + 0.16 * jerk) + 0.3,
+			wide = math.max(0.62 * long, 0.5 * tall) * (1 + 0.2 * jerk) * snug + 0.4,
+			long = long * 1.25 * (1 + 0.14 * jerk) * snug + 0.4,
+			tall = tall * 1.18 * (1 + 0.16 * jerk) * snug + 0.3,
 		}
 		local k = math.min(1, held / WRAP)
 		now.bright, now.thick = 1.2 + 1.3 * jerk, 0.28 + 0.12 * size

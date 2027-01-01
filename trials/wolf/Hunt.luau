@@ -3,18 +3,31 @@
 -- shortcut: вся охота считается у игрока, для пробы в одиночку. Для общей игры её надо перенести на сервер.
 local Hunt = {}
 
-Hunt.LAST = 12 -- самый большой размер
-Hunt.BOSS_AT = 8 -- на этом размере просыпается вепрь
+Hunt.LAST = 20 -- последний уровень
+Hunt.BOSS_AT = 10 -- на этом уровне просыпается вепрь
 Hunt.OVER = 1.6 -- выше этого низкий удар проходит под лапами
 Hunt.UNLOCK = { first = 2, second = 4 } -- остальное доступно сразу
-local GRACE = 25 -- первые секунды соперники новичка не трогают
-local HUNTERS = 2 -- столько соперников сразу могут гнаться за игроком
+local GRACE = 90 -- первые секунды дикие питомцы новичка не трогают
 local DODGE = 2.2 -- столько секунд после удачного уворота удары сильнее
 local GUARD = 0.35 -- доля урона, которая проходит сквозь каменную кожу
--- Сетка. weak: ниже этой доли здоровья соперника уже можно удержать, hold: столько секунд он в ней бьётся,
--- again: перезарядка, если сетка соскользнула
-local NET = { cool = 7, again = 1.5, speed = 60, far = { 10, 24 }, radius = { 0.8, 1.2 }, weak = 0.5, hold = 1.5 }
+local GLIDE, RUSH = 0.7, 0.72 -- во сколько раз короче бросок к цели и рывок, чем написано у чудовища
+
+-- Редкости диких питомцев, по порядку из Data.rarities. weight: как часто встречаются, tough: во сколько раз крепче игрока,
+-- power: сила ударов, more: сколько лишних кругов и полос в особом ударе, need и beat: сколько раз и как быстро надо
+-- затягивать сетку, gift: насколько сильнее такой питомец в руках игрока.
+Hunt.RARITY = {
+	{ weight = 60, tough = 14, power = 1, more = 0, need = 3, beat = 1.25, gift = 1 },
+	{ weight = 26, tough = 18, power = 1.12, more = 1, need = 4, beat = 1.1, gift = 1.08 },
+	{ weight = 11, tough = 23, power = 1.25, more = 2, need = 6, beat = 0.98, gift = 1.18 },
+	{ weight = 3, tough = 29, power = 1.4, more = 3, need = 8, beat = 0.86, gift = 1.3 },
+}
+-- Сетка. weak: ниже этой доли здоровья питомца можно накрыть. Дальше он рвётся, и сетку надо затягивать в такт: кольцо
+-- сжимается beat секунд, нажать надо за early до конца или не позже late, совсем точно: в пределах best (считается за два).
+-- slips: столько промахов сетка терпит, again: перезарядка, если сетка соскользнула, torn: если порвана.
+local NET = { cool = 5, again = 1.5, torn = 6, speed = 60, far = { 10, 24 }, radius = { 0.8, 1.2 }, weak = 0.3, early = 0.3, late = 0.12, best = 0.085, slips = 2, lead = 0.55, rest = 0.3 }
 Hunt.NET = NET
+local DOWN = 9 -- столько секунд питомец без сил лежит и ждёт сетку
+local FURY = 0.6 -- ниже этой доли здоровья питомец свирепеет
 
 -- Чудовища, за которых играют. Новое чудовище: ещё одна запись здесь и её показ в Show.luau.
 -- Приёмы: bite обычный удар (несколько подряд), heavy тяжёлый, first и second способности, best ультимейт.
@@ -46,7 +59,7 @@ Hunt.heroes = {
 	},
 	StoneGolem = {
 		name = "Каменный голем",
-		speed = 0.87,
+		speed = 0.75,
 		health = 1.4,
 		dash = { cool = 2.6, far = { 7, 10 }, power = 1.4 },
 		jump = { high = { 1.4, 3.4 }, long = 0.6, cool = 0.5, land = { power = 0.9, radius = { 3.2, 2 }, push = 16 } }, -- тяжёлое приземление
@@ -58,11 +71,11 @@ Hunt.heroes = {
 	},
 	RiverDrake = {
 		name = "Речной дрейк",
-		speed = 0.97,
+		speed = 0.93,
 		health = 0.9,
 		dash = { cool = 2, far = { 10, 14 }, power = 0.5 },
 		jump = { high = { 3, 5 }, long = 0.8, cool = 0.15 },
-		bite = { bolt(0.85, 0.4), bolt(0.85, 0.4), bolt(1.5, 0.55, true) },
+		bite = { bolt(1.05, 0.4), bolt(1.05, 0.4), bolt(1.8, 0.55, true) },
 		heavy = { way = "shot", hit = 0.5, long = 0.85, cool = 2.8, power = 3.4, speed = 120, far = { 13, 38 }, radius = { 0.8, 0.8 }, pierce = true, push = 36, heavy = true, breaks = true, slow = 3, walk = 0.25 },
 		first = { name = "Ледяная струя", icon = "Water", way = "breath", long = 1.1, cool = 8, power = 0.4, reach = { 9, 9 }, push = 9, slow = 3, walk = 0.55 },
 		second = { name = "Водоворот", icon = "star", way = "pool", hit = 0.3, long = 0.55, cool = 12, far = { 9, 18 }, lasts = 3.2, tick = 0.35, power = 0.5, radius = { 4.5, 4 }, pull = 24, slow = 1, walk = 0.5 },
@@ -71,6 +84,7 @@ Hunt.heroes = {
 	-- Те, кого ловят сеткой. Удары пока простые, у каждого будут свои.
 	ShadowPanther = {
 		name = "Теневая пантера",
+		she = true,
 		speed = 1.1,
 		health = 0.82,
 		dash = { cool = 1.7, far = { 10, 14 }, power = 0.7 },
@@ -119,7 +133,7 @@ Hunt.heroes = {
 	},
 	FrostBear = {
 		name = "Ледяной медведь",
-		speed = 0.94,
+		speed = 0.88,
 		health = 1.35,
 		dash = { cool = 2.6, far = { 8, 11 }, power = 1.3 },
 		jump = { high = { 2, 4 }, long = 0.6, cool = 0.4 },
@@ -131,7 +145,7 @@ Hunt.heroes = {
 	},
 	RuneRhino = {
 		name = "Рунный носорог",
-		speed = 0.94,
+		speed = 0.88,
 		health = 1.45,
 		dash = { cool = 2.4, far = { 11, 14 }, power = 1.6 },
 		jump = { high = { 1.4, 3.4 }, long = 0.55, cool = 0.5, land = { power = 0.8, radius = { 3, 2 }, push = 14 } },
@@ -144,33 +158,42 @@ Hunt.heroes = {
 } :: { [string]: any }
 Hunt.order = { "AshWolf", "StoneGolem", "RiverDrake" } -- с одного из них игра начинается, остальных ловят сеткой
 
--- body: во сколько раз крупнее или мельче волка того же размера, ways: чем бьёт, по кругу
+-- body: во сколько раз крупнее или мельче волка того же уровня, ways: чем бьёт, по кругу, special: особый удар,
+-- run: сколько шагает за секунду при росте 1, если лапы бегут как в жизни (число из src/shared/Creatures)
 Hunt.kinds = {
-	AshWolf = { body = 1, ways = { "lunge", "pounce" } },
-	StoneGolem = { body = 0.95, stands = true, ways = { "slam", "lunge" } }, -- на двух ногах: на склоне не наклоняется
-	RiverDrake = { body = 1.05, ways = { "lunge", "slam" } },
-	GoblinRaider = { body = 0.78 },
-	KoboldMiner = { body = 0.76 },
-	ShadowPanther = { body = 1.05, ways = { "lunge", "lunge", "pounce" } },
-	Sabertooth = { body = 0.85, ways = { "lunge", "pounce" } },
-	FrostBear = { body = 0.74, ways = { "slam", "lunge" } },
-	Cerberus = { body = 1, ways = { "lunge", "slam" } },
-	StormGriffin = { body = 0.86, ways = { "pounce", "pounce", "slam" } },
-	RuneRhino = { body = 0.74, ways = { "charge", "slam" } },
-	MossBoar = { body = 0.8, ways = { "charge", "slam", "pounce", "charge", "charge" } },
+	AshWolf = { body = 1, ways = { "lunge", "pounce" }, special = "rain" },
+	StoneGolem = { body = 1.12, stands = true, ways = { "slam", "lunge" }, special = "quake" }, -- на двух ногах: на склоне не наклоняется
+	RiverDrake = { body = 1.1, ways = { "lunge", "slam" }, special = "fan" },
+	GoblinRaider = { body = 0.78, run = 8.78 },
+	KoboldMiner = { body = 0.76, run = 8.12, coward = true }, -- не дерётся, зато опыта в нём вдвое больше
+	ShadowPanther = { body = 1.05, ways = { "lunge", "lunge", "pounce" }, special = "fan" },
+	Sabertooth = { body = 0.88, ways = { "lunge", "pounce" }, special = "rush" },
+	FrostBear = { body = 0.82, ways = { "slam", "lunge" }, special = "quake" },
+	Cerberus = { body = 1, ways = { "lunge", "slam" }, special = "fan" },
+	StormGriffin = { body = 0.92, ways = { "pounce", "pounce", "slam" }, special = "rain" },
+	RuneRhino = { body = 0.82, ways = { "charge", "slam" }, special = "rush" },
+	MossBoar = { body = 0.8, ways = { "charge", "slam", "pounce", "charge", "charge" }, special = "quake" },
 }
 
 -- Удары соперников. Сперва на земле видно, куда придётся удар (wind секунд), потом сам удар и передышка (rest).
 -- line: полоса вперёд, circle: круг, at: "self" вокруг себя, "target" там, где стоит цель. low: можно перепрыгнуть.
 Hunt.ways = {
-	lunge = { shape = "line", wind = 0.55, rest = 0.75, long = { 6, 5 }, wide = { 1.5, 0.8 }, power = 1 },
-	charge = { shape = "line", wind = 0.85, rest = 1.1, long = { 14, 9 }, wide = { 2, 1 }, power = 1.35, low = true },
-	slam = { shape = "circle", at = "self", wind = 0.75, rest = 1, radius = { 5, 2 }, power = 1.25, low = true },
-	pounce = { shape = "circle", at = "target", wind = 0.7, rest = 0.9, radius = { 3, 1.6 }, far = { 9, 9 }, power = 1.1 },
+	lunge = { shape = "line", wind = 0.55, rest = 0.7, long = { 6, 5 }, wide = { 1.5, 0.8 }, power = 1 },
+	charge = { shape = "line", wind = 0.85, rest = 1, long = { 14, 9 }, wide = { 2, 1 }, power = 1.35, low = true },
+	slam = { shape = "circle", at = "self", wind = 0.75, rest = 0.9, radius = { 5, 2 }, power = 1.25, low = true },
+	pounce = { shape = "circle", at = "target", wind = 0.7, rest = 0.85, radius = { 3, 1.6 }, far = { 9, 9 }, power = 1.1 },
+}
+-- Особые удары: сразу несколько мест на земле. count: сколько их у обычного питомца, редкие добавляют more из RARITY.
+-- fan: полосы веером, rain: круги падают вокруг цели один за другим, quake: круги бегут к цели, rush: несколько бросков подряд.
+Hunt.specials = {
+	fan = { wind = 0.9, rest = 1, count = 3, gap = 0, spread = 0.42, far = { 9, 8 }, long = { 11, 9 }, wide = { 1, 0.8 }, power = 1 },
+	rain = { wind = 0.85, rest = 0.6, count = 4, gap = 0.24, far = { 14, 16 }, radius = { 2.2, 2 }, power = 0.9 },
+	quake = { wind = 0.7, rest = 0.9, count = 4, gap = 0.16, far = { 12, 12 }, radius = { 2.6, 2 }, power = 1, low = true },
+	rush = { wind = 0.5, rest = 1.1, count = 2, far = { 12, 9 } },
 }
 
 function Hunt.size(level: number): number
-	return 0.6 + 0.16 * (level - 1)
+	return 0.85 + 0.075 * (level - 1)
 end
 function Hunt.health(level: number): number
 	return 60 * 1.3 ^ (level - 1)
@@ -178,18 +201,19 @@ end
 function Hunt.bite(level: number): number
 	return 12 * 1.24 ^ (level - 1)
 end
+-- Лапы волка размера 1 бегут со скоростью 15.5. Если бежать намного быстрее, чем умеют лапы, они мельтешат.
 function Hunt.speed(level: number): number
-	return 22 + 1.7 * (level - 1)
+	return 16.5 + 0.4 * (level - 1)
 end
--- Сколько углей надо съесть, чтобы вырасти.
+-- Опыт за гоблина такого уровня.
+function Hunt.worth(level: number): number
+	return 2 * 1.26 ^ (level - 1)
+end
+-- Сколько опыта надо, чтобы вырасти. На первом уровне это восемь гоблинов своего уровня, дальше каждый раз на семь больше,
+-- а после вепря ещё и на пятую часть дольше за каждый уровень: уровень остаётся у питомца навсегда, высокий надо заслужить.
 function Hunt.need(level: number): number
-	return 10 * 1.5 ^ (level - 1)
+	return (8 + 7 * (level - 1)) * 1.2 ^ math.max(0, level - Hunt.BOSS_AT) * Hunt.worth(level)
 end
--- Место в таблице: размер и доля до следующего.
-function Hunt.rank(beast): number
-	return beast.level + beast.food / Hunt.need(beast.level)
-end
-
 local function of(pair, size: number): number
 	return pair[1] * size + pair[2]
 end
@@ -202,23 +226,16 @@ local function girth(beast): number
 	return 2.1 * sizeOf(beast) * (if beast.kind == "prey" then 0.6 else 1)
 end
 
-local RIVALS = { -- she: женское имя, для слов вроде «повержена», kin: сородич, который придёт на место пойманного
-	{ "ShadowPanther", "Ночная Тень", 1, she = true, kin = "Сумрак" },
-	{ "Sabertooth", "Клык", 2, kin = "Рваный Бок" },
-	{ "StormGriffin", "Гроза", 2, she = true, kin = "Вихрь" },
-	{ "Cerberus", "Триголов", 3, kin = "Чёрный Зев" },
-	{ "FrostBear", "Ледолом", 4, kin = "Белый Вал" },
-	{ "RuneRhino", "Таран", 5, kin = "Гранит" },
-}
--- Кем игрок не начал, тех тоже можно поймать: они приходят на место первых пойманных.
-local WILD = {
-	{ "StoneGolem", "Валун", 3, kin = "Утёс" },
-	{ "RiverDrake", "Омут", 3, kin = "Перекат" },
-	{ "AshWolf", "Уголёк", 3, kin = "Пепел" },
-}
-local HERDS, HERD = 6, 3
+local CAMPS, CROWD, APART = 12, { 4, 6 }, 40 -- лагерей на острове, мелочи в каждом, не ближе друг к другу
+local RETURN = 25 -- через столько секунд лагерь снова полон
+local WILDS, FIRST, EVERY = 2, 90, { 130, 200 } -- диких питомцев сразу, когда приходит первый и через сколько следующие
+local EARLY = 60 -- раньше вепрь не просыпается, даже если игрок пришёл уже взрослым
+local STAY = { 220, 60 } -- сколько питомец гостит на острове: всегда и ещё за каждую редкость
+local SIGHT = { 3, 17 } -- с какого расстояния гоблины бросаются на игрока: на его размер и запас
+local LEASH = 50 -- дальше от своего лагеря гоблины не гонятся
+local ASLEEP = 120 -- мелочь дальше этого от игрока замирает: её всё равно не видно
+local JAB = { hit = 0.45, long = 0.85, cool = { 1.3, 1.1 }, reach = 1.6, power = 0.055, crowd = 3 } -- удар гоблина, crowd: бьют сразу не больше
 Hunt.prey = { "GoblinRaider", "KoboldMiner" }
-Hunt.rivals = RIVALS
 
 local function say(world, kind: string, more)
 	more.kind = kind
@@ -254,7 +271,7 @@ local function spawn(world, kind: string, species: string, level: number, x: num
 		safe = 0,
 		stun = 0,
 		slow = 0,
-		tough = if kind == "prey" then 0.36 elseif kind == "rival" then 3.7 elseif kind == "boss" then 25 else 1,
+		tough = if kind == "prey" then 0.36 elseif kind == "boss" then 30 else 1,
 	} :: any
 	for key, value in more or {} do
 		beast[key] = value
@@ -284,63 +301,129 @@ local function spot(world, x: number, z: number, near: number, far: number): (nu
 	return world.home[1], world.home[2]
 end
 
-local function newHerd(world, x: number?, z: number?)
+-- Какого уровня живут звери в этом месте: чем дальше от входа, тем сильнее.
+function Hunt.zone(world, x: number, z: number): number
+	local home, lair = world.home, world.lair
+	local all = math.sqrt((lair[1] - home[1]) ^ 2 + (lair[2] - home[2]) ^ 2)
+	local away = math.sqrt((x - home[1]) ^ 2 + (z - home[2]) ^ 2)
+	return 1 + math.floor(8.99 * math.clamp((away - 50) / (all - 50), 0, 1))
+end
+
+local function newHerd(world, camp)
 	local you = world.you
-	if not x or not z then
-		x, z = spot(world, you.x, you.z, 70, 230)
-	end
-	local level = math.max(1, you.level - math.random(0, 2))
-	local herd = { x = x, z = z, species = Hunt.prey[math.random(#Hunt.prey)], level = level, left = 0 }
-	for index = 1, HERD + math.random(0, 1) do
-		local px, pz = spot(world, herd.x, herd.z, 0, 9)
-		spawn(world, "prey", herd.species, level, px, pz, { herd = herd, wind = 2, wait = math.random() * 3 })
+	local level = math.max(camp.level, you.level - 4, 1) -- к окрепшему игроку и у входа приходят звери посильнее
+	local herd = { camp = camp, x = camp.x, z = camp.z, species = Hunt.prey[if camp.calm or math.random() < 0.75 then 1 else 2], level = level, left = 0, angry = 0 }
+	for _ = 1, math.random(CROWD[1], CROWD[2]) do
+		local px, pz = spot(world, herd.x, herd.z, 0, 10)
+		spawn(world, "prey", herd.species, level, px, pz, { herd = herd, wait = math.random() * 3, cool = math.random() })
 		herd.left += 1
 	end
 	table.insert(world.herds, herd)
 end
 
-local function newRival(world, info, level: number, near: number)
-	local x, z = spot(world, world.you.x, world.you.z, near, 260)
-	spawn(world, "rival", info[1], math.clamp(level, 1, Hunt.LAST), x, z, {
-		name = info[2],
-		info = info,
+-- Лагеря стоят от входа до поляны вепря, уровень зависит от места.
+local function settle(world)
+	local home, lair = world.home, world.lair
+	local function add(x: number, z: number, calm: boolean?)
+		local camp = { x = x, z = z, level = Hunt.zone(world, x, z), calm = calm }
+		table.insert(world.camps, camp)
+		newHerd(world, camp)
+	end
+	local x, z = spot(world, home[1], home[2] - 55, 0, 8) -- первые гоблины прямо по дороге
+	add(x, z, true)
+	for index = 2, CAMPS do
+		local part = (index - 1) / (CAMPS - 1)
+		for try = 1, 40 do
+			x, z = spot(world, home[1] + (lair[1] - home[1]) * part, home[2] + (lair[2] - home[2]) * part, 10, 90 + 3 * try)
+			local free = (x - lair[1]) ^ 2 + (z - lair[2]) ^ 2 > 60 ^ 2 and (x - home[1]) ^ 2 + (z - home[2]) ^ 2 > 35 ^ 2
+			for _, other in world.camps do
+				free = free and (x - other.x) ^ 2 + (z - other.z) ^ 2 > APART ^ 2
+			end
+			if free then
+				add(x, z)
+				break
+			end
+		end
+	end
+end
+
+-- Можно ли его поймать вообще: такой же редкости или лучше у игрока ещё нет.
+function Hunt.wanted(world, beast): boolean
+	return beast.kind == "rival" and beast.rarity > (world.ranks[beast.species] or 0)
+end
+
+local function roll(): number
+	local total = 0
+	for _, rarity in Hunt.RARITY do
+		total += rarity.weight
+	end
+	local left = math.random() * total
+	for index, rarity in Hunt.RARITY do
+		left -= rarity.weight
+		if left <= 0 then
+			return index
+		end
+	end
+	return 1
+end
+
+-- Приходит дикий питомец: чаще тот, кого у игрока нет.
+local function visit(world)
+	local you, rarity = world.you, roll()
+	local list, here = {}, {}
+	for _, beast in world.beasts do
+		here[beast.species] = beast.kind == "rival" or nil
+	end
+	for species in Hunt.heroes do
+		if not here[species] then
+			for _ = 1, if rarity > (world.ranks[species] or 0) then 6 else 1 do
+				table.insert(list, species)
+			end
+		end
+	end
+	table.sort(list) -- порядок в таблице Roblox не обещает, а робот должен повторять свои партии
+	local x, z = spot(world, you.x, you.z, 60, 170)
+	local level = math.clamp(Hunt.zone(world, x, z), you.level - 1, you.level + 1) + (if rarity > 2 then 1 else 0)
+	local species = list[math.random(#list)]
+	local beast = spawn(world, "rival", species, math.clamp(level, 2, Hunt.LAST), x, z, {
+		name = Hunt.heroes[species].name,
+		rarity = rarity,
+		tough = Hunt.RARITY[rarity].tough,
 		turn = 1, -- какой удар следующий
 		cool = 1,
 		think = math.random() * 0.4,
-		grow = 0.5 + math.random() * 0.25, -- сам прибавляет столько размеров в минуту
+		stay = STAY[1] + STAY[2] * rarity,
 	})
+	say(world, "appear", { beast = beast })
+	return beast
 end
+Hunt.visit = visit -- роботу и показу
 
--- Кто живёт на этом месте. Своего игрок здесь больше не встретит: вместо него тот, кого у игрока ещё нет, а потом сородич.
-local function tenant(world, info)
-	if not table.find(world.pack, info[1]) then
-		return info
-	end
-	for _, other in WILD do
-		if not table.find(world.pack, other[1]) and not world.came[other[1]] then
-			world.came[other[1]] = true
-			return other
-		end
-	end
-	return { info[1], info.kin, info[3] }
+-- Насколько сильнее питомец в руках игрока из-за редкости.
+local function gift(world): number
+	return Hunt.RARITY[world.ranks[world.you.species] or 1].gift
 end
 
 -- dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, rocks: преграды из common/Rocks,
--- hero: за кого играет, из Hunt.heroes, pack: кого уже поймал раньше
-function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lair: { number }, hero: string, pack: { string }?)
+-- hero: за кого играет, из Hunt.heroes, pack, ranks и grown: кого уже поймал раньше, какой они редкости и как выросли
+function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lair: { number }, hero: string, pack: { string }?, ranks: { [string]: number }?, grown: { [string]: { number } }?)
 	local world = {
 		time = 0,
 		count = 0,
 		beasts = {},
+		camps = {},
 		herds = {},
 		embers = {},
 		shots = {}, -- летящие снаряды игрока
 		pools = {}, -- места, которые бьют сами: буря, водоворот
+		dangers = {}, -- куда вот-вот придутся особые удары соперников
 		events = {},
 		later = {}, -- { время, дело }
 		pack = pack or { hero }, -- в кого игрок умеет превращаться
-		came = {}, -- кто из WILD уже приходил
+		ranks = ranks or { [hero] = 1 }, -- какой они редкости
+		grown = grown or {}, -- { уровень, опыт } каждого: они у питомца навсегда. Про того, кем играет сейчас, верит you, см. Hunt.keep
 		net = nil :: any, -- сетка: летит или держит
+		wait = FIRST, -- через столько секунд придёт следующий питомец
 		dry = dry,
 		rocks = rocks,
 		home = home,
@@ -351,10 +434,12 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		boss = nil :: any,
 		won = nil :: number?,
 	} :: any
-	world.you = spawn(world, "you", hero, 1, home[1], home[2], {
+	local own = world.grown[hero] or { 1, 0 }
+	world.you = spawn(world, "you", hero, own[1], home[1], home[2], {
 		fz = -1,
+		food = own[2],
 		name = "Вы",
-		tough = Hunt.heroes[hero].health,
+		tough = Hunt.heroes[hero].health * Hunt.RARITY[world.ranks[hero] or 1].gift,
 		cools = { bite = 0, heavy = 0, dash = 0, jump = 0, first = 0, second = 0, best = 0, net = 0 },
 		keys = {}, -- что нажато сейчас, next: какой приём ждёт своей очереди
 		combo = 0,
@@ -363,22 +448,23 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		guard = 0,
 		rage = 0, -- шкала ультимейта от 0 до 1
 	})
-	newHerd(world, spot(world, home[1], home[2] - 38, 0, 8)) -- первая добыча прямо по дороге
-	newHerd(world, spot(world, home[1], home[2] - 80, 0, 30))
-	for _ = 3, HERDS do
-		newHerd(world)
-	end
-	for _, info in RIVALS do
-		newRival(world, tenant(world, info), info[3], 110)
-	end
+	settle(world)
 	return world
 end
 
--- Игрок меняет чудовище: размер, угли и доля здоровья остаются.
+-- Запоминает, как вырос тот, кем игрок играет сейчас.
+function Hunt.keep(world)
+	world.grown[world.you.species] = { world.you.level, world.you.food }
+end
+
+-- Игрок меняет чудовище: доля здоровья остаётся, а уровень и опыт у каждого свои.
 function Hunt.swap(world, hero: string)
 	local you = world.you
 	local share = you.hp / you.max
-	you.species, you.tough = hero, Hunt.heroes[hero].health
+	Hunt.keep(world)
+	local own = world.grown[hero] or { 1, 0 }
+	you.species, you.level, you.food = hero, own[1], own[2]
+	you.tough = Hunt.heroes[hero].health * gift(world)
 	you.max = Hunt.health(you.level) * you.tough
 	you.hp = you.max * share
 	you.act, you.hop, you.y, you.guard, you.combo, you.chain = nil, nil, 0, 0, 0, 0
@@ -437,16 +523,16 @@ local function die(world, beast, by)
 	local you = world.you
 	if beast.kind == "you" then
 		world.deaths += 1
-		if beast.level > 1 then -- теряет размер, часть углей остаётся там, где упал
-			beast.level -= 1
-			drop(world, beast.x, beast.z, Hunt.need(beast.level) * 0.6, 10)
-		else
-			beast.food = 0
+		local lost = beast.food * 0.3 -- уровень остаётся, часть опыта лежит там, где упал
+		beast.food -= lost
+		if lost > 0 then
+			drop(world, beast.x, beast.z, lost, 8)
 		end
 		after(world, 3, function()
-			beast.x, beast.z = spot(world, beast.x, beast.z, 70, 130)
+			-- встаёт ближе ко входу, чем упал
+			beast.x, beast.z = spot(world, beast.x + (world.home[1] - beast.x) * 0.35, beast.z + (world.home[2] - beast.z) * 0.35, 0, 30)
 			beast.dead, beast.safe, beast.stun, beast.act, beast.burn, beast.hop = false, 2.5, 0, nil, nil, nil
-				beast.next, beast.flee = nil, nil
+			beast.next, beast.flee = nil, nil
 			beast.y, beast.kx, beast.kz, beast.vx, beast.vz = 0, 0, 0, 0, 0
 			beast.max = Hunt.health(beast.level) * beast.tough
 			beast.hp = beast.max
@@ -455,36 +541,44 @@ local function die(world, beast, by)
 		end)
 		return
 	end
-	local value = Hunt.need(beast.level) * (if beast.kind == "prey" then 0.16 elseif beast.kind == "rival" then 0.6 else 3)
+	local many = if beast.kind == "prey" then (if Hunt.kinds[beast.species].coward then 2 else 1) elseif beast.kind == "rival" then 6 + 3 * beast.rarity else 60
 	if by == you then
 		world.kills += 1
-		drop(world, beast.x, beast.z, value, if beast.kind == "prey" then 4 elseif beast.kind == "rival" then 12 else 24)
-	elseif by then
-		feed(world, by, value * 0.4)
-		by.hp = math.min(by.max, by.hp + by.max * 0.15)
+		drop(world, beast.x, beast.z, Hunt.worth(beast.level) * many, if beast.kind == "prey" then 3 elseif beast.kind == "rival" then 12 else 24)
 	end
 	if beast.kind == "prey" then
-		beast.herd.left -= 1
-		if beast.herd.left == 0 then
-			table.remove(world.herds, table.find(world.herds, beast.herd) :: number)
-			after(world, 4, function()
-				newHerd(world)
-			end)
+		local herd = beast.herd
+		herd.left -= 1
+		if herd.left == 0 then
+			table.remove(world.herds, table.find(world.herds, herd) :: number)
+			local function back()
+				if (you.x - herd.camp.x) ^ 2 + (you.z - herd.camp.z) ^ 2 < 45 ^ 2 then -- не на глазах у игрока
+					after(world, 4, back)
+				else
+					newHerd(world, herd.camp)
+				end
+			end
+			after(world, RETURN, back)
 		end
-	elseif beast.kind == "rival" then
-		after(world, 10, function()
-			newRival(world, beast.info, you.level + math.random(-1, 1), 120)
-		end)
 	elseif beast.kind == "boss" and by == you then
 		world.won = world.time
 		say(world, "win", {})
 	end
 end
 
+-- Особые удары этого зверя отменяются: его сбили, поймали или он упал.
+local function calm(world, beast)
+	for index = #world.dangers, 1, -1 do
+		if world.dangers[index].by == beast then
+			say(world, "fade", { danger = table.remove(world.dangers, index) })
+		end
+	end
+end
+
 -- Рана. push: насколько отбрасывает, heavy: сбивает замах соперника, breaks: сбивает и вепря.
 -- Возвращает false, если цель увернулась.
 local function hurt(world, by, to, amount: number, dx: number, dz: number, push: number, heavy: boolean?, breaks: boolean?): boolean
-	if to.dead or to.net then -- под сеткой его уже не добить
+	if to.dead or to.net or to.down then -- под сеткой и без сил его уже не добить
 		return false
 	end
 	local act, you = to.act, world.you
@@ -498,18 +592,33 @@ local function hurt(world, by, to, amount: number, dx: number, dz: number, push:
 	to.hp -= amount
 	to.calm = 0
 	to.anger = by
-	local caught = breaks and act and act.name == "wind" -- попал тяжёлым прямо в замах
+	local caught = breaks and act and (act.name == "wind" or act.name == "cast") -- попал тяжёлым прямо в замах
 	if to.kind ~= "boss" then
 		to.kx += dx * push
 		to.kz += dz * push
 	end
 	if (caught and (to.kind == "rival" or world.time > (to.firm or 0))) or (heavy and act and to.kind == "rival" and world.time > (to.firm or 0)) then
 		to.act, to.stun, to.firm = nil, if caught then 1.1 else 0.6, world.time + 6 -- сбить можно, но не подряд
+		to.again = 0
+		calm(world, to)
 		say(world, "stagger", { beast = to })
+	elseif heavy and to.kind == "prey" then -- гоблин от сильного удара теряет замах
+		to.act, to.stun = nil, math.max(to.stun, 0.35)
+	end
+	if to.kind == "prey" and by == you then
+		to.herd.angry = world.time + 8 -- вступается весь лагерь
 	end
 	say(world, "hurt", { beast = to, by = by, amount = amount, heavy = heavy })
-	if to.hp <= 0 then
+	if to.hp <= 0 and by == you and Hunt.wanted(world, to) then -- нужного питомца не убить: он падает без сил
+		to.hp, to.down, to.act, to.burn, to.again = 1, DOWN, nil, nil, 0
+		to.y, to.stun, to.slow = 0, 0, 0
+		calm(world, to)
+		say(world, "down", { beast = to })
+	elseif to.hp <= 0 then
 		die(world, to, by)
+	elseif (to.kind == "rival" or to.kind == "boss") and not to.fury and to.hp < to.max * FURY then
+		to.fury = true
+		say(world, "fury", { beast = to })
 	end
 	return true
 end
@@ -517,7 +626,7 @@ end
 local function foes(world, beast): { any }
 	local result = {}
 	for _, other in world.beasts do
-		if other ~= beast and not (beast.kind == "boss" and other.kind ~= "you") then
+		if other ~= beast and (beast == world.you or other == world.you) then -- друг друга звери не трогают
 			table.insert(result, other)
 		end
 	end
@@ -545,7 +654,7 @@ Hunt.inside = inside
 -- Удар игрока приёмом skill: рана и всё, что приём оставляет после себя.
 local function land(world, other, skill, dx: number, dz: number): boolean
 	local you = world.you
-	local power = Hunt.bite(you.level) * skill.power * (if you.fury > 0 then 1.5 else 1)
+	local power = Hunt.bite(you.level) * skill.power * gift(world) * (if you.fury > 0 then 1.5 else 1)
 	if not hurt(world, you, other, power, dx, dz, skill.push or 0, skill.heavy, skill.breaks) then
 		return false
 	end
@@ -597,7 +706,7 @@ function Hunt.target(world, input)
 	local you = world.you
 	local skill = Hunt.heroes[you.species].bite[1]
 	local size, far = sizeOf(you), skill.way == "shot"
-	local reach = if far then of(skill.far, size) else of(skill.slide, size)
+	local reach = if far then of(skill.far, size) else of(skill.slide, size) * GLIDE
 	return aimed(world, input.ax, input.az, reach, if far then FAR_CONE else 0.1) or (far and input.auto and aimed(world, input.ax, input.az, reach, -2)) or nil
 end
 
@@ -608,7 +717,7 @@ local function begin(world, name: string, skill, input, running: boolean)
 	local dx, dz, reach = input.ax, input.az, 0
 	local act = { name = way, skill = skill, use = name, time = 0, long = skill.long, dx = dx, dz = dz, speed = 0, wave = 0, tick = 0.15 } :: any
 	if way == "swing" or way == "line" or way == "ring" then
-		reach = if skill.slide then of(skill.slide, size) elseif way == "line" then of(skill.ahead, size) else of(skill.radius, size)
+		reach = if skill.slide then of(skill.slide, size) * GLIDE elseif way == "line" then of(skill.ahead, size) else of(skill.radius, size)
 	elseif skill.far then
 		reach = of(skill.far, size)
 	end
@@ -652,16 +761,12 @@ end
 
 -- Сетка
 
--- С какой вероятностью сетка его удержит. nil: такого не поймать никогда, 0: пока слишком здоров.
-function Hunt.chance(world, beast): number?
-	if beast.kind ~= "rival" or table.find(world.pack, beast.species) then
+-- Удержит ли его сетка. nil: такого не поймать никогда, false: пока слишком здоров.
+function Hunt.ripe(world, beast): boolean?
+	if not Hunt.wanted(world, beast) then
 		return nil
 	end
-	local share = beast.hp / beast.max / NET.weak
-	if share > 1 then
-		return 0
-	end
-	return math.min(1, 0.35 + 0.6 * (1 - share) + (if beast.stun > 0 then 0.15 else 0) + 0.2 * (beast.torn or 0))
+	return beast.down ~= nil or beast.hp <= beast.max * NET.weak
 end
 
 -- В кого полетит сетка, если бросить сейчас: сперва те, кого она удержит.
@@ -669,11 +774,11 @@ function Hunt.prize(world, input)
 	local you, best, score = world.you, nil, math.huge
 	local reach = of(NET.far, sizeOf(you))
 	for _, other in world.beasts do
-		local chance = Hunt.chance(world, other)
-		if chance and not other.net then
+		local ripe = Hunt.ripe(world, other)
+		if ripe ~= nil and not other.net then
 			local dx, dz, away = flat(other.x - you.x, other.z - you.z)
 			local gap, ahead = away - girth(other), dx * input.ax + dz * input.az
-			local value = gap * (1.6 - ahead) + (if chance > 0 then 0 else 1000)
+			local value = gap * (1.6 - ahead) + (if ripe then 0 else 1000)
 			if gap < reach and (ahead > 0.3 or gap < 5 or input.auto) and value < score then
 				best, score = other, value
 			end
@@ -705,48 +810,94 @@ local function throw(world, input)
 	say(world, "throw", { beast = you, net = world.net })
 end
 
--- Сетка долетела: держит или соскальзывает.
+-- Сетка долетела: накрывает или соскальзывает. Накрытого надо ещё удержать, см. tug.
 local function snare(world, net, beast)
-	local you, chance = world.you, Hunt.chance(world, beast)
-	if not chance or chance == 0 then
+	local you = world.you
+	if not Hunt.ripe(world, beast) then
 		world.net, net.gone = nil, true
 		you.cools.net = math.min(you.cools.net, NET.again)
-		say(world, "slip", { beast = beast, net = net, why = if beast.kind == "boss" then "boss" elseif chance then "strong" else "own" })
+		say(world, "slip", { beast = beast, net = net, why = if beast.kind == "boss" then "boss" elseif Hunt.wanted(world, beast) then "strong" else "own" })
 		return
 	end
-	net.on, net.left, net.caught = beast, NET.hold, math.random() < chance
-	beast.net, beast.act, beast.burn, beast.y, beast.calm = net, nil, nil, 0, 0 -- calm: под сеткой раны не заживают
+	local rarity = Hunt.RARITY[beast.rarity]
+	net.on, net.need, net.got, net.slips = beast, rarity.need, 0, 0
+	net.beat = rarity.beat * (if beast.down then 1.15 else 1) -- обессиленный рвётся медленнее
+	net.time, net.lead = 0, NET.lead
+	beast.net, beast.act, beast.burn, beast.y, beast.calm, beast.again = net, nil, nil, 0, 0, 0
 	beast.vx, beast.vz, beast.kx, beast.kz = 0, 0, 0, 0
-	say(world, "snare", { beast = beast, net = net, chance = chance })
+	you.act, you.hop, you.y, you.next = nil, nil, 0, nil -- держит верёвку и никуда не бежит
+	calm(world, beast)
+	say(world, "snare", { beast = beast, net = net })
 end
 
-local function stepNet(world, dt: number)
+-- Зверь рвётся из сетки: pressed значит, что игрок только что затянул её.
+local function tug(world, net, dt: number, pressed: boolean)
+	local you, beast = world.you, net.on
+	you.safe = 0.3 -- пока держит, его не трогают
+	local dx, dz, away = flat(beast.x - you.x, beast.z - you.z)
+	if away > 0 then
+		you.fx, you.fz = dx, dz
+	end
+	if net.lead > 0 then
+		net.lead -= dt
+		return
+	end
+	net.time += dt
+	local left = net.beat - net.time -- сколько осталось до конца такта
+	if pressed then
+		local close = math.abs(left)
+		local good = left <= NET.early and left >= -NET.late
+		net.got += if close <= NET.best then 2 elseif good then 1 else 0
+		net.slips += if good then 0 else 1
+		say(world, if close <= NET.best then "great" elseif good then "good" else "miss", { beast = beast, net = net })
+	elseif left < -NET.late then
+		net.slips += 1
+		say(world, "miss", { beast = beast, net = net })
+	else
+		return
+	end
+	net.time, net.lead = 0, NET.rest
+	if net.got >= net.need then
+		world.net, net.gone, beast.net, beast.down = nil, true, nil, nil
+		beast.dead = true
+		table.remove(world.beasts, table.find(world.beasts, beast) :: number)
+		local fresh = not world.ranks[beast.species]
+		if fresh then
+			table.insert(world.pack, beast.species)
+		end
+		world.ranks[beast.species] = beast.rarity
+		Hunt.keep(world)
+		local own = world.grown[beast.species]
+		if not own or own[1] < beast.level then -- приходит с тем уровнем, на каком пойман. Тот, что уже вырос у игрока, не убавится
+			world.grown[beast.species] = { beast.level, 0 }
+		end
+		if you.species == beast.species then -- играл таким же, но попроще
+			own = world.grown[beast.species]
+			you.level, you.food = own[1], own[2]
+			Hunt.swap(world, beast.species)
+		end
+		you.cools.net = 1
+		drop(world, beast.x, beast.z, Hunt.worth(beast.level) * (10 + 5 * beast.rarity), 14) -- ловить выгоднее, чем добить
+		say(world, "caught", { beast = beast, net = net, fresh = fresh })
+	elseif net.slips > NET.slips then -- вырвался: отдышался и злится
+		world.net, net.gone, beast.net, beast.down = nil, true, nil, nil
+		beast.hp = math.max(beast.hp, beast.max * 0.42)
+		beast.stun, beast.cool, beast.calm, beast.anger = 0, 0.5, 0, you
+		beast.brave = world.time + 10
+		you.cools.net = NET.torn
+		say(world, "free", { beast = beast, net = net })
+	end
+end
+
+local function stepNet(world, dt: number, input)
 	local net, you = world.net, world.you
+	local pressed = input.net and not world.gripped
+	world.gripped = input.net
 	if not net then
 		return
 	end
-	local beast = net.on
-	if beast then
-		net.left -= dt
-		if net.left > 0 then
-			return
-		end
-		world.net, net.gone, beast.net = nil, true, nil
-		if net.caught then
-			beast.dead = true
-			table.remove(world.beasts, table.find(world.beasts, beast) :: number)
-			table.insert(world.pack, beast.species)
-			say(world, "caught", { beast = beast, net = net })
-			drop(world, beast.x, beast.z, Hunt.need(beast.level) * 0.6, 12) -- как за победу: ловить не хуже, чем добить
-			after(world, 10, function()
-				newRival(world, tenant(world, beast.info), you.level + math.random(-1, 1), 120)
-			end)
-		else -- вырвался: злится, зато следующая сетка вернее
-			beast.torn = (beast.torn or 0) + 1
-			beast.stun, beast.cool, beast.calm, beast.anger = 0, 0.4, 0, you
-			beast.brave = world.time + 6
-			say(world, "free", { beast = beast, net = net })
-		end
+	if net.on then
+		tug(world, net, dt, pressed)
 		return
 	end
 	local to = net.to
@@ -789,6 +940,14 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 	you.fury = math.max(0, you.fury - dt)
 	you.guard = math.max(0, you.guard - dt)
 	you.chain = math.max(0, you.chain - dt)
+	local held = world.net and world.net.on
+	if held then -- обеими лапами держит сетку и отходит на длину верёвки, чтобы пойманного было видно
+		local dx, dz, away = flat(you.x - held.x, you.z - held.z)
+		if away == 0 then
+			dx, dz = -you.fx, -you.fz
+		end
+		return dx, dz, if away < girth(you) + girth(held) + 4 * size then 9 else 0
+	end
 	local mx, mz, much = flat(input.mx, input.mz)
 	much = math.min(much, 1)
 	local act = you.act
@@ -826,11 +985,16 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 	you.flee = leaping and dash -- рывок прерывает всё, кроме прыжка на цель: там ждёт приземления
 	if dash and cools.dash <= 0 and not leaping then
 		local dx, dz = if much > 0 then mx else you.fx, if much > 0 then mz else you.fz
-		act = { name = "dash", time = 0, long = 0.24, dx = dx, dz = dz, speed = of(hero.dash.far, size) / 0.24, met = {} } :: any
+		act = { name = "dash", time = 0, long = 0.26, dx = dx, dz = dz, speed = of(hero.dash.far, size) * RUSH / 0.26, met = {} } :: any
 		you.act, cools.dash = act, hero.dash.cool
 		for _, other in world.beasts do -- рванул из-под занесённого удара: если не заденет, это уворот
 			if other.act and other.act.name == "wind" and inside(other.act.zone, you) then
 				other.act.zone.slip = true
+			end
+		end
+		for _, danger in world.dangers do
+			if danger.left < 0.5 and inside(danger.zone, you) then
+				danger.zone.slip = true
 			end
 		end
 		say(world, "dash", { beast = you })
@@ -1049,128 +1213,125 @@ local function stepPools(world, dt: number)
 	end
 end
 
-local function stepPrey(world, beast, dt: number): (number, number, number)
-	local size = sizeOf(beast)
-	beast.think = (beast.think or 0) - dt
-	if beast.think <= 0 then -- кто рядом страшный
-		beast.think = 0.2
-		beast.fear = nil
-		local close = math.huge
-		for _, other in world.beasts do
-			if other.kind ~= "prey" then
-				local away = (other.x - beast.x) ^ 2 + (other.z - beast.z) ^ 2
-				local sees = 15 + 5 * sizeOf(other) + (if beast.calm < 3 then 14 else 0)
-				if away < sees * sees and away < close then
-					beast.fear, close = other, away
-				end
-			end
-		end
-		if beast.fear and not beast.scared then
-			say(world, "scare", { beast = beast })
-		end
-		beast.scared = beast.fear ~= nil
-	end
-	local top = Hunt.speed(beast.level)
-	if beast.fear then
-		beast.wind -= dt
-		local dx, dz = flat(beast.x - beast.fear.x, beast.z - beast.fear.z)
-		-- держится своих, но не бежит навстречу
-		local hx, hz, off = flat(beast.herd.x - beast.x, beast.herd.z - beast.z)
-		local pull = if off > 60 then 0.5 else 0
-		if not world.dry(beast.x + dx * 7, beast.z + dz * 7) then -- впереди вода: вдоль берега
-			dx, dz = -dz, dx
-			if not world.dry(beast.x + dx * 7, beast.z + dz * 7) then
-				dx, dz = -dx, -dz
-			end
-		end
-		dx, dz = flat(dx + hx * pull, dz + hz * pull)
-		return dx, dz, top * (if beast.wind > 0 then 0.88 else 0.6)
-	end
-	beast.wind = math.min(1.8, beast.wind + dt * 0.5)
-	beast.wait -= dt
-	if beast.goal then
-		local dx, dz, away = flat(beast.goal[1] - beast.x, beast.goal[2] - beast.z)
-		if away < 1 or beast.wait < -6 then
-			beast.goal, beast.wait = nil, 1.5 + math.random() * 4
-			return 0, 0, 0
-		end
-		return dx, dz, 5 * size + 1
-	elseif beast.wait <= 0 then
-		beast.goal = { spot(world, beast.herd.x, beast.herd.z, 0, 11) }
-	end
-	return 0, 0, 0
-end
-
--- Сколько соперников уже гонятся за игроком.
-local function chasing(world): number
+-- Сколько гоблинов бьют прямо сейчас: толпа не нападает вся разом.
+local function busy(world): number
 	local count = 0
 	for _, other in world.beasts do
-		if other.kind == "rival" and other.target == world.you then
+		if other.kind == "prey" and other.act then
 			count += 1
 		end
 	end
 	return count
 end
 
+-- Мелочь: гоблины бросаются на игрока всем лагерем, трусы убегают. Бегут так быстро, как умеют их лапы.
+local function stepPrey(world, beast, dt: number): (number, number, number)
+	local you, herd, kind = world.you, beast.herd, Hunt.kinds[beast.species]
+	local size = sizeOf(beast)
+	local pace = kind.run * size * kind.body * 1.35
+	beast.cool = math.max(0, beast.cool - dt)
+	local dx, dz, away = flat(you.x - beast.x, you.z - beast.z)
+	local act = beast.act
+	if act then
+		act.time += dt
+		if not act.done and act.time >= JAB.hit then
+			act.done = true
+			if not you.dead and away < girth(beast) + girth(you) + JAB.reach * size then
+				hurt(world, beast, you, Hunt.health(beast.level) * JAB.power, dx, dz, 5)
+			end
+		end
+		if act.time >= JAB.long then
+			beast.act = nil
+		end
+		return 0, 0, 0
+	end
+	local far = math.sqrt((beast.x - herd.camp.x) ^ 2 + (beast.z - herd.camp.z) ^ 2)
+	local sees = SIGHT[1] * sizeOf(you) + SIGHT[2]
+	local wild = not you.dead and far < LEASH and (away < sees or (herd.angry > world.time and away < 60)) and not (world.net and world.net.on)
+	if wild and not beast.scared then
+		say(world, "scare", { beast = beast })
+		if not kind.coward then
+			herd.angry = math.max(herd.angry, world.time + 2) -- увидел один, зовёт остальных
+		end
+	end
+	beast.scared = wild
+	if wild and kind.coward then
+		local x, z = -dx, -dz
+		if not world.dry(beast.x + x * 7, beast.z + z * 7) then -- впереди вода: вдоль берега
+			x, z = -z, x
+			if not world.dry(beast.x + x * 7, beast.z + z * 7) then
+				x, z = -x, -z
+			end
+		end
+		return x, z, pace * 1.15
+	elseif wild then
+		local gap = away - girth(beast) - girth(you)
+		if gap < JAB.reach * size * 0.7 then
+			if beast.cool <= 0 and busy(world) < JAB.crowd then
+				beast.cool = JAB.cool[1] + math.random() * JAB.cool[2]
+				beast.act = { name = "jab", time = 0, long = JAB.long, speed = 0 }
+				beast.fx, beast.fz = dx, dz
+				say(world, "jab", { beast = beast, seconds = JAB.hit, long = JAB.long })
+				return 0, 0, 0
+			end
+			local side = if beast.id % 2 == 0 then 1 else -1 -- ждёт своей очереди и обходит
+			return dx * 0.1 - dz * side, dz * 0.1 + dx * side, pace * 0.35
+		end
+		return dx, dz, pace
+	end
+	beast.wait -= dt
+	if beast.goal then
+		local gx, gz, left = flat(beast.goal[1] - beast.x, beast.goal[2] - beast.z)
+		if left < 1 or beast.wait < -12 then
+			beast.goal, beast.wait = nil, 1.5 + math.random() * 4
+			return 0, 0, 0
+		end
+		return gx, gz, if far > 20 then pace * 0.8 else pace * 0.33
+	elseif beast.wait <= 0 or far > 20 then
+		beast.goal, beast.wait = { spot(world, herd.camp.x, herd.camp.z, 0, 11) }, 0
+	end
+	return 0, 0, 0
+end
+
+-- Чего хочет дикий питомец: драться, отбежать или бродить.
 local function choose(world, beast)
 	local you, size = world.you, sizeOf(beast)
-	if beast.target and (beast.target.dead or (beast.target.safe or 0) > 0) then
+	if beast.target and (you.dead or you.safe > 0.5) then
 		beast.target = nil
 	end
-	local weak = beast.hp < beast.max * 0.28
-	-- от сильного и раненым убегает
+	local away = math.sqrt((you.x - beast.x) ^ 2 + (you.z - beast.z) ^ 2)
+	-- ослабленный старается уйти, но скоро выдыхается и снова дерётся
 	beast.flee = nil
-	for _, other in world.beasts do
-		if other ~= beast and other.kind ~= "prey" and other.kind ~= "boss" then
-			local away = math.sqrt((other.x - beast.x) ^ 2 + (other.z - beast.z) ^ 2)
-			if away < 34 and (other.level >= beast.level + 3 or (weak and other.level >= beast.level - 1 and beast.calm < 6 and world.time > (beast.brave or 0))) then
-				beast.flee, beast.target = other, nil
-				return
-			end
-		end
-	end
-	if beast.anger and not beast.anger.dead and beast.calm < 4 and beast.anger.kind ~= "boss" then
-		beast.target, beast.chase = beast.anger, 0
-	end
-	local target = beast.target
-	if target then
-		local away = math.sqrt((target.x - beast.x) ^ 2 + (target.z - beast.z) ^ 2)
-		if away > 75 or (beast.chase or 0) > 14 then
-			beast.target, beast.bored = nil, 6
-		else
+	if beast.hp < beast.max * NET.weak and away < 34 and world.time > (beast.brave or 0) then
+		beast.tired = beast.tired or world.time + 5
+		if world.time < beast.tired then
+			beast.flee, beast.target = you, nil
 			return
 		end
+		beast.tired, beast.brave = nil, world.time + 7
 	end
-	local best, score = nil, math.huge
-	for _, other in world.beasts do
-		local away = math.sqrt((other.x - beast.x) ^ 2 + (other.z - beast.z) ^ 2)
-		local value = math.huge
-		if other == you then
-			if world.time > GRACE and away < 30 + 8 * size and beast.level >= you.level - 1 and beast.level <= you.level + 4
-				and (beast.bored or 0) <= 0 and chasing(world) < HUNTERS then
-				value = away * 0.7
-			end
-		elseif other.kind == "prey" and away < 70 then
-			value = away
-		elseif other.kind == "rival" and other ~= beast and other.level < beast.level and away < 36 then
-			value = away * 1.5
-		end
-		if value < score then
-			best, score = other, value
-		end
+	if beast.anger and not you.dead and beast.calm < 5 then
+		beast.target, beast.chase = you, 0
 	end
-	beast.target, beast.chase = best, 0
-	if not best and not beast.goal then
+	if beast.target then
+		if away > 75 or (beast.chase or 0) > 14 then
+			beast.target, beast.bored = nil, 6
+		end
+		return
+	end
+	if not you.dead and world.time > GRACE and away < 22 + 7 * size and beast.level <= you.level + 2 and (beast.bored or 0) <= 0 then
+		beast.target, beast.chase = you, 0
+	elseif not beast.goal then
 		beast.goal = { spot(world, beast.x, beast.z, 30, 90) }
 	end
 end
 
 -- Замах: запоминает, куда придётся удар. Клиент рисует это на земле.
-local function windUp(world, beast, target, name: string)
+local function windUp(world, beast, target, name: string, wind: number?)
 	local way, size = Hunt.ways[name], sizeOf(beast)
 	local dx, dz, away = flat(target.x - beast.x, target.z - beast.z)
 	beast.fx, beast.fz = dx, dz
-	local quick = if beast.kind == "boss" and beast.hp < beast.max * 0.5 then 0.75 else 1
+	local quick = if beast.fury then 0.8 else 1
 	local zone = { shape = way.shape, x = beast.x, z = beast.z, dx = dx, dz = dz } :: any
 	if way.shape == "line" then
 		zone.long, zone.wide = of(way.long, size), of(way.wide, size)
@@ -1181,23 +1342,23 @@ local function windUp(world, beast, target, name: string)
 			zone.x, zone.z = beast.x + dx * far, beast.z + dz * far
 		end
 	end
-	beast.act = { name = "wind", way = way, zone = zone, time = 0, long = way.wind * quick, target = target }
+	beast.act = { name = "wind", way = way, zone = zone, time = 0, long = (wind or way.wind) * quick, target = target }
 	say(world, "wind", { beast = beast, zone = zone, seconds = beast.act.long, target = target, low = way.low })
 end
 
-local function strike(world, beast, act)
-	local zone, way = act.zone, act.way
-	local power = Hunt.health(beast.level) * 0.23 * way.power * (if beast.kind == "boss" then 1.15 else 1)
+-- Удар пришёлся в это место: задел игрока или тот увернулся.
+local AGAIN = 0.35 -- столько секунд после крупного удара другой не ранит: вблизи полосы веера лежат друг на друге
+local function punish(world, beast, zone, way)
 	local you = world.you
-	for _, other in foes(world, beast) do
-		if inside(zone, other) then
-			if way.low and other.y > Hunt.OVER then -- перепрыгнул: тоже уворот
-				zone.slip = zone.slip or other == you
-				continue
-			end
-			local dx, dz = flat(other.x - beast.x, other.z - beast.z)
-			if hurt(world, beast, other, power, dx, dz, 22 * way.power, true) and other == you then
+	local power = Hunt.health(beast.level) * 0.23 * way.power * (if beast.kind == "boss" then 1.15 else Hunt.RARITY[beast.rarity].power)
+	if not you.dead and inside(zone, you) then
+		if way.low and you.y > Hunt.OVER then -- перепрыгнул: тоже уворот
+			zone.slip = true
+		else
+			local dx, dz = flat(you.x - beast.x, you.z - beast.z)
+			if hurt(world, beast, you, power, dx, dz, 22 * way.power, true) then
 				zone.slip = false
+				you.safe = math.max(you.safe, AGAIN)
 			end
 		end
 	end
@@ -1205,14 +1366,81 @@ local function strike(world, beast, act)
 		you.fury, you.cools.dash = DODGE, 0
 		say(world, "dodge", { beast = you, by = beast })
 	end
-	say(world, "strike", { beast = beast, zone = zone })
 end
 
--- Соперник и вепрь в бою: подходят, замахиваются, бьют, отдыхают.
+local function strike(world, beast, act)
+	punish(world, beast, act.zone, act.way)
+	say(world, "strike", { beast = beast, zone = act.zone })
+end
+
+-- Особый удар: зверь замахивается один раз, а на земле вспыхивает сразу много мест.
+local function unleash(world, beast, target)
+	local name = Hunt.kinds[beast.species].special
+	local way, size = Hunt.specials[name], sizeOf(beast)
+	local count = way.count + (if beast.kind == "boss" then 2 else Hunt.RARITY[beast.rarity].more)
+	local dx, dz, away = flat(target.x - beast.x, target.z - beast.z)
+	beast.fx, beast.fz = dx, dz
+	if name == "rush" then -- броски один за другим, без передышки
+		beast.again = count
+		say(world, "special", { beast = beast, name = name, seconds = 0.3 })
+		return
+	end
+	local wind = way.wind * (if beast.fury then 0.85 else 1)
+	for index = 1, count do
+		local zone = { x = beast.x, z = beast.z, dx = dx, dz = dz } :: any
+		if name == "fan" then
+			local turn = (index - (count + 1) / 2) * way.spread
+			local cos, sin = math.cos(turn), math.sin(turn)
+			zone.shape, zone.dx, zone.dz = "line", dx * cos - dz * sin, dx * sin + dz * cos
+			zone.long, zone.wide = of(way.long, size), of(way.wide, size)
+		else
+			zone.shape, zone.radius = "circle", of(way.radius, size)
+			if name == "rain" then -- первый прямо в цель, остальные рядом: стоять на месте нельзя, бежать куда попало тоже
+				local angle, off = math.random() * 2 * math.pi, if index == 1 then 0 else zone.radius * (0.8 + math.random() * 1.4)
+				zone.x, zone.z = target.x + math.cos(angle) * off, target.z + math.sin(angle) * off
+			else
+				local step = zone.radius * 1.5 * index + 1.5 * size
+				zone.x, zone.z = beast.x + dx * step, beast.z + dz * step
+			end
+		end
+		local left = wind + way.gap * (index - 1)
+		local danger = { by = beast, zone = zone, left = left, way = way, special = name } :: any
+		table.insert(world.dangers, danger)
+		say(world, "danger", { beast = beast, danger = danger, zone = zone, seconds = left, low = way.low })
+	end
+	beast.act = { name = "cast", time = 0, long = wind + way.rest + way.gap * (count - 1) * 0.5, speed = 0 }
+	say(world, "special", { beast = beast, name = name, seconds = wind })
+end
+
+local function stepDangers(world, dt: number)
+	for index = #world.dangers, 1, -1 do
+		local danger = world.dangers[index]
+		if not danger then -- удар сбил зверя, и его места пропали
+			continue
+		end
+		danger.left -= dt
+		if danger.left <= 0 then
+			table.remove(world.dangers, index)
+			punish(world, danger.by, danger.zone, danger.way)
+			say(world, "blast", { beast = danger.by, danger = danger, zone = danger.zone, special = danger.special })
+		end
+	end
+end
+
+-- Дикий питомец и вепрь в бою: подходят, замахиваются, бьют, отдыхают.
 local function stepFighter(world, beast, dt: number): (number, number, number)
-	local size, top = sizeOf(beast), Hunt.speed(beast.level) * 0.93
+	local hero = Hunt.heroes[beast.species]
+	local size, top = sizeOf(beast), Hunt.speed(beast.level) * (if hero then hero.speed * 0.9 else 0.93)
 	beast.cool = math.max(0, beast.cool - dt)
 	beast.bored = math.max(0, (beast.bored or 0) - dt)
+	if beast.down and not beast.net then
+		beast.down -= dt
+		if beast.down <= 0 then -- сетки не дождался
+			beast.down = nil
+			die(world, beast, world.you)
+		end
+		return 0, 0, 0
+	end
 	if beast.stun > 0 or beast.net then
 		return 0, 0, 0
 	end
@@ -1241,7 +1469,7 @@ local function stepFighter(world, beast, dt: number): (number, number, number)
 			end
 			if share == 1 then
 				beast.y = 0
-				beast.act = { name = "rest", time = 0, long = act.way.rest * (if beast.kind == "boss" then 0.8 else 1) }
+				beast.act = { name = "rest", time = 0, long = act.way.rest * (if beast.fury then 0.75 else 1) }
 			end
 			return act.dx, act.dz, act.speed
 		elseif act.time >= act.long then
@@ -1265,7 +1493,7 @@ local function stepFighter(world, beast, dt: number): (number, number, number)
 		if not world.dry(beast.x + dx * 9, beast.z + dz * 9) then
 			dx, dz = -dz, dx
 		end
-		return dx, dz, top * (if beast.flee == world.you then 0.76 else 1) -- раненого игрок догоняет
+		return dx, dz, top * 0.8 -- раненого игрок догоняет
 	end
 	local target = beast.target
 	if target and not target.dead then
@@ -1273,59 +1501,64 @@ local function stepFighter(world, beast, dt: number): (number, number, number)
 		beast.chase = (beast.chase or 0) + dt
 		local dx, dz, away = flat(target.x - beast.x, target.z - beast.z)
 		local gap = away - girth(target) - 2.4 * size
-		if target.kind == "prey" then -- мелочь просто кусает
-			if gap < 1.5 and beast.cool <= 0 then
-				beast.cool, beast.fx, beast.fz = 0.7, dx, dz
-				say(world, "bite", { beast = beast, combo = 1 })
-				hurt(world, beast, target, Hunt.bite(beast.level), dx, dz, 8)
-			end
-			return dx, dz, if gap < 0.5 then 0 else top
+		if (beast.again or 0) > 0 then -- следующий бросок
+			beast.again -= 1
+			beast.chase = 0
+			windUp(world, beast, target, "charge", Hunt.specials.rush.wind)
+			return 0, 0, 0
 		end
-		local ways = Hunt.kinds[beast.species].ways
+		local kind = Hunt.kinds[beast.species]
+		local ways = kind.ways
+		local every = if beast.kind == "rival" and beast.rarity == 1 and not beast.fury then 4 else 3
+		local special = beast.turn % every == 0
 		local name = ways[(beast.turn - 1) % #ways + 1]
-		local way = Hunt.ways[name]
-		local reach = if way.shape == "line" then of(way.long, size) * 0.75 elseif way.at == "target" then of(way.far, size) else of(way.radius, size) * 0.7
+		local way = if special then Hunt.specials[kind.special] else Hunt.ways[name]
+		local reach = if way.far then of(way.far, size) elseif way.shape == "line" then of(way.long, size) * 0.75 else of(way.radius, size) * 0.7
 		if beast.cool <= 0 and gap < reach then
 			beast.turn += 1
-			beast.cool = if beast.kind == "boss" then 1.2 else 1.6 + math.random() * 0.8
+			beast.cool = (if beast.kind == "boss" then 1.2 else 1.3 + math.random() * 0.7) * (if beast.fury then 0.65 else 1)
 			beast.chase = 0
-			windUp(world, beast, target, name)
+			if special then
+				unleash(world, beast, target)
+			else
+				windUp(world, beast, target, name)
+			end
 			return 0, 0, 0
 		end
 		local side = if beast.id % 2 == 0 then 1 else -1
 		if beast.cool > 0 and gap < 6 + 4 * size then -- кружит, пока копит силы
 			local back = if gap < 2 + 2 * size then -0.6 else 0.15
 			dx, dz = flat(dx * back - dz * side, dz * back + dx * side)
-			return dx, dz, top * 0.5
+			return dx, dz, top * 0.55
 		end
 		return dx, dz, top
 	end
 	if beast.kind == "boss" then
-		beast.hp = math.min(beast.max, beast.hp + beast.max * 0.02 * dt)
+		beast.hp = math.min(beast.max, beast.hp + beast.max * 0.006 * dt) -- медленно: неудачная попытка тоже приближает победу
 		local dx, dz, away = flat(world.lair[1] - beast.x, world.lair[2] - beast.z)
 		return dx, dz, if away > 3 then 14 else 0
 	end
 	if beast.goal then
 		local dx, dz, away = flat(beast.goal[1] - beast.x, beast.goal[2] - beast.z)
 		beast.lost = (beast.lost or 0) + dt
-		if away < 3 or beast.lost > 9 then
+		if away < 3 or beast.lost > 12 then
 			beast.goal, beast.lost = nil, 0
 		end
-		return dx, dz, top * 0.45
+		return dx, dz, top * 0.6
 	end
 	return 0, 0, 0
 end
 
 -- Сдвигает зверя: преграды обтекает, в воду не идёт, крупный ломает то, что ему по силам.
 local function move(world, beast, dx: number, dz: number, speed: number, dt: number)
-	local snap = if beast.act and beast.act.speed ~= 0 and beast.act.name ~= "breath" then 1 else math.min(1, dt * (if beast.kind == "you" then 13 else 7))
+	local snap = if beast.act and beast.act.speed ~= 0 and beast.act.name ~= "breath" then 1 else math.min(1, dt * (if beast.kind == "you" then 9 else 6))
 	beast.vx += (dx * speed - beast.vx) * snap
 	beast.vz += (dz * speed - beast.vz) * snap
 	local fade = math.exp(-dt * 7)
 	beast.kx *= fade
 	beast.kz *= fade
 	if not beast.act and speed > 0 and dx * dx + dz * dz > 0.01 then
-		local turn = math.min(1, dt * (if beast.kind == "you" then 14 else 8))
+		local turn = math.min(1, dt * (if beast.kind == "you" then 10 else 7))
 		local fx, fz, long = flat(beast.fx + (dx - beast.fx) * turn, beast.fz + (dz - beast.fz) * turn)
 		if long > 0 then
 			beast.fx, beast.fz = fx, fz
@@ -1364,16 +1597,40 @@ local function move(world, beast, dx: number, dz: number, speed: number, dt: num
 	end
 end
 
--- Звери не стоят друг в друге.
-local function part(world)
-	local beasts = world.beasts
+-- Звери не стоят друг в друге. Игрок проходит сквозь всех и никого не толкает: иначе толпа зажала бы его.
+-- Но когда он сам стоит, они отступают, чтобы не торчать у него внутри.
+local function part(world, dt: number)
+	local beasts, you = {}, world.you
+	if not you.dead and you.y == 0 and you.vx ^ 2 + you.vz ^ 2 < 5 ^ 2 then
+		for _, beast in world.beasts do
+			if beast ~= you and beast.y == 0 and not beast.net and not beast.down and not (beast.act and beast.act.name == "strike") then
+				local dx, dz, away = flat(beast.x - you.x, beast.z - you.z)
+				local gap = (girth(beast) + girth(you)) * 0.85
+				if away < gap then
+					if away == 0 then
+						dx, dz = you.fx, you.fz
+					end
+					local go = math.min(gap - away, 9 * dt)
+					if world.dry(beast.x + dx * go, beast.z + dz * go) then
+						beast.x += dx * go
+						beast.z += dz * go
+					end
+				end
+			end
+		end
+	end
+	for _, beast in world.beasts do
+		if beast ~= you and (beast.x - you.x) ^ 2 + (beast.z - you.z) ^ 2 < ASLEEP ^ 2 then
+			table.insert(beasts, beast)
+		end
+	end
 	for index = 1, #beasts do
 		local a = beasts[index]
 		for other = index + 1, #beasts do
 			local b = beasts[other]
 			local gap = (girth(a) + girth(b)) * 0.75
 			local dx, dz = b.x - a.x, b.z - a.z
-			if dx * dx + dz * dz < gap * gap and not (a.act and a.act.name == "dash") and a.y == 0 and b.y == 0 then
+			if dx * dx + dz * dz < gap * gap and a.y == 0 and b.y == 0 then
 				local nx, nz, long = flat(dx, dz)
 				if long == 0 then
 					nx = 1
@@ -1409,7 +1666,7 @@ local function stepEmbers(world, dt: number)
 			ember.z += dz * math.min(away, pull * dt)
 			if away < 1.2 + 1.6 * size then
 				table.remove(world.embers, index)
-				you.hp = math.min(you.max, you.hp + you.max * 0.03)
+				you.hp = math.min(you.max, you.hp + you.max * 0.012)
 				say(world, "eat", { ember = ember })
 				feed(world, you, ember.food)
 				continue
@@ -1439,32 +1696,25 @@ function Hunt.step(world, dt: number, input): { any }
 			item.act()
 		end
 	end
-	if you.level >= Hunt.BOSS_AT and not world.boss then
-		world.boss = spawn(world, "boss", "MossBoar", 10, world.lair[1], world.lair[2], { name = "Древний вепрь", turn = 1, cool = 2, think = 0 })
+	if you.level >= Hunt.BOSS_AT and not world.boss and world.time > EARLY then
+		world.boss = spawn(world, "boss", "MossBoar", you.level, world.lair[1], world.lair[2], { name = "Древний вепрь", turn = 1, cool = 2, think = 0 })
 		say(world, "boss", { beast = world.boss })
 	end
 
-	world.sweep = (world.sweep or 0) + dt
-	if world.sweep > 3 then -- далёкое стадо, до которого игрок уже дорос, сменяет стадо крупнее
-		world.sweep = 0
-		for _, herd in world.herds do
-			if herd.level < you.level - 2 and (herd.x - you.x) ^ 2 + (herd.z - you.z) ^ 2 > 110 ^ 2 then
-				for index = #world.beasts, 1, -1 do
-					if world.beasts[index].herd == herd then
-						say(world, "gone", { beast = world.beasts[index] })
-						world.beasts[index].dead = true
-						table.remove(world.beasts, index)
-					end
-				end
-				table.remove(world.herds, table.find(world.herds, herd) :: number)
-				newHerd(world)
-				break
-			end
+	world.wait -= dt
+	if world.wait <= 0 then
+		local count = 0
+		for _, beast in world.beasts do
+			count += if beast.kind == "rival" then 1 else 0
 		end
+		if count < WILDS then
+			visit(world)
+		end
+		world.wait = EVERY[1] + math.random() * (EVERY[2] - EVERY[1])
 	end
 
 	for _, beast in table.clone(world.beasts) do
-		if beast.dead then
+		if beast.dead or (beast.kind == "prey" and not beast.burn and (beast.x - you.x) ^ 2 + (beast.z - you.z) ^ 2 > ASLEEP ^ 2) then
 			continue
 		end
 		beast.calm += dt
@@ -1502,11 +1752,14 @@ function Hunt.step(world, dt: number, input): { any }
 		else
 			dx, dz, speed = stepFighter(world, beast, dt)
 			if beast.kind == "rival" then
-				if beast.calm > 6 then
+				if beast.calm > 6 and not beast.down then
 					beast.hp = math.min(beast.max, beast.hp + beast.max * 0.04 * dt)
 				end
-				if beast.level < Hunt.LAST - 1 and beast.level < 5 + world.time / 60 then
-					feed(world, beast, Hunt.need(beast.level) * beast.grow * (if beast.level < you.level - 1 then 3 else 1) / 60 * dt)
+				beast.stay -= dt
+				if beast.stay <= 0 and beast.calm > 12 and not beast.net and not beast.down and not beast.target then -- погостил и ушёл
+					beast.dead = true
+					table.remove(world.beasts, table.find(world.beasts, beast) :: number)
+					say(world, "gone", { beast = beast })
 				end
 			end
 		end
@@ -1520,10 +1773,11 @@ function Hunt.step(world, dt: number, input): { any }
 			move(world, beast, dx, dz, speed, dt)
 		end
 	end
+	stepDangers(world, dt)
 	stepShots(world, dt)
 	stepPools(world, dt)
-	stepNet(world, dt)
-	part(world)
+	stepNet(world, dt, input)
+	part(world, dt)
 	stepEmbers(world, dt)
 	world.best = math.max(world.best, you.level)
 	return world.events

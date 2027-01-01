@@ -1,6 +1,7 @@
 -- Проба «Ты сам чудовище»: как выглядит то, что считает Hunt.luau.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Catch = require(script.Parent.Catch)
 local Effects = require(script.Parent.Effects)
 local Glow = require(script.Parent.Glow)
 local Hunt = require(script.Parent.Hunt)
@@ -91,7 +92,27 @@ local function sizeOf(beast): number
 	return Hunt.sizeOf(beast) * Hunt.kinds[beast.species].body
 end
 
-local LURE = 32 -- высота места под значок «можно ловить»
+local NEAR, AWAY = 165, 185 -- мелочь ближе первого появляется, дальше второго исчезает: её на острове много
+-- Столб света над диким питомцем цвета его редкости: видно издалека, вблизи тает.
+local function pillar(beast, body)
+	local color = Catch.color(beast.rarity)
+	for layer = 1, 2 do
+		Glow.beam("thread", if layer == 1 then color else color:Lerp(Color3.new(1, 1, 1), 0.6), 1e9, function(_, beam, first, last)
+			if bodies[beast] ~= body then
+				return false
+			end
+			local at = body.creature.cframe.Position
+			local far = math.clamp(((at - workspace.CurrentCamera.CFrame.Position).Magnitude - 45) / 50, 0, 1)
+			local wide = (if layer == 1 then 9 else 3) + beast.rarity * (if layer == 1 then 1.5 else 0.5)
+			first.WorldPosition, last.WorldPosition = at - up * 2, at + up * (110 + 25 * beast.rarity)
+			beam.Width0, beam.Width1 = wide, wide
+			local seen = far * (if layer == 1 then 0.55 else 0.8)
+			beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - seen), NumberSequenceKeypoint.new(0.5, 1 - seen * 0.7), NumberSequenceKeypoint.new(1, 1) })
+			return nil
+		end, nil, { face = true, thick = 0.1, bright = 1.3, segments = 8 })
+	end
+end
+
 local function born(beast)
 	local you = beast.kind == "you"
 	local body = Stage.body(beast.species, {
@@ -100,18 +121,24 @@ local function born(beast)
 		reach = if beast.kind == "prey" then 55 elseif beast.kind == "boss" then 900 else 130,
 	})
 	body.level = beast.level
-	if beast.kind == "rival" then -- над ослабленным: можно ловить, и насколько это верно
-		local sign = body.label.Parent
-		sign.Size, sign.SizeOffset = UDim2.fromOffset(150, 40 + LURE), Vector2.new(0, 0.5 * LURE / (40 + LURE)) -- значок стоит над именем
-		body.label.Position += UDim2.fromOffset(0, LURE)
-		body.bar.Position += UDim2.fromOffset(0, LURE)
-		body.lure = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(92, 30), BackgroundTransparency = 1, Visible = false }, sign)
-		Ui.icon("trap", { Size = UDim2.fromOffset(30, 30) }, body.lure)
-		body.odds = Ui.text({ Position = UDim2.fromOffset(34, 2), Size = UDim2.fromOffset(58, 26), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Net.COLOR }, 22, body.lure)
-		Ui.outline(body.odds, 2)
-	end
 	bodies[beast] = body
+	if beast.kind == "rival" then
+		pillar(beast, body)
+		if beast.rarity > 1 then -- редкий обведён своим цветом
+			body.outline = Ui.make("Highlight", { FillTransparency = 1, OutlineColor = Catch.color(beast.rarity), OutlineTransparency = 0.15, DepthMode = Enum.HighlightDepthMode.Occluded }, Stage.folder)
+		end
+	end
 	return body
+end
+
+local function drop(beast, body)
+	if body.outline then
+		body.outline:Destroy()
+		body.outline = nil
+	end
+	if bodies[beast] == body then
+		bodies[beast] = nil
+	end
 end
 
 function Show.body(beast)
@@ -121,9 +148,9 @@ end
 function Show.clear()
 	for beast, body in bodies do
 		Stage.unmark(beast)
+		drop(beast, body)
 		Stage.remove(body)
 	end
-	table.clear(bodies)
 	Net.clear()
 end
 
@@ -133,8 +160,8 @@ end
 
 local on = {}
 
-function on.bite(world, event)
-	Stage.act(bodies[event.beast], "Attack", 0.4, 0.9, 0.35)
+function on.jab(world, event) -- удар гоблина: попадает через event.seconds
+	Stage.act(bodies[event.beast], "Attack", 0.05, 0.9, event.long)
 end
 
 -- Точка перед грудью: отсюда бьют кулаки и вылетают снаряды.
@@ -496,7 +523,7 @@ local function boil(world, pool, dt: number)
 end
 
 -- Полоса вперёд: каменный хребет вырастает от голема к врагу.
-local function ridge(zone, matter)
+local function ridge(zone, matter, kind: string?)
 	local at = Stage.ground(zone.x, zone.z)
 	kit.crack(at + up * 0.1, matter, zone.wide * 2, 1)
 	for index = 1, 9 do
@@ -506,7 +533,7 @@ local function ridge(zone, matter)
 			local x, z = zone.x + zone.dx * far - zone.dz * off, zone.z + zone.dz * far + zone.dx * off
 			local place = CFrame.new((Stage.ground(x, z)) - up * 0.4) * CFrame.lookAt(Vector3.zero, Vector3.new(zone.dx, 0, zone.dz)) * CFrame.Angles(-0.35, 0, -side * 0.3) * CFrame.Angles(0, math.random() * 6, 0)
 			local high = zone.wide * (0.28 + 0.03 * index) * (0.8 + math.random() * 0.4)
-			kit.show("Spire", matter, 0.95, function(t)
+			kit.show(kind or "Spire", matter, 0.95, function(t)
 				local grow = kit.pop(t, 0.12, 0.3)
 				return place, Vector3.new(high * 1.3 * math.min(1, grow + 0.2), high * grow, high * 1.3 * math.min(1, grow + 0.2))
 			end, index * 0.022)
@@ -662,7 +689,7 @@ function on.die(world, event)
 		Sfx.play("faint")
 		return
 	end
-	bodies[beast] = nil
+	drop(beast, body)
 	Stage.fall(body, beast.kind == "prey")
 	if event.by == world.you then
 		Sfx.play("faint", if beast.kind == "prey" then 1.5 else 0.9)
@@ -680,11 +707,18 @@ function on.back(world, event)
 	Effects.enter(body.creature, Data.species[event.beast.species].family)
 end
 
-function on.gone(world, event)
-	if bodies[event.beast] then
-		Stage.remove(bodies[event.beast])
-		bodies[event.beast] = nil
+function on.gone(world, event) -- погостил и ушёл
+	local body = bodies[event.beast]
+	if body then
+		kit.puff(body.creature:middle(), Stage.family(event.beast.species), 20, 1.6 * body.size, 10)
+		drop(event.beast, body)
+		Stage.remove(body)
 	end
+end
+
+function on.appear(world, event)
+	Sfx.play("heal", 0.7)
+	Sfx.play("thunder", 1.3 - 0.15 * event.beast.rarity)
 end
 
 function on.scare(world, event)
@@ -719,6 +753,80 @@ function on.strike(world, event)
 			kit.puff(Stage.ground(x, z) + up, matter, 7, zone.wide * 0.5, 8, 2)
 		end
 	end
+end
+
+-- Особый удар: рык, потом сразу несколько мест на земле.
+function on.special(world, event)
+	local body = bodies[event.beast]
+	Stage.windUp(body, true, event.seconds + HALF)
+	local at = body.creature.cframe.Position
+	if Stage.near(at, 150) > 0 then
+		kit.wave(CFrame.new(at + up * 0.3), Stage.family(event.beast.species), 3 + 4 * body.size, 0.5)
+		Sfx.play("storm", 0.5)
+		kit.shake(0.4)
+	end
+end
+
+local FALLS = 0.4 -- столько летит с неба то, что падает кругом
+function on.danger(world, event)
+	local zone, danger = event.zone, event.danger
+	Stage.mark(danger, zone, event.seconds, if event.low then LOW else nil)
+	if danger.special == "rain" then
+		local matter, at = Stage.family(event.beast.species), Stage.ground(zone.x, zone.z)
+		local kind = SPIKE[event.beast.species] or "Rock"
+		local big = zone.radius * (if kind == "Rock" then 0.3 else 0.24)
+		kit.show(kind, matter, FALLS, function(t)
+			if danger.off then
+				return CFrame.new(0, -500, 0), 0.01
+			end
+			return CFrame.new(at + up * (1 + 46 * (1 - t) ^ 1.4) + Vector3.new(9 * (1 - t), 0, 5 * (1 - t))) * CFrame.Angles(math.pi + t * 2, t * 5, 0), big
+		end, math.max(0, event.seconds - FALLS))
+	end
+end
+
+function on.blast(world, event)
+	local zone, matter = event.zone, Stage.family(event.beast.species)
+	Stage.unmark(event.danger)
+	if bodies[event.beast] then
+		Stage.follow(bodies[event.beast])
+	end
+	if zone.shape == "line" then
+		ridge(zone, matter, SPIKE[event.beast.species])
+	else
+		local at = Stage.ground(zone.x, zone.z)
+		Stage.slam(at, matter, zone.radius)
+		ringOf(at, matter, SPIKE[event.beast.species] or "Spire", 7, zone.radius * 0.6, 0.25 + zone.radius * 0.06, 0.75)
+	end
+end
+
+function on.fade(world, event)
+	if event.danger then -- удар сорвался
+		event.danger.off = true
+		Stage.unmark(event.danger)
+	end
+end
+
+function on.fury(world, event)
+	local body = bodies[event.beast]
+	Effects.float(body.creature, "В ярости!", DEADLY, true)
+	Effects.flash(body.creature, DEADLY, 0.8)
+	Stage.act(body, "Buff", 0.3, 1.2, 0.6)
+	kit.wave(CFrame.new(body.creature.cframe.Position + up * 0.3), Stage.family(event.beast.species), 6 + 6 * body.size, 0.6)
+	kit.shake(0.9)
+	Sfx.play("thunder", 0.9)
+	Sfx.play("storm", 0.45)
+end
+
+-- Без сил: лежит и ждёт сетку.
+function on.down(world, event)
+	local body = bodies[event.beast]
+	Stage.unmark(event.beast)
+	Stage.act(body, "Faint", 0, 1.45, 0.9)
+	body.busy, body.clip = math.huge, nil
+	Effects.float(body.creature, "Без сил!", Net.COLOR, true)
+	Stage.drag(0.5)
+	Sfx.play("faint", 0.8)
+	Sfx.play("good", 1.3)
 end
 
 function on.dodge(world, event)
@@ -808,21 +916,42 @@ function on.snare(world, event)
 	Stage.unmark(event.beast)
 	body.clip = nil
 	Effects.flash(body.creature, Net.COLOR, 0.6)
-	Stage.act(body, "Hit", 0.05, 0.4, 0.28)
+	if not event.beast.down then
+		Stage.act(body, "Hit", 0.05, 0.4, 0.28)
+	end
 	Stage.stop(0.06)
 	Stage.buzz(0.6, 0.15)
 	Sfx.play("trap", 0.9)
-	Net.hold(event.net, body.creature, function(index)
-		Stage.act(body, "Hit", 0.05, 0.45, 0.3)
-		Sfx.play("trap", 1.1 + index * 0.15)
-		kit.shake(0.25 + 0.1 * index)
-		Stage.buzz(0.3 + 0.15 * index, 0.12)
-	end)
+	Net.hold(event.net, body.creature)
 end
+
+-- Сетку затянули или промахнулись.
+local function pull(world, event)
+	local body, own, net = bodies[event.beast], bodies[world.you], event.net
+	local good = event.kind ~= "miss"
+	Catch.pull(event.kind)
+	Net.pull(net, good, math.min(1, net.got / net.need), net.slips / (Hunt.NET.slips + 1))
+	if not event.beast.down then
+		Stage.act(body, "Hit", 0.05, 0.45, 0.3)
+	end
+	Stage.act(own, "Cast", 0.35, 0.8, 0.3)
+	if good then
+		Sfx.play("trap", 1 + 0.9 * net.got / net.need)
+		Sfx.play("good", 0.9 + 0.7 * net.got / net.need)
+		Effects.flash(body.creature, Net.COLOR, if event.kind == "great" then 0.7 else 0.35)
+		kit.shake(if event.kind == "great" then 0.6 else 0.3)
+		Stage.buzz(if event.kind == "great" then 0.9 else 0.5, 0.14)
+	else
+		Sfx.play("bad", 1.2)
+		kit.shake(0.7)
+		Stage.buzz(0.7, 0.25)
+	end
+end
+on.great, on.good, on.miss = pull, pull, pull
 
 function on.caught(world, event)
 	local body = bodies[event.beast]
-	bodies[event.beast] = nil
+	drop(event.beast, body)
 	if body.tag then
 		body.tag:Destroy()
 		body.tag = nil
@@ -848,6 +977,7 @@ end
 function on.free(world, event)
 	local body = bodies[event.beast]
 	Net.tear(event.net)
+	body.busy = 0
 	Stage.act(body, "Buff", 0.3, 1.2, 0.7)
 	Effects.float(body.creature, "Сетка порвана!", DEADLY, true)
 	Stage.stop(0.05)
@@ -857,7 +987,7 @@ function on.free(world, event)
 	Sfx.play("burst", 1.6)
 end
 
-local WHY = { strong = "Ещё слишком силён", own = "Такой у вас уже есть", boss = "Вепря сеткой не взять" }
+local WHY = { strong = "Ещё слишком силён", own = "Такой или лучше у вас уже есть", boss = "Вепря сеткой не взять" }
 function on.slip(world, event)
 	Net.fall(event.net)
 	Effects.float(bodies[event.beast].creature, WHY[event.why], EVEN)
@@ -880,7 +1010,10 @@ function on.boss(world, event)
 end
 
 function Show.event(world, event)
-	if event.beast and not bodies[event.beast] and event.kind ~= "gone" then
+	if event.beast and not bodies[event.beast] then
+		if event.beast.dead then -- погиб или ушёл там, где его не было видно
+			return
+		end
 		born(event.beast)
 	end
 	if on[event.kind] then
@@ -960,6 +1093,40 @@ function Show.veil(you, from: Vector3, dt: number)
 	end
 end
 
+-- На повороте бегущий зверь кренится внутрь, как мотоцикл.
+local function bank(body, beast, speed: number, dt: number)
+	local face = math.atan2(-beast.fx, -beast.fz)
+	local turned = (face - (body.face or face) + math.pi) % (2 * math.pi) - math.pi
+	body.face = face
+	local want = if dt > 0 and not beast.act then math.clamp(turned / dt * speed * 0.0035, -0.2, 0.2) else 0
+	body.roll = (body.roll or 0) + (want - (body.roll or 0)) * math.min(1, dt * 7)
+	if math.abs(body.roll) > 0.002 then
+		body.creature.cframe *= CFrame.Angles(0, 0, body.roll)
+	end
+end
+
+-- Искры вокруг редкого питомца: чем он реже, тем их больше.
+local function sparkle(beast, body, dt: number)
+	body.spark = (body.spark or 0) + dt * (beast.rarity - 1) * 5
+	if body.spark < 1 or not Glow.ready() or Stage.near(body.creature.cframe.Position, 130) <= 0 then
+		return
+	end
+	local count, color, size = math.floor(body.spark), Catch.color(beast.rarity), body.creature.size
+	body.spark = 0
+	local at = body.creature:middle() + kit.around(math.random() * 6, 2.4 * size * math.random())
+	Glow.spray("star", CFrame.new(at), {
+		count = count,
+		life = { 0.6, 1.2 },
+		speed = { 1, 3 },
+		size = { 0.5 * size, 0.9 * size, 0 },
+		color = { Color3.new(1, 1, 1), color, color },
+		bright = 1.4,
+		spread = 180,
+		drag = 1,
+		spin = 90,
+	})
+end
+
 local puffed, ringed = 0, false
 -- Игрок сменил чудовище: новое тело сразу, со вспышкой.
 function Show.swap(world)
@@ -986,6 +1153,14 @@ function Show.update(world, dt: number, target)
 		ring()
 	end
 	for _, beast in world.beasts do
+		local away = math.sqrt((beast.x - you.x) ^ 2 + (beast.z - you.z) ^ 2)
+		if beast.kind == "prey" and away > (if bodies[beast] then AWAY else NEAR) then
+			if bodies[beast] then
+				Stage.remove(bodies[beast])
+				bodies[beast] = nil
+			end
+			continue
+		end
 		local body = bodies[beast] or born(beast)
 		local fly, tilt = beast.hop or beast.act, nil
 		local stands = beast.kind == "prey" or Hunt.kinds[beast.species].stands
@@ -993,17 +1168,24 @@ function Show.update(world, dt: number, target)
 			tilt = (if beast.hop then 0.3 else 0.5) * (1 - 2 * fly.time / fly.long)
 		end
 		Stage.place(body, beast.x, beast.z, Vector3.new(beast.fx, 0, beast.fz), dt, beast.y, tilt, stands)
-		Stage.walk(body, math.sqrt(beast.vx ^ 2 + beast.vz ^ 2), beast.y > 0)
+		local speed = math.sqrt(beast.vx ^ 2 + beast.vz ^ 2)
+		if not stands then
+			bank(body, beast, speed, dt)
+		end
+		Stage.walk(body, speed, beast.y > 0)
 		if body.tag then
 			Stage.health(body, beast.hp / beast.max)
-			body.label.Text = if beast.name then `{beast.name}  {beast.level}` else tostring(beast.level)
 			local ahead = beast.level - you.level
-			if body.lure then
-				local chance = not beast.net and Hunt.chance(world, beast) or 0
-				body.lure.Visible = chance > 0
-				body.odds.Text = `{math.floor(chance * 100)}%`
+			if beast.kind == "rival" then
+				body.label.Text, body.label.TextColor3 = `{beast.name}  {beast.level}`, Catch.color(beast.rarity)
+				if body.outline then
+					body.outline.Adornee = body.creature.model
+				end
+				sparkle(beast, body, dt)
+			else
+				body.label.Text = if beast.name then `{beast.name}  {beast.level}` else `ур. {beast.level}`
+				body.label.TextColor3 = if ahead < 0 then EASY elseif ahead < 2 then EVEN else DEADLY
 			end
-			body.label.TextColor3 = if beast.kind == "prey" or ahead < 0 then EASY elseif ahead < 2 then EVEN else DEADLY
 		end
 		ail(beast, body, dt)
 	end
