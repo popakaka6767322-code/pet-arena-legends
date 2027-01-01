@@ -1420,9 +1420,14 @@ end
 
 -- Удар пришёлся в это место: задел игрока или тот увернулся.
 local AGAIN = 0.35 -- столько секунд после крупного удара другой не ранит: вблизи полосы веера лежат друг на друге
-local function punish(world, beast, zone, way)
+-- volley: общий счёт попаданий у мест одного особого удара. Третье и дальше ранят слабее, иначе град убивал бы здорового.
+local WEAKER = 0.35
+local function punish(world, beast, zone, way, volley)
 	local you = world.you
 	local power = Hunt.health(beast.level) * 0.23 * way.power * (if beast.kind == "boss" then 1.15 else Hunt.RARITY[beast.rarity].power)
+	if volley and volley.hits >= 2 then
+		power *= WEAKER
+	end
 	if not you.dead and inside(zone, you) then
 		if way.low and you.y > Hunt.OVER then -- перепрыгнул: тоже уворот
 			zone.slip = true
@@ -1431,6 +1436,9 @@ local function punish(world, beast, zone, way)
 			if hurt(world, beast, you, power, dx, dz, 22 * way.power, true) then
 				zone.slip = false
 				you.safe = math.max(you.safe, AGAIN)
+				if volley then
+					volley.hits += 1
+				end
 			end
 		end
 	end
@@ -1457,7 +1465,7 @@ local function unleash(world, beast, target)
 		say(world, "special", { beast = beast, name = name, seconds = 0.3 })
 		return
 	end
-	local wind = way.wind * (if beast.fury then 0.85 else 1)
+	local wind, volley = way.wind * (if beast.fury then 0.85 else 1), { hits = 0 }
 	for index = 1, count do
 		local zone = { x = beast.x, z = beast.z, dx = dx, dz = dz } :: any
 		if name == "fan" then
@@ -1476,7 +1484,7 @@ local function unleash(world, beast, target)
 			end
 		end
 		local left = wind + way.gap * (index - 1)
-		local danger = { by = beast, zone = zone, left = left, way = way, special = name } :: any
+		local danger = { by = beast, zone = zone, left = left, way = way, special = name, volley = volley } :: any
 		table.insert(world.dangers, danger)
 		say(world, "danger", { beast = beast, danger = danger, zone = zone, seconds = left, low = way.low })
 	end
@@ -1493,7 +1501,7 @@ local function stepDangers(world, dt: number)
 		danger.left -= dt
 		if danger.left <= 0 then
 			table.remove(world.dangers, index)
-			punish(world, danger.by, danger.zone, danger.way)
+			punish(world, danger.by, danger.zone, danger.way, danger.volley)
 			say(world, "blast", { beast = danger.by, danger = danger, zone = danger.zone, special = danger.special })
 		end
 	end

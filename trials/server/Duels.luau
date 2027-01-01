@@ -10,7 +10,7 @@ local Bout = (require(script.Parent.Bout) :: any)(Hunt)
 local place = (require(ReplicatedStorage.Ring) :: any).place()
 
 local remote, snaps = ReplicatedStorage.Duel, ReplicatedStorage.DuelSnap
-local SLOW = 15 -- столько секунд ждём того, у кого арена ещё не готова
+local SLOW = 20 -- столько секунд один игрок ждёт другого, у которого арена ещё не готова
 local RATE = 1 / 30 -- так часто рассказываем, где бойцы
 
 local Duels = {}
@@ -84,7 +84,7 @@ local function step(match, dt: number)
 	local bout = match.bout
 	if bout.phase == "wait" then
 		match.age += dt
-		local ready = match.age > SLOW
+		local ready = match.age > SLOW and #match.players > 1 -- компьютер подождёт сколько нужно
 		if not ready then
 			ready = true
 			for _, player in match.players do

@@ -20,7 +20,12 @@ jobs:
           unzip -q rojo.zip && unzip -q luau.zip
           echo "$PWD" >> "$GITHUB_PATH"
       - run: luau tests/run.luau
-      - run: for trial in wolf lair live bout; do luau -O2 --codegen tests/trial_$trial.luau || exit 1; done
+      - name: Trials
+        run: |
+          set -o pipefail
+          for trial in wolf lair live bout; do
+            luau -O2 --codegen tests/trial_$trial.luau 2>&1 | tee log.txt || { echo "::error::$trial: $(tail -n 4 log.txt | tr '\n' ' ')"; exit 1; }
+          done
       - run: |
           rojo build -o PetArenaLegends.rbxl
           rojo build trials/wolf.project.json -o Proba1-Volk.rbxl

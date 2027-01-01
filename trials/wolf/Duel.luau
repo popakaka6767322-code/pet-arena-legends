@@ -140,6 +140,9 @@ end
 local function phase(event)
 	local view = Duel.view
 	if event.phase == "ready" then
+		if event.round == 1 and Screen.cancel then -- соперник ждать больше не стал: окно с подсказками закрываем
+			Screen.cancel()
+		end
 		Show.again(view.world)
 		last = 4
 		Screen.say(`Раунд {event.round}`, if event.round == 1 then `Первый до {Bout.WINS} побед` else `Счёт {event.wins[1]} : {event.wins[2]}`)

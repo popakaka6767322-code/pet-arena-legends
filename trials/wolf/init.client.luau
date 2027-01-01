@@ -186,7 +186,7 @@ local function choose(title: string, list: { string }, known: boolean?): string
 end
 
 -- Стрелка вокруг середины экрана показывает, где ближайшая добыча, когда рядом никого.
-local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, only)
+local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, hud)
 
 local function nameOf(beast): string
 	return beast.name or (if beast.species == "GoblinRaider" then "гоблин" else "кобольд")
@@ -331,6 +331,7 @@ local function clearView(from: Vector3, to: Vector3)
 end
 
 local near = 1 -- доля обычного расстояния до камеры
+local RAIL = 50.5 -- на арене камера не выезжает за круг: там чаши, знамёна и статуи
 -- scene: мир охоты или боя питомцев
 local function film(scene, dt: number)
 	local you, body = scene.you, Show.body(scene.you)
@@ -354,13 +355,16 @@ local function film(scene, dt: number)
 	local free, steps = 1, 12
 	for step = 1, steps do
 		local at = (focus :: Vector3):Lerp(back.Position, step / steps)
-		if Land.height(at.X, at.Z) > at.Y + 3 then
+		if Land.height(at.X, at.Z) > at.Y + 3 or (dueling and (at.X - Ring.X) ^ 2 + (at.Z - Ring.Z) ^ 2 > RAIL ^ 2) then
 			free = math.max(0.25, (step - 1.5) / steps)
 			break
 		end
 	end
 	near += (free - near) * math.min(1, dt * (if free < near then 14 else 3))
 	back = CFrame.new((focus :: Vector3):Lerp(back.Position, near)) * back.Rotation
+	if dueling then -- у края смотрим сверху, иначе питомец закроет весь экран
+		back += Vector3.yAxis * (1 - near) * 6.5 * size
+	end
 	local floor = Land.height(back.X, back.Z) + 1.6
 	if back.Y < floor then
 		back += Vector3.yAxis * (floor - back.Y)
@@ -609,7 +613,7 @@ local function travel(out: boolean)
 		Show.clear()
 	end
 	become(out)
-	hunting, hud.Visible, only.Visible = out, out, true
+	hunting, hud.Visible, only.Visible, scent.Visible = out, out, true, false
 	yaw, pitch, focus = 0, -0.3, nil
 	Nature.gate(2, false)
 	if not out then
@@ -864,6 +868,14 @@ local function drawYou(you)
 	end
 end
 
+-- Стрелка вокруг середины экрана показывает на это место.
+local function point(you, x: number, z: number)
+	x, z = x - you.x, z - you.z
+	local angle = math.atan2(x * math.cos(yaw) - z * math.sin(yaw), -(x * math.sin(yaw) + z * math.cos(yaw)))
+	scent.Position = UDim2.new(0.5, math.sin(angle) * 128, 0.5, -math.cos(angle) * 128)
+	scent.Rotation = math.deg(angle)
+end
+
 -- Мышь крутит камеру, пока не открыто окно.
 local function look(dt: number)
 	local free = Screen.open or GuiService.MenuIsOpen or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
@@ -903,6 +915,12 @@ local function brawl(dt: number)
 	film(scene, dt)
 	Nature.step(you.x, you.z, dt, hail)
 	drawYou(you)
+	local foe = scene.foe
+	local _, seen = Workspace.CurrentCamera:WorldToViewportPoint(Vector3.new(foe.x, Land.height(foe.x, foe.z) + 2, foe.z))
+	scent.Visible = not seen and not foe.dead -- соперник за спиной: стрелка покажет, где он
+	if scent.Visible then
+		point(you, foe.x, foe.z)
+	end
 	drawn += dt
 	if drawn > 0.4 then
 		drawn = 0
@@ -977,10 +995,7 @@ local function frame(dt: number)
 		follow(you)
 	end
 	if scent.Visible then
-		local x, z = scent:GetAttribute("X") - you.x, scent:GetAttribute("Z") - you.z
-		local angle = math.atan2(x * math.cos(yaw) - z * math.sin(yaw), -(x * math.sin(yaw) + z * math.cos(yaw)))
-		scent.Position = UDim2.new(0.5, math.sin(angle) * 128, 0.5, -math.cos(angle) * 128)
-		scent.Rotation = math.deg(angle)
+		point(you, scent:GetAttribute("X"), scent:GetAttribute("Z"))
 	end
 end
 
