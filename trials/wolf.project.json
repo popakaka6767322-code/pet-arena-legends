@@ -9,8 +9,14 @@
       "Isle": {
         "$path": "common/Isle.luau"
       },
+      "Plaza": {
+        "$path": "common/Plaza.luau"
+      },
       "SkinFunction": {
         "$className": "RemoteFunction"
+      },
+      "Transform": {
+        "$className": "RemoteEvent"
       }
     },
     "ServerStorage": {
@@ -52,12 +58,6 @@
         "MossBoar": {
           "$path": "../src/skins/MossBoar"
         },
-        "Tent": {
-          "$path": "../src/skins/Tent"
-        },
-        "Campfire": {
-          "$path": "../src/skins/Campfire"
-        },
         "Cart": {
           "$path": "../src/skins/Cart"
         },
@@ -70,26 +70,53 @@
         "DeadTree": {
           "$path": "../src/skins/DeadTree"
         },
-        "Crag": {
-          "$path": "../src/skins/Crag"
-        },
-        "Ruin": {
-          "$path": "../src/skins/Ruin"
-        },
         "Lamp": {
           "$path": "../src/skins/Lamp"
         },
         "Rocks": {
           "$path": "../src/skins/Rocks"
         },
-        "Oak": {
-          "$path": "../src/skins/Oak"
-        },
-        "Pine": {
-          "$path": "../src/skins/Pine"
-        },
         "Bush": {
           "$path": "../src/skins/Bush"
+        },
+        "ValleyTree": {
+          "$path": "../src/skins/ValleyTree"
+        },
+        "Spruce": {
+          "$path": "../src/skins/Spruce"
+        },
+        "BoulderLow": {
+          "$path": "../src/skins/BoulderLow"
+        },
+        "BoulderTall": {
+          "$path": "../src/skins/BoulderTall"
+        },
+        "BoulderSlate": {
+          "$path": "../src/skins/BoulderSlate"
+        },
+        "WoodBridge": {
+          "$path": "../src/skins/WoodBridge"
+        },
+        "OldWall": {
+          "$path": "../src/skins/OldWall"
+        },
+        "GoblinTent": {
+          "$path": "../src/skins/GoblinTent"
+        },
+        "GoblinFire": {
+          "$path": "../src/skins/GoblinFire"
+        },
+        "Palisade": {
+          "$path": "../src/skins/Palisade"
+        },
+        "Bracken": {
+          "$path": "../src/skins/Bracken"
+        },
+        "GrassTuft": {
+          "$path": "../src/skins/GrassTuft"
+        },
+        "Wildflowers": {
+          "$path": "../src/skins/Wildflowers"
         },
         "AncientTree": {
           "$path": "../src/skins/AncientTree"
@@ -108,6 +135,27 @@
         },
         "GlowCap": {
           "$path": "../src/skins/GlowCap"
+        },
+        "Altar": {
+          "$path": "../src/skins/Altar"
+        },
+        "Fountain": {
+          "$path": "../src/skins/Fountain"
+        },
+        "Banner": {
+          "$path": "../src/skins/Banner"
+        },
+        "WingStatue": {
+          "$path": "../src/skins/WingStatue"
+        },
+        "HouseBlue": {
+          "$path": "../src/skins/HouseBlue"
+        },
+        "HouseRed": {
+          "$path": "../src/skins/HouseRed"
+        },
+        "Stall": {
+          "$path": "../src/skins/Stall"
         }
       }
     },
@@ -117,6 +165,11 @@
         "World": {
           "$path": "../src/server/World.luau"
         }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
       }
     },
     "StarterPlayer": {
@@ -173,6 +226,9 @@
           },
           "Hero": {
             "$path": "common/Hero.luau"
+          },
+          "Prompts": {
+            "$path": "../src/client/Prompts.luau"
           }
         }
       }

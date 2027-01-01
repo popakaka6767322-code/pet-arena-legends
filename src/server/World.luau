@@ -128,9 +128,10 @@ function World.land(only: string?)
 	end
 end
 
-local function buildObstacles()
+-- only: преграды одного острова, так делают пробы из trials/
+function World.obstacles(only: string?)
 	for _, prop in Layout.props do
-		if not Layout.stands(prop, Workspace:GetAttribute("Event")) then
+		if (only and prop.island ~= only) or not Layout.stands(prop, Workspace:GetAttribute("Event")) then
 			continue
 		end
 		local base = CFrame.new(prop.x, prop.y, prop.z) * CFrame.Angles(0, prop.yaw, 0)
@@ -256,7 +257,7 @@ function World.build(handlers)
 	Workspace:SetAttribute("Event", event and event.id)
 
 	World.land()
-	buildObstacles()
+	World.obstacles()
 
 	if event then
 		local guest = Layout.guest

@@ -201,6 +201,22 @@ function Screen.ask(title: string, lines: { string }, buttons: { { any } }): num
 	return chosen
 end
 
+-- Цветная пелена на весь экран, пока игрок переносится. seen: 1 закрыть, 0 открыть. Ждёт, пока закроется или откроется.
+local veil = nil :: Frame?
+function Screen.veil(seen: number, seconds: number, color: Color3?)
+	local sheet = veil
+		or Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, Ui.make("ScreenGui", {
+			Name = "Veil",
+			DisplayOrder = 100,
+			ResetOnSpawn = false,
+			IgnoreGuiInset = true,
+		}, Ui.gui.Parent.Parent))
+	veil = sheet
+	sheet.BackgroundColor3 = color or sheet.BackgroundColor3
+	TweenService:Create(sheet, TweenInfo.new(seconds), { BackgroundTransparency = 1 - seen }):Play()
+	task.wait(seconds)
+end
+
 -- Показать цель и таблицу, когда игра началась.
 function Screen.start()
 	goal.Visible = true

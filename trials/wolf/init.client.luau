@@ -1,4 +1,5 @@
--- Проба «Ты сам чудовище»: игрок сам и есть волк, голем, дрейк или тот, кого поймал. Здесь камера, управление и ход игры.
+-- Проба «Ты сам чудовище». На площади игрок человечком выбирает питомца, и тот ходит за ним. В портале охоты игрок
+-- превращается в своего питомца: волка, голема, дрейка или того, кого поймал. Здесь камера, управление и ход игры.
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
@@ -13,33 +14,42 @@ local Workspace = game:GetService("Workspace")
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Isle = require(ReplicatedStorage.Isle)
-Isle.raise(Land, Layout) -- раньше всех, кто рисует остров
+local Plaza = require(ReplicatedStorage.Plaza)
+Isle.raise(Land, Layout) -- раньше всех, кто рисует острова
+Plaza.raise(Land, Layout)
 
 local Catch = require(script.Catch)
 local Creature = require(script.Creature)
 local Effects = require(script.Effects)
+local Hero = require(script.Hero)
 local Hunt = require(script.Hunt)
 local Music = require(script.Music)
 local Nature = require(script.Nature)
+local Prompts = require(script.Prompts)
 local Rocks = require(script.Rocks)
 local Scenery = require(script.Scenery)
 local Screen = require(script.Screen)
 local Sfx = require(script.Sfx)
 local Show = require(script.Show)
+local Square = require(script.Square)
 local Stage = require(script.Stage)
 local Ui = require(script.Ui)
 
 local player = Players.LocalPlayer
 local rocks = Rocks(Layout, Isle.id) -- одни на все попытки: что сломано, то сломано
 local place = Isle.place(rocks)
-local world = Hunt.new(place, "AshWolf")
-local playing = false
+local world = Hunt.new(place, Hunt.order[1]) -- на площади отсюда берём только отряд: кто пойман и как вырос
+local hunting = false -- игрок на острове, а не на площади
+local playing = false -- охота идёт
+local chosen = false -- стартовый питомец выбран
+local moving = false -- игрок переносится через портал
 
 -- Экран
 
-local health, healthText = Screen.bar(1, Color3.fromRGB(206, 58, 44))
-local growth, growthText = Screen.bar(2, Color3.fromRGB(240, 140, 40))
-local rage, rageText = Screen.bar(3, Color3.fromRGB(150, 84, 230))
+local hud = Ui.make("Frame", { Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, Ui.gui) -- нужно только на охоте
+local health, healthText = Screen.bar(1, Color3.fromRGB(206, 58, 44), hud)
+local growth, growthText = Screen.bar(2, Color3.fromRGB(240, 140, 40), hud)
+local rage, rageText = Screen.bar(3, Color3.fromRGB(150, 84, 230), hud)
 local touch = Screen.touch
 local BUTTONS = {
 	{ name = "bite", icon = "claw", key = "ЛКМ", size = 88, x = 62, y = 64, color = Ui.red },
@@ -52,7 +62,8 @@ local BUTTONS = {
 	{ name = "net", icon = "trap", key = "F", size = 62, x = 148, y = 186, color = Ui.green },
 }
 local draw = {}
-for _, info in BUTTONS do
+for _, info in BUTTONS :: { any } do
+	info.parent = hud
 	draw[info.name] = Screen.button(info)
 end
 Screen.keys({
@@ -161,7 +172,7 @@ local function choose(title: string, list: { string }, known: boolean?): string
 end
 
 -- Стрелка вокруг середины экрана показывает, где ближайшая добыча, когда рядом никого.
-local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, Ui.gui)
+local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, hud)
 
 local function nameOf(beast): string
 	return beast.name or (if beast.species == "GoblinRaider" then "гоблин" else "кобольд")
@@ -181,6 +192,9 @@ end
 
 local function goal(): string
 	local you, wild = world.you, nil
+	if not hunting then
+		return if chosen then "Войдите в портал «Охота» и станете своим питомцем" else "Выберите питомца: подойдите к любому из трёх"
+	end
 	for _, beast in world.beasts do
 		if Hunt.wanted(world, beast) and (not wild or beast.rarity > wild.rarity) then
 			wild = beast
@@ -201,7 +215,7 @@ local function goal(): string
 end
 
 -- Список диких питомцев справа сверху.
-local wilds = Ui.make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(232, 0), Visible = false }, Ui.gui)
+local wilds = Ui.make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(232, 0), Visible = false }, hud)
 Ui.skin(wilds, "card")
 Ui.text({ Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 18), Text = "Дикие питомцы", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Ui.gold }, 14, wilds)
 local names = {}
@@ -264,6 +278,7 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 local faded = {} -- деревья между камерой и волком становятся прозрачными
+local CROWN = { Spruce = 6, ValleyTree = 5 } -- насколько ветки шире ствола
 local function clearView(from: Vector3, to: Vector3)
 	local along = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	local long = math.max(along.Magnitude, 0.1)
@@ -272,8 +287,9 @@ local function clearView(from: Vector3, to: Vector3)
 	for _, rock in rocks do
 		local x, z = rock.x - from.X, rock.z - from.Z
 		local ahead, side = x * along.X + z * along.Z, math.abs(x * along.Z - z * along.X)
-		if ahead > -3 and ahead < long and side < rock.r + 3 then
-			local model = Scenery.models[Layout.props[rock.prop]]
+		local prop = Layout.props[rock.prop]
+		if ahead > -3 and ahead < long and side < rock.r + 3 + (CROWN[prop.kind] or 0) * prop.scale then
+			local model = Scenery.models[prop]
 			if model then
 				now[model] = true
 			end
@@ -500,6 +516,154 @@ local function tell(event)
 	end
 end
 
+-- Площадь и порталы
+
+-- Спутник идёт рядом, остальные пойманные стоят на постаментах, сколько поместится.
+local function gather()
+	local rest = {}
+	for _, hero in world.pack do
+		if hero ~= world.you.species and #rest < #Plaza.SEATS then
+			table.insert(rest, { hero, if world.grown[hero] then world.grown[hero][1] else 1 })
+		end
+	end
+	Square.follow(world.you.species, world.you.level)
+	Square.seat(rest, "Взять с собой", function(hero)
+		if Hunt.tired(world, hero) > 0 then
+			Screen.say(`{Hunt.heroes[hero].name} отдыхает`, `Ещё {clock(math.ceil(Hunt.tired(world, hero)))}`)
+			return
+		end
+		Hunt.swap(world, hero)
+		gather()
+	end)
+end
+
+-- Знакомство с одним из трёх стартовых.
+local function meet(hero: string)
+	local info, about = Hunt.heroes[hero], ABOUT[hero]
+	local answer = Screen.ask(info.name, {
+		`{about[1]} {about[2]}`,
+		about[3],
+		`Способности: {info.first.name}, {info.second.name}`,
+		`Ультимейт: {info.best.name}`,
+	}, { { "Выбрать" }, { "Назад", Ui.button } })
+	if answer == 1 and not chosen then
+		chosen = true
+		world = Hunt.new(place, hero)
+		gather()
+		Sfx.tune(true)
+		Screen.say(`{info.name} теперь с вами`, if touch then "Он ходит за вами. Портал охоты впереди" else "Он ходит за вами. Погладить: F. Портал охоты впереди")
+		swap.Visible = true
+	end
+end
+
+-- Новая охота с тем же отрядом. Кто отдыхал, продолжает отдыхать.
+local function renew()
+	Hunt.keep(world)
+	local old = world
+	world = Hunt.new(place, old.you.species, old.pack, old.ranks, old.grown)
+	for hero in old.tired do
+		local left = Hunt.tired(old, hero)
+		world.tired[hero] = if left > 0 then left else nil
+	end
+end
+
+local greeted = false -- как играть, рассказываем только в первый раз
+local VEIL = Color3.fromRGB(206, 250, 238)
+-- Перенос через портал: out с площади на охоту, иначе обратно. Человечка на зверя и обратно меняет сервер.
+local function travel(out: boolean)
+	if moving then
+		return
+	end
+	moving, playing = true, false
+	Sfx.play("thunder", 1.4)
+	Screen.veil(1, 0.45, VEIL)
+	renew()
+	if out then
+		Square.follow(nil, 1)
+	else
+		Show.clear()
+	end
+	ReplicatedStorage.Transform:FireServer(out)
+	local began = os.clock()
+	repeat
+		task.wait(0.1)
+		local character = player.Character
+	until (character and character:FindFirstChild("HumanoidRootPart") and (character:GetAttribute("Beast") == true) == out) or os.clock() - began > 8
+	hunting, hud.Visible = out, out
+	yaw, pitch, focus = 0, -0.3, nil
+	Nature.gate(2, false)
+	local camera = Workspace.CurrentCamera
+	if not out then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		camera.FieldOfView = 70
+		local at = (player.Character :: Model):GetPivot()
+		camera.CFrame = CFrame.lookAt((at * CFrame.new(0, 5, 14)).Position, at.Position + Vector3.yAxis * 2) -- из-за спины
+		camera.CameraType = Enum.CameraType.Custom
+		camera.CameraSubject = (player.Character :: Model):FindFirstChildOfClass("Humanoid")
+		gather()
+	end
+	Screen.goal(goal())
+	task.wait(0.9) -- остров и свет успевают смениться
+	task.spawn(Screen.veil, 0, 0.7)
+	if not out then
+		moving = false
+		return
+	end
+	Show.swap(world)
+	if not greeted then
+		greeted = true
+		task.wait(1)
+		Screen.ask(Hunt.heroes[world.you.species].name, if touch
+			then {
+				"Слева на экране: бег. Справа: камера",
+				"Большая кнопка: удар. Мечи: тяжёлый удар",
+				"Ослабьте дикого питомца и ловите сеткой: зелёная кнопка",
+				"Красный след: рывок. Оранжевый: прыжок",
+				"Гоблины дают опыт. В бою копится ультимейт",
+				"Растите и одолейте Древнего вепря",
+			}
+			else {
+				"WASD: бег. Мышь: камера. Пробел: прыжок. Shift: рывок",
+				"Левая кнопка мыши: удар. Правая: тяжёлый удар",
+				"Красный след: рывок. Оранжевый: прыжок",
+				"Q и E: способности. R: ультимейт, он копится в бою",
+				"F: сетка. Ослабьте дикого питомца и поймайте его",
+				"Гоблины дают опыт. Растите и одолейте Древнего вепря",
+			}, { { "Охотиться" } })
+	end
+	moving, playing = false, true
+end
+
+-- Игрок вошёл в портал на площади.
+local function enter(portal)
+	if not portal.open then
+		Screen.say(portal.title, "Этот портал ещё не открыт")
+		Sfx.play("bad", 1.2)
+	elseif not chosen then
+		Screen.say("Сначала выберите питомца", "Они ждут посреди площади")
+		Sfx.play("bad", 1.2)
+	else
+		task.spawn(travel, true)
+	end
+end
+
+-- Игрок подошёл к арке, через которую пришёл на остров.
+local leaving = false
+local function home()
+	local exit, you = Isle.ARCHES[1], world.you
+	local close = math.abs(you.x - exit[1]) < 8 and math.abs(you.z - exit[2]) < 4
+	if close and not leaving and not you.dead and not world.net then
+		leaving = true
+		task.spawn(function()
+			if Screen.ask("Вернуться на площадь?", { "Питомцы и их уровни останутся с вами", "Охота начнётся заново" }, { { "Вернуться" }, { "Остаться", Ui.button } }) == 1 then
+				travel(false)
+			end
+		end)
+	elseif not close and math.abs(you.z - exit[2]) > 7 then
+		leaving = false
+	end
+end
+
 local function finish()
 	Nature.gate(2, true)
 	task.wait(2.2)
@@ -508,15 +672,9 @@ local function finish()
 		`Добыто: {world.kills}. Поражений: {world.deaths}. Уровень: {world.you.level}`,
 		`Питомцев: {#world.pack}`,
 		"Арка за ареной зажглась. Остров за ней ещё строится",
-	}, { { "Ещё раз" }, { "Бегать дальше", Ui.button } })
+	}, { { "На площадь" }, { "Бегать дальше", Ui.button } })
 	if answer == 1 then
-		Hunt.keep(world)
-		table.clear(world.tired) -- к новой охоте все отдохнули
-		local hero, old = choose("Кем теперь?", world.pack, true), world
-		Show.clear()
-		world = Hunt.new(place, hero, old.pack, old.ranks, old.grown) -- пойманные и их уровни остаются с игроком
-		yaw, focus = 0, nil
-		Nature.gate(2, false)
+		travel(false)
 	end
 end
 
@@ -526,10 +684,14 @@ local function change()
 		return
 	end
 	Hunt.keep(world)
-	local hero = choose("В кого превратиться?", world.pack, true)
+	local hero = choose(if hunting then "В кого превратиться?" else "Кто пойдёт с вами?", world.pack, true)
 	if hero ~= world.you.species and not world.you.dead then
 		Hunt.swap(world, hero)
-		Show.swap(world)
+		if hunting then
+			Show.swap(world)
+		else
+			gather()
+		end
 	end
 end
 
@@ -541,7 +703,30 @@ local function hail(name: string, note: string)
 end
 
 local drawn = 0
+-- Кадр на площади: бегает человечек Roblox, камера тоже обычная.
+local function stroll(dt: number)
+	local root = Hero.get()
+	local at = if root then root.Position else Vector3.new(Plaza.X, 0, Plaza.Z)
+	world.time += dt -- упавшие отдыхают и тут
+	if chosen and not Screen.open and not moving and Screen.wants("swap") then
+		Screen.pressed.swap = nil
+		task.spawn(change)
+	end
+	Square.step(dt, not Screen.open and not moving)
+	Nature.step(at.X, at.Z, dt, hail)
+	drawn += dt
+	if drawn > 0.4 then
+		drawn = 0
+		Screen.goal(goal())
+		drawRest()
+	end
+end
+
 local function frame(dt: number)
+	if not hunting then
+		stroll(dt)
+		return
+	end
 	local free = Screen.open or GuiService.MenuIsOpen or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
 	UserInputService.MouseBehavior = if free then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
 	turn(stick.X * dt * 2.8, -stick.Y * dt * 1.8)
@@ -614,6 +799,7 @@ local function frame(dt: number)
 		scent:SetAttribute("X", close and close.x)
 		scent:SetAttribute("Z", close and close.z)
 		if playing then
+			home()
 			drawBoard()
 			drawRest()
 			Music.battle(if world.boss and not world.boss.dead and world.boss.target == you then "Guardian" else nil)
@@ -638,31 +824,21 @@ end
 for _, kind in { "Flame", "Crater", "Fist", "Icicle", "Wave", "Jet", "Pool", "Twister" } do
 	Creature.pieces("Fx" .. kind)
 end
-task.spawn(Scenery.build, Isle.id)
+task.spawn(function()
+	Scenery.build(Plaza.id)
+	Scenery.dress(Isle.id, Vector3.new(place.home[1], 0, place.home[2])) -- остров собирается, пока игрок выбирает питомца
+end)
 Nature.start()
+Prompts.start()
+Square.start(enter)
+local starters = {}
+for index, hero in Hunt.order do
+	starters[index] = { hero, 1 }
+end
+Square.seat(starters, "Познакомиться", function(hero)
+	task.spawn(meet, hero)
+end)
 RunService:BindToRenderStep("Hunt", Enum.RenderPriority.Camera.Value - 1, frame)
-
-world.pack = { choose("Кем вы будете?", Hunt.order) }
-Hunt.swap(world, world.pack[1])
-Show.swap(world)
-Screen.ask(Hunt.heroes[world.you.species].name, if touch
-	then {
-		"Слева на экране: бег. Справа: камера",
-		"Большая кнопка: удар. Мечи: тяжёлый удар",
-		"Ослабьте дикого питомца и ловите сеткой: зелёная кнопка",
-		"Красный след: рывок. Оранжевый: прыжок",
-		"Гоблины дают опыт. В бою копится ультимейт",
-		"Растите и одолейте Древнего вепря",
-	}
-	else {
-		"WASD: бег. Мышь: камера. Пробел: прыжок. Shift: рывок",
-		"Левая кнопка мыши: удар. Правая: тяжёлый удар",
-		"Красный след: рывок. Оранжевый: прыжок",
-		"Q и E: способности. R: ультимейт, он копится в бою",
-		"F: сетка. Ослабьте дикого питомца и поймайте его",
-		"Гоблины дают опыт. Растите и одолейте Древнего вепря",
-	}, { { "Охотиться" } })
-playing = true
 Screen.start()
-swap.Visible = true
+Screen.goal(goal())
 Music.set(true)

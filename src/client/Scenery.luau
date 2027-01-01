@@ -29,6 +29,7 @@ local FLORA = {
 local LIGHTS = { -- высота, вынос, цвет, дальность
 	Lamp = { 3.8, -1.64, Color3.fromRGB(255, 200, 120), 18 },
 	Campfire = { 1.4, 0, Color3.fromRGB(255, 150, 60), 24 },
+	GoblinFire = { 1.6, 0, Color3.fromRGB(255, 150, 60), 32 },
 	GlowCap = { 4, 0, Color3.fromRGB(96, 240, 220), 16 },
 	Hut = { 7, 0, Color3.fromRGB(255, 190, 90), 18 },
 	Pavilion = { 6.5, 0, Color3.fromRGB(120, 255, 190), 26 },
@@ -88,9 +89,9 @@ local function light(model: Model, kind: string, at: CFrame, scale: number)
 	lamp.Range = info[4]
 	lamp.Brightness = 1.4
 	lamp.Parent = holder
-	if kind == "Campfire" then
+	if kind == "Campfire" or kind == "GoblinFire" then
 		local fire = Instance.new("Fire")
-		fire.Size = 4
+		fire.Size = if kind == "GoblinFire" then 7 else 4
 		fire.Heat = 8
 		fire.Parent = holder
 	end
@@ -137,6 +138,9 @@ local function dress(id: string, from: Vector3)
 		end
 	end
 	table.sort(props, function(a, b)
+		if a.early ~= b.early then
+			return a.early == true
+		end
 		return (a.x - from.X) ^ 2 + (a.z - from.Z) ^ 2 < (b.x - from.X) ^ 2 + (b.z - from.Z) ^ 2
 	end)
 	for index, prop in props do
@@ -261,7 +265,7 @@ local function followMood()
 	snow.Enabled = false
 	snow.Parent = cloud
 	cloud.Parent = folder
-	local current = nil
+	local current, lit = nil, nil -- остров и его настроение
 	while true do
 		local character = Players.LocalPlayer.Character
 		if character then
@@ -276,10 +280,13 @@ local function followMood()
 				for name, part in islands do
 					part.Parent = if name == id then folder else nil
 				end
-				local look = mood or plain
-				local info = TweenInfo.new(2)
-				TweenService:Create(Lighting, info, look.light):Play()
-				TweenService:Create(air, info, look.air):Play()
+				if mood ~= lit then -- в пробах настроений нет: там светом управляет Nature.luau
+					local look = mood or plain
+					local info = TweenInfo.new(2)
+					TweenService:Create(Lighting, info, look.light):Play()
+					TweenService:Create(air, info, look.air):Play()
+					lit = mood
+				end
 				motes.Enabled = mood ~= nil
 				-- лаву вокруг Огненных гор видно издалека плоской красной полосой, поэтому с других островов она цвета моря
 				Workspace.Terrain:SetMaterialColor(
@@ -345,6 +352,8 @@ function Scenery.setProfile(profile)
 		gate.glow.Enabled = open
 	end
 end
+
+Scenery.dress = dress -- заранее собрать остров, куда игрок попадёт позже
 
 -- id: где игрок появляется
 function Scenery.build(id: string)

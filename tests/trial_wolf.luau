@@ -3,6 +3,7 @@
 -- luau -O2 --codegen tests/trial_wolf.luau -a 1 15 show StoneGolem  подробный замер партий с 1 по 15 за голема
 local Hunt = require("../trials/wolf/Hunt")
 local Isle = require("../trials/common/Isle")
+local Plaza = require("../trials/common/Plaza")
 local Rocks = require("../trials/common/Rocks")
 local Land = require("../src/shared/Land")
 local Layout = require("../src/shared/Layout")
@@ -21,6 +22,7 @@ if not args[4] then
 	end)
 end
 Isle.raise(Land, Layout)
+Plaza.raise(Land, Layout)
 local DT = 1 / 30
 local LIMIT = 2700 -- дольше партию не ведём, секунд: слабому роботу поражения стоят времени
 
@@ -292,6 +294,51 @@ local function checkIsle()
 	end
 	assert(#levels == 9, "на острове нет лагерей какого-то уровня")
 	print(`Остров в порядке: до всех {#place.camps} лагерей, вепря и арок можно дойти, предметов {#Layout.props}`)
+end
+
+-- На площади от места, где игрок появляется, можно дойти до каждого питомца и каждого портала.
+local function checkPlaza()
+	local STEP, HALF, BODY = 2, 75, 1.5
+	local rocks = Rocks(Layout, Plaza.id)
+	local function key(x: number, z: number): number
+		return math.round(x / STEP) * 1000 + math.round(z / STEP)
+	end
+	local function free(x: number, z: number): boolean
+		for _, rock in rocks do
+			if (Plaza.X + x - rock.x) ^ 2 + (Plaza.Z + z - rock.z) ^ 2 < (rock.r + BODY) ^ 2 then
+				return false
+			end
+		end
+		return math.max(math.abs(x), math.abs(z)) < HALF and Land.height(Plaza.X + x, Plaza.Z + z) > 2
+	end
+	local x, z = Plaza.ARRIVAL[1] // STEP * STEP, Plaza.ARRIVAL[2] // STEP * STEP
+	assert(free(x, z), "игрок появляется внутри предмета")
+	local reached, queue, first = { [key(x, z)] = true }, { { x, z } }, 1
+	while first <= #queue do
+		for _, way in { { STEP, 0 }, { -STEP, 0 }, { 0, STEP }, { 0, -STEP } } do
+			local i, j = queue[first][1] + way[1], queue[first][2] + way[2]
+			if not reached[key(i, j)] and free(i, j) then
+				reached[key(i, j)] = true
+				table.insert(queue, { i, j })
+			end
+		end
+		first += 1
+	end
+	local function check(name: string, px: number, pz: number, near: number)
+		for _, spot in queue do
+			if (spot[1] - px) ^ 2 + (spot[2] - pz) ^ 2 < near * near then
+				return
+			end
+		end
+		error(`{name}: не дойти`)
+	end
+	for index, seat in Plaza.SEATS do
+		check(`питомец {index}`, seat[1], seat[2], 8)
+	end
+	for _, portal in Plaza.PORTALS :: { any } do
+		check(`портал «{portal.title}»`, portal.x - Plaza.X, portal.z - Plaza.Z, 3)
+	end
+	print(`Площадь в порядке: до питомцев и порталов можно дойти, преград {#rocks}`)
 end
 
 -- Сетка по шагам: кого держит, кого нет, как её затягивают, что бывает после поимки и после неудачи.
@@ -682,6 +729,7 @@ local function clock(seconds: number?): string
 end
 
 checkIsle()
+checkPlaza()
 checkLevels()
 checkNet()
 checkInside()

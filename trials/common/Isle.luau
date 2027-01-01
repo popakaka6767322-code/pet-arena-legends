@@ -367,18 +367,22 @@ local function tilt(x: number, z: number, reach: number): number
 	return math.max(math.abs(ground(x + reach, z) - here), math.abs(ground(x - reach, z) - here), math.abs(ground(x, z + reach) - here), math.abs(ground(x, z - reach) - here))
 end
 
-local ROOM = { AncientTree = 9, Tent = 5, Arch = 16, Cliff = 15, Pillar = 4 } -- сколько места ещё нужно вокруг
+-- сколько места ещё нужно вокруг
+local ROOM = { AncientTree = 9, GoblinTent = 7, Palisade = 6, Arch = 16, Cliff = 15, Pillar = 4, OldWall = 13, ValleyTree = 3 }
+-- Размер в россыпи: у каждой модели свой, и насколько утопить.
+local SIZES = { ValleyTree = { 0.72, 1.12, 0.3 }, Spruce = { 0.72, 1.15, 0.3 }, BoulderLow = { 0.55, 1.15, 0.5 }, BoulderTall = { 0.55, 1.1, 0.6 }, BoulderSlate = { 0.6, 1.5, 0.6 }, Pillar = { 0.6, 0.95, 3 } }
 
 local function dress(): { any }
 	local props, random = {}, randomizer(41)
 	local function add(kind: string, x: number, z: number, yaw: number?, scale: number?, sink: number?)
 		table.insert(props, { island = Isle.id, kind = kind, x = x, y = ground(x, z) - (sink or 0), z = z, yaw = yaw or 0, scale = scale or 1 })
 	end
-	local function ring(kind: string, spot, radius: number, count: number, from: number, scale: number?)
+	local function ring(kind: string, spot, radius: number, count: number, from: number, scale: number?, clear: number?) -- clear: не ближе к дороге
 		for index = 1, count do
 			local angle = from + (index - 1) * 2 * math.pi / count
 			local x, z = spot[1] + math.sin(angle) * radius, spot[2] + math.cos(angle) * radius
-			if roads[cellOf(x, z)] > 9 then
+			local even = math.abs(ground(x, z) - spot[4]) < 4 -- не на обрыве
+			if roads[cellOf(x, z)] > (clear or 9) and even then
 				add(kind, x, z, angle, scale)
 			end
 		end
@@ -454,26 +458,29 @@ local function dress(): { any }
 	end
 	for _, spot in SPOTS do
 		if spot.look == "camp" then
-			ring("Tent", spot, spot[3] * 0.68, 4, spot[1] * 0.3, 1.15)
-			add("Campfire", spot[1], spot[2], 0, 1.2)
+			ring("GoblinTent", spot, spot[3] * 0.72, 4, spot[1] * 0.3, 0.72)
+			ring("Palisade", spot, spot[3] + 3, 6, spot[1] * 0.3 + math.pi / 6, 0.95, 15) -- частокол за палатками, у дорог проходы
+			add("GoblinFire", spot[1], spot[2], 0, 0.9)
 			ring("Cart", spot, spot[3] * 0.72, 1, spot[1] * 0.3 + 0.8, 1.1)
 		elseif spot.look == "fire" then
-			add("Campfire", spot[1], spot[2])
-			ring("Tent", spot, spot[3] * 0.7, 2, spot[2] * 0.2, 1.05)
+			add("GoblinFire", spot[1], spot[2], 0, 0.8)
+			ring("GoblinTent", spot, spot[3] * 0.72, 2, spot[2] * 0.2, 0.68)
+			ring("Palisade", spot, spot[3] + 2, 3, spot[2] * 0.2 + 0.8, 0.85, 14)
 		elseif spot.look == "stones" then
 			ring("RuneStone", spot, spot[3] * 0.85, 6, 0.4, 1.3)
 		elseif spot.look == "caps" then
 			ring("GlowCap", spot, spot[3] * 0.9, 7, 0.2, 1.1)
 			ring("Mushrooms", spot, spot[3] * 0.6, 6, 0, 1.6)
 		elseif spot.look == "ruins" then
-			for index = 1, 22 do
-				local angle = index * 2 * math.pi / 22
-				local x, z = spot[1] + math.sin(angle) * 33, spot[2] + math.cos(angle) * 33
-				if roads[cellOf(x, z)] > 9 then
-					add(if index % 3 == 0 then "Column" else "Ruin", x, z, angle + math.pi / 2, if index % 3 == 0 then random(1.3, 1.9) else random(1.5, 2.1))
+			for index = 1, 18 do -- стена кусками, между ними обломки колонн
+				local angle = index * 2 * math.pi / 18
+				local x, z = spot[1] + math.sin(angle) * 35, spot[2] + math.cos(angle) * 35
+				if index % 3 == 0 and roads[cellOf(x, z)] > 17 then
+					add("OldWall", x, z, angle, random(0.72, 0.9), 0.5)
+				elseif index % 3 ~= 0 and roads[cellOf(x, z)] > 9 and random(0, 1) < 0.6 then
+					add("Column", x, z, random(0, 6), random(1.3, 1.9))
 				end
 			end
-			ring("Ruin", spot, 17, 3, 0.9, 1.2)
 		elseif spot.look == "giants" then -- два великана, между ними поляна
 			great(spot[1] - 34, spot[2] - 22, 1.4)
 			great(spot[1] + 30, spot[2] - 34, 1.3)
@@ -518,7 +525,8 @@ local function dress(): { any }
 				if kind == "AncientTree" then
 					great(x, z, random(0.85, 1.2))
 				else
-					add(kind, x, z, random(0, 6.28), random(0.85, 1.35) * (if kind == "Crag" then 1.35 elseif kind == "Pillar" then 0.7 else 1), if kind == "Pillar" then 3 elseif kind == "Crag" or kind == "Rocks" then 0.5 else 0.1)
+					local size = SIZES[kind] or { 0.85, 1.35, 0.1 }
+					add(kind, x, z, random(0, 6.28), random(size[1], size[2]), size[3])
 				end
 			end
 		end
@@ -526,25 +534,28 @@ local function dress(): { any }
 	scatter(34, 34, { "AncientTree" }, -118, 150, function(x, z, at)
 		return roads[at] > 16 and rivers[at] > 28 and not inSpot(x, z, 9) and tilt(x, z, 8) < 5.5 and rocky(x, z) < 0.1
 	end)
-	scatter(70, 13, { "Oak", "Pine", "Oak", "Pine", "DeadTree" }, -125, 160, function(x, z, at)
+	scatter(66, 13, { "ValleyTree", "Spruce", "Spruce", "Spruce", "DeadTree" }, -125, 160, function(x, z, at)
 		return roads[at] > 10 and rivers[at] > 22 and not inSpot(x, z, 3) and tilt(x, z, 4) < 3
 	end)
-	scatter(62, 15, { "Oak", "Oak", "Pine" }, 190, 430, function(x, z, at)
+	scatter(56, 16, { "ValleyTree", "ValleyTree", "ValleyTree", "Spruce" }, 190, 430, function(x, z, at)
 		return roads[at] > 11 and rivers[at] > 24 and not inSpot(x, z, 3) and tilt(x, z, 4) < 3 and noise(x / 46, z / 46, 30) > -0.12 -- рощами, между ними луга
 	end)
-	scatter(44, 12, { "Pine", "Pine", "DeadTree" }, -440, -140, function(x, z, at)
+	scatter(40, 12, { "Spruce", "Spruce", "DeadTree" }, -440, -140, function(x, z, at)
 		return roads[at] > 9 and not inSpot(x, z, 2) and tilt(x, z, 4) < 3 and streams[at] > 14
 	end)
-	scatter(34, 16, { "Rocks", "Crag", "Rocks" }, -125, 430, function(x, z, at)
+	scatter(22, 16, { "BoulderLow", "BoulderLow", "Rocks" }, 165, 430, function(x, z, at)
 		return roads[at] > 9 and not inSpot(x, z, 2)
 	end)
-	scatter(26, 11, { "Rocks", "Rocks", "Crag" }, -130, 330, function(x, z, at) -- по берегам реки
+	scatter(24, 16, { "BoulderTall", "BoulderTall", "BoulderLow" }, -125, 165, function(x, z, at)
+		return roads[at] > 9 and not inSpot(x, z, 2)
+	end)
+	scatter(26, 11, { "BoulderLow", "Rocks", "BoulderLow" }, -130, 330, function(x, z, at) -- по берегам реки
 		return rivers[at] > 15 and rivers[at] < 24 and roads[at] > 14 and not onBridge(x, z, 10)
 	end)
 	scatter(18, 9, { "Pillar" }, -445, -138, function(x, z, at)
 		return roads[at] > 16 and not inSpot(x, z, 5) and streams[at] > 20 and tilt(x, z, 5) < 9
 	end)
-	scatter(54, 12, { "Crag", "Crag", "Rocks" }, -450, -135, function(x, z, at)
+	scatter(54, 12, { "BoulderSlate" }, -450, -135, function(x, z, at)
 		return roads[at] > 9 and not inSpot(x, z, 0) and streams[at] > 13
 	end)
 	return props
@@ -552,16 +563,17 @@ end
 
 -- Мелкая зелень: кусты, цветы, папоротники, в скалах сухая трава. Растёт кучками, преградой не бывает.
 local CLUMPS = { -- сколько в кучке, на сколько разбросаны, размер
-	Flowers = { 3, 6, 4.5, 2, 3 },
-	Fern = { 1, 3, 4, 1, 1.9 },
+	Wildflowers = { 3, 6, 4, 1.1, 1.8 },
+	Bracken = { 1, 3, 4, 0.8, 1.5 },
+	GrassTuft = { 2, 4, 3.5, 0.9, 1.7 },
 	Mushrooms = { 2, 4, 3, 0.9, 1.7 },
 	Bush = { 1, 2, 4, 1, 2 },
 	DryGrass = { 2, 5, 5, 1, 1.9 },
 }
 function Isle.flora(): { any }
 	local list, random = {}, randomizer(97)
-	local VALLEY = { "Flowers", "Flowers", "Fern", "Bush" }
-	local FOREST = { "Fern", "Fern", "Fern", "Mushrooms", "Bush", "Flowers" }
+	local VALLEY = { "Wildflowers", "Wildflowers", "GrassTuft", "Bush" }
+	local FOREST = { "Bracken", "Bracken", "Bracken", "Mushrooms", "Bush", "Wildflowers", "GrassTuft" }
 	for _ = 1, 620 do
 		local cx, cz = random(-285, 285), random(-440, 440)
 		local kinds = if rocky(cx, cz) > 0.5 then { "DryGrass" } elseif cz < 165 then FOREST else VALLEY
@@ -614,6 +626,15 @@ function Isle.raise(Land, Layout)
 	if Layout then
 		Layout.solid.AncientTree = { { 13, 30, 12, 1.2, 12, 0.4, true } }
 		Layout.solid.Pillar = { { 10, 30, 10, 0, 14, 0, true } }
+		Layout.solid.ValleyTree = { { 5.4, 14, 5.4, 0.3, 7, 0, true } }
+		Layout.solid.Spruce = { { 3.6, 14, 3.6, 0, 7, 0, true } }
+		Layout.solid.BoulderLow = { { 5.6, 3.2, 5.4, -2, 1.4, 0 }, { 5, 3, 5.2, 2.4, 1.3, 0 } }
+		Layout.solid.BoulderTall = { { 7.2, 8, 5.8, 0, 3.6, 0 } }
+		Layout.solid.BoulderSlate = { { 9, 6.6, 6.2, 0, 3, 0 } }
+		Layout.solid.GoblinTent = { { 11, 8, 13, 0, 4, 0 } }
+		Layout.solid.GoblinFire = { { 6.4, 1.4, 6.4, -0.3, 0.3, 0, true } } -- низкий: звери через него перебегают
+		Layout.solid.Palisade = { { 4.6, 6.4, 2.4, -4.5, 3, 0 }, { 4.6, 6.4, 2.4, 0, 3, 0 }, { 4.6, 6.4, 2.4, 4.5, 3, 0 } }
+		Layout.solid.OldWall = { { 7, 7, 4.6, -12, 3, 0 }, { 7, 10, 4.6, -5, 5, 0 }, { 7, 10, 4.6, 2, 5, 0 }, { 6, 13, 5, 8.5, 6, 0 }, { 6, 13, 5, 13.5, 6, 0 }, { 5, 11, 5, 14, 5, 6 } }
 		Layout.solid.Arch = { { 11, 20, 11, -13.6, 10, 0, true }, { 11, 20, 11, 13.6, 10, 0, true } }
 		Layout.solid.Cliff = {}
 		for index = -1.5, 1.5 do

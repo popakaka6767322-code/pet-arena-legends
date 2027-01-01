@@ -3,6 +3,7 @@
 -- Что сломает зверь такого размера: сперва фонари и палатки, потом деревья, потом камни.
 local SOFT = {
 	Lamp = 4, Tent = 4, Cart = 4, DeadTree = 5, Pine = 6, Oak = 7, Ruin = 8, RuneStone = 8, Rocks = 9, Crag = 10,
+	Palisade = 4, GoblinTent = 5, Spruce = 6, ValleyTree = 7, BoulderLow = 9, BoulderSlate = 10, BoulderTall = 10,
 }
 
 -- Преграды острова кругами: { x, z, r, prop = номер предмета, soft = с какого размера ломается }

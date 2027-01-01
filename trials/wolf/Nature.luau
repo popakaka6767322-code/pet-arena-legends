@@ -1,5 +1,5 @@
--- Живая часть большого острова: мост, водопад, сияние в арках, мелкая зелень вокруг игрока и свет, который плавно меняется
--- от солнечной долины к древнему лесу и закатным скалам. Форма острова и места предметов в Isle.luau.
+-- Живая часть острова охоты и площади: мост, водопад, сияние в арках, мелкая зелень вокруг игрока и свет, который плавно
+-- меняется от солнечной долины к древнему лесу и закатным скалам. Форма земли и места предметов в Isle.luau и Plaza.luau.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -11,6 +11,8 @@ local Scenery = require(script.Parent.Scenery)
 local Stage = require(script.Parent.Stage)
 local Ui = require(script.Parent.Ui)
 local Isle = require(ReplicatedStorage.Isle)
+local Plaza = require(ReplicatedStorage.Plaza)
+local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 
 local Nature = {}
@@ -20,7 +22,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Nature"
 folder.Parent = Workspace
 
--- Три части острова: название, музыка, свет, дымка и то, что летает в воздухе.
+-- Три части острова и площадь: название, музыка, свет, дымка, то, что летает в воздухе, и насколько виден закат.
 local ZONES = {
 	{
 		name = "Светлая долина",
@@ -45,8 +47,26 @@ local ZONES = {
 		light = { ClockTime = 17.62, Brightness = 2.9, Ambient = Color3.fromRGB(122, 96, 126), OutdoorAmbient = Color3.fromRGB(162, 126, 144) },
 		air = { Density = 0.4, Haze = 3.4, Glare = 0.8, Color = Color3.fromRGB(250, 178, 164), Decay = Color3.fromRGB(160, 104, 160) },
 		mote = Color3.fromRGB(255, 160, 80),
+		dusk = 1,
+	},
+	{
+		name = "Площадь",
+		note = "",
+		music = "Square",
+		light = { ClockTime = 16.9, Brightness = 2.7, Ambient = Color3.fromRGB(112, 104, 130), OutdoorAmbient = Color3.fromRGB(146, 134, 152) },
+		air = { Density = 0.3, Haze = 1.8, Glare = 0.5, Color = Color3.fromRGB(240, 208, 200), Decay = Color3.fromRGB(150, 130, 180) },
+		mote = Color3.fromRGB(255, 226, 150),
+		dusk = 0.55,
 	},
 }
+-- Сколько в этом месте от каждой из четырёх.
+local function zonesAt(x: number, z: number): { number }
+	if Plaza.here(z) then
+		return { 0, 0, 0, 1 }
+	end
+	local valley, wood, rock = Isle.zones(x, z)
+	return { valley, wood, rock, 0 }
+end
 
 local function part(size: Vector3, at: CFrame, material: Enum.Material, color: Color3): BasePart
 	return Ui.make("Part", { Size = size, CFrame = at, Material = material, Color = color, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, folder)
@@ -54,50 +74,45 @@ end
 
 -- Мост
 
+local SPAN = { long = 34, deck = 3.2 } -- у модели: длина и высота настила
 local function buildBridge()
 	local bridge = Isle.BRIDGE
 	local base = CFrame.lookAlong(Vector3.new(bridge.x, bridge.y, bridge.z), Vector3.new(bridge.dx, 0, bridge.dz))
-	local random = Random.new(3)
-	local long, wide = bridge.long * 2, bridge.wide * 2
-	local deck = part(Vector3.new(wide, 1, long), base * CFrame.new(0, -0.5, 0), Enum.Material.Wood, Color3.new()) -- по ней ходят, её не видно
+	local long = bridge.long * 2
+	local deck = part(Vector3.new(bridge.wide * 2, 1, long), base * CFrame.new(0, -0.5, 0), Enum.Material.Wood, Color3.new()) -- по ней ходят, её не видно
 	deck.Transparency, deck.CanQuery, deck.CastShadow = 1, true, false
 	Stage.floor(deck)
-	local plank = 2.6
-	for index = 0, long // plank do -- доски разной длины и оттенка, чуть вразнобой
-		local shade = random:NextNumber(0.82, 1.12)
-		part(
-			Vector3.new(wide + random:NextNumber(-0.6, 1.4), 0.7, plank - random:NextNumber(0.08, 0.3)),
-			base * CFrame.new(random:NextNumber(-0.3, 0.3), -0.4 + random:NextNumber(-0.06, 0.05), -long / 2 + index * plank) * CFrame.Angles(random:NextNumber(-0.012, 0.012), random:NextNumber(-0.02, 0.02), random:NextNumber(-0.008, 0.008)),
-			Enum.Material.WoodPlanks,
-			Color3.fromRGB(math.min(255, 142 * shade), 102 * shade, 66 * shade)
-		)
-	end
-	local wood, rope = Color3.fromRGB(96, 68, 46), Color3.fromRGB(186, 156, 104)
-	for _, side in { -1, 1 } do
-		part(Vector3.new(1.3, 1.6, long), base * CFrame.new(side * (wide / 2 - 1.6), -1.5, 0), Enum.Material.Wood, wood)
-		local posts = {}
-		for index = 0, 6 do
-			local along = -long / 2 + 1 + index * (long - 2) / 6
-			local big = index % 6 == 0
-			local lean = CFrame.new(side * (wide / 2 + 0.5), 0, along) * CFrame.Angles(random:NextNumber(-0.05, 0.05), random:NextNumber(0, 1), side * random:NextNumber(-0.03, 0.05))
-			part(Vector3.new(if big then 1.7 else 1, if big then 9 else 12, if big then 1.7 else 1), base * lean * CFrame.new(0, if big then 1 else -1.6, 0), Enum.Material.Wood, wood)
-			local top = base * lean * CFrame.new(0, if big then 4.6 else 3.5, 0)
-			table.insert(posts, top.Position)
+	local random = Random.new(3)
+	local function pier(x: number, along: number, wide: number, thick: number) -- у модели камни под настилом висят: кладка до дна
+		for index = 0, 3 do
+			local size = Vector3.new(wide * random:NextNumber(0.95, 1.12), 2.9, thick * random:NextNumber(0.95, 1.12)) * (1 + index * 0.05)
+			local at = base * CFrame.new(x, 0.35 - SPAN.deck - index * 2.8 - size.Y / 2, along) * CFrame.Angles(0, random:NextNumber(-0.06, 0.06), 0)
+			local shade = random:NextNumber(0.88, 1.1)
+			part(Vector3.new(size.X, size.Y, size.Z), at, Enum.Material.Slate, Color3.fromRGB(122 * shade, 124 * shade, 100 * shade))
 		end
-		for _, low in { 0, 1.7 } do -- провисшие канаты
-			for index = 1, #posts - 1 do
-				local a, b = posts[index] - Vector3.yAxis * low, posts[index + 1] - Vector3.yAxis * low
-				local last = a
-				for step = 1, 4 do
-					local t = step / 4
-					local now = a:Lerp(b, t) - Vector3.yAxis * 2.6 * t * (1 - t)
-					local piece = part(Vector3.new((now - last).Magnitude + 0.1, 0.28, 0.28), CFrame.lookAt((now + last) / 2, now) * CFrame.Angles(0, math.pi / 2, 0), Enum.Material.Fabric, rope);
-					(piece :: any).Shape = Enum.PartType.Cylinder
-					last = now
+	end
+	for _, side in { -1, 1 } do
+		for _, along in { -18.4, -8.6, 8.6, 18.4 } do
+			pier(side * 7.2, along, 2.7, 2.6)
+		end
+	end
+	for x = -7.6, 7.6, 3.8 do
+		pier(x, 0, 3.7, 5.4)
+	end
+	task.spawn(function() -- две одинаковые половины встык
+		for _, side in { -1, 1 } do
+			local at = base * CFrame.new(0, -SPAN.deck, side * long / 4)
+			local half = Creature.still("WoodBridge", at)
+			for _, piece in half:GetDescendants() do
+				if piece:IsA("BasePart") then
+					local from, squeeze = at:ToObjectSpace(piece.CFrame), long / 2 / SPAN.long
+					piece.Size *= Vector3.new(1, 1, squeeze)
+					piece.CFrame = at * CFrame.new(from.X, from.Y, from.Z * squeeze)
 				end
 			end
+			half.Parent = folder
 		end
-	end
+	end)
 end
 
 -- Водопад: изогнутые ленты с бегущей водой, внизу пена и водяная пыль.
@@ -162,13 +177,22 @@ end
 
 -- Сияние в проёме арки. Открытая горит, закрытая тёмная и разгорается, когда её открывают.
 
-local gates = {}
-local curtains: { () -> () } = {} -- завесы ждут, пока нарисуются картинки света
-local function buildGate(index: number, color: Color3)
-	local spot = Isle.ARCHES[index]
-	local base = CFrame.new(spot[1], Isle.ground(spot[1], spot[2]), spot[2]) * CFrame.Angles(0, spot[3], 0)
-	local gate = { open = false, lit = 0, color = color, stones = {} :: { BasePart } }
-	gates[index] = gate
+local curtains: { () -> () }? = {} -- завесы ждут, пока нарисуются картинки света
+-- x, z, turn: где в Layout.props стоит арка. title и note: надпись над ней. У ответа меняют open.
+function Nature.portal(x: number, z: number, turn: number, color: Color3, title: string, note: string)
+	local arch = nil :: any
+	for _, prop in Layout.props do
+		if prop.kind == "Arch" and prop.x == x and prop.z == z then
+			arch = prop
+		end
+	end
+	local base = CFrame.new(x, arch.y, z) * CFrame.Angles(0, turn, 0)
+	local gate = { open = false, lit = 0, color = color, stones = {} :: { BasePart }, base = base }
+	local top = part(Vector3.one, base * CFrame.new(0, 13.5, -11), Enum.Material.Air, color) -- перед проёмом: выше её закроет цель вверху экрана, ближе столбы арки
+	top.Transparency = 1
+	local sign = Ui.make("BillboardGui", { Size = UDim2.fromScale(20, 5), LightInfluence = 0, MaxDistance = 200 }, top)
+	Ui.outline(Ui.text({ Size = UDim2.fromScale(1, 0.6), Text = title, TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.55) }, 100, sign), 2)
+	Ui.outline(Ui.text({ Position = UDim2.fromScale(0, 0.62), Size = UDim2.fromScale(1, 0.34), Text = note }, 60, sign), 1.5)
 	local lamp = Ui.make("PointLight", { Color = color, Range = 34, Brightness = 0 }, part(Vector3.one, base * CFrame.new(0, 10, -3), Enum.Material.Air, color))
 	lamp.Parent.Transparency = 1
 	Glow.each(FOREVER, function()
@@ -179,16 +203,10 @@ local function buildGate(index: number, color: Color3)
 		end
 	end)
 	task.spawn(function() -- камни в столбах арки
-		local model
-		repeat
+		while not Scenery.models[arch] do
 			task.wait(0.2)
-			for _, prop in Layout.props do
-				if prop.kind == "Arch" and prop.x == spot[1] and prop.z == spot[2] then
-					model = Scenery.models[prop]
-				end
-			end
-		until model
-		for _, stone in model:GetChildren() do
+		end
+		for _, stone in Scenery.models[arch]:GetChildren() do
 			if stone.Name == "Glow" then
 				stone:ClearAllChildren()
 				stone.TextureContent = Content.none
@@ -210,23 +228,30 @@ local function buildGate(index: number, color: Color3)
 		end, nil, { segments = 10, long = long, speed = speed, thick = 0.35 })
 	end
 	local white = color:Lerp(Color3.new(1, 1, 1), 0.6)
-	table.insert(curtains, function()
+	local function hang()
 		curtain("whirl", color, 0.3, 17, 0.16, 0.85, 20)
 		curtain("whirl", color:Lerp(Color3.new(), 0.3), 0.8, 16.5, -0.1, 0.8, 28)
 		curtain("stream", white, -0.2, 16, 0.3, 0.3, 16)
 		Glow.quad("dot", white, FOREVER, function(t)
 			return base * CFrame.new(0, 10, -0.5) * CFrame.Angles(math.pi / 2, 0, 0), 19, 21 + math.sin(t * FOREVER * 1.4), 0.3 * gate.lit
 		end)
-	end)
+	end
+	if curtains then
+		table.insert(curtains, hang)
+	else
+		hang()
+	end
 	task.spawn(function()
 		while true do
-			if gate.lit > 0.5 then
+			if gate.lit > 0.5 and Stage.near(base.Position, 260) > 0 then
 				Glow.spray("ember", base * CFrame.new(0, 8, -0.6) * CFrame.Angles(-math.pi / 2, 0, 0), { count = 3, life = { 1.4, 2.6 }, speed = { 2, 5 }, size = { 0.9, 0.5, 0 }, color = white, spread = 30, area = Vector3.new(14, 0.5, 15), pull = Vector3.yAxis * 1.4 })
 			end
 			task.wait(0.25)
 		end
 	end)
+	return gate
 end
+local gates = {}
 -- Какая по счёту арка в Isle.ARCHES и горит ли она.
 function Nature.gate(index: number, open: boolean)
 	gates[index].open = open
@@ -235,12 +260,14 @@ end
 -- Зелень: кусками по 48 стадов, стоит только то, что рядом с камерой. Мелкие предметы вдалеке тоже прячем: телефону они ни к чему.
 
 local PATCH, NEAR, AWAY = 48, 130, 165
-local FAR = { AncientTree = math.huge, Cliff = math.huge, Pillar = math.huge, Arch = math.huge, Column = 420, Oak = 380, Pine = 380, Crag = 380, Ruin = 380 }
+local FAR = { AncientTree = math.huge, Cliff = math.huge, Pillar = math.huge, Arch = math.huge, Column = 420, ValleyTree = 380, Spruce = 380, BoulderSlate = 340, OldWall = 420 }
 local SMALL = 260 -- остальные видно отсюда
 local patches = {}
 local function sortFlora()
 	local found = {}
-	for _, plant in Isle.flora() do
+	local plants = Isle.flora()
+	table.move(Plaza.flora(Layout.props), 1, 1e4, #plants + 1, plants)
+	for _, plant in plants do
 		local i, j = plant.x // PATCH, plant.z // PATCH
 		local key = i * 1000 + j
 		if not found[key] then
@@ -270,7 +297,7 @@ local function grow(patch)
 		end
 	end
 end
-local home = nil :: Instance? -- сюда Scenery ставит предметы
+local homes = {} -- [предмет] = папка, куда его поставила Scenery: у площади и острова они разные
 local function tend(eye: Vector3)
 	for _, patch in patches do
 		local away = math.max(math.abs(patch.x - eye.X), math.abs(patch.z - eye.Z))
@@ -288,10 +315,10 @@ local function tend(eye: Vector3)
 		if model then
 			local away = math.sqrt((prop.x - eye.X) ^ 2 + (prop.z - eye.Z) ^ 2) - (FAR[prop.kind] or SMALL)
 			if away > 20 and model.Parent then
-				home = model.Parent
+				homes[prop] = model.Parent
 				model.Parent = nil
 			elseif away < 0 and not model.Parent then
-				model.Parent = home
+				model.Parent = homes[prop]
 			end
 		end
 	end
@@ -301,11 +328,15 @@ end
 
 local air, motes, cloud
 local current, seen = 0, {}
--- Смесь трёх частей острова по долям.
+-- Смесь частей по долям.
 local function blend(field: string, key: string, parts: { number }): any
 	local first = (ZONES[1] :: any)[field][key]
 	if type(first) == "number" then
-		return parts[1] * first + parts[2] * (ZONES[2] :: any)[field][key] + parts[3] * (ZONES[3] :: any)[field][key]
+		local sum = 0
+		for index, zone in ZONES :: { any } do
+			sum += zone[field][key] * parts[index]
+		end
+		return sum
 	end
 	local r, g, b = 0, 0, 0
 	for index, zone in ZONES :: { any } do
@@ -368,7 +399,7 @@ local function glow(eye: Vector3, share: number)
 end
 
 local function shine(x: number, z: number, say: (string, string) -> ())
-	local parts = { Isle.zones(x, z) }
+	local parts = zonesAt(x, z)
 	for key in ZONES[1].light do
 		(Lighting :: any)[key] = blend("light", key, parts)
 	end
@@ -382,7 +413,7 @@ local function shine(x: number, z: number, say: (string, string) -> ())
 			motes.Color = ColorSequence.new(zone.mote)
 			if not seen[index] then
 				seen[index] = true
-				if index > 1 then -- про долину и так всё ясно: с неё начинают
+				if index == 2 or index == 3 then -- про площадь и долину и так всё ясно
 					say(zone.name, zone.note)
 				end
 			end
@@ -399,10 +430,14 @@ function Nature.step(x: number, z: number, dt: number, say: (string, string) -> 
 	end
 	wait = 0.2
 	shine(x, z, say)
+	local parts, sunset = zonesAt(x, z), 0
+	for index, zone in ZONES :: { any } do
+		sunset += parts[index] * (zone.dusk or 0)
+	end
 	local eye = Workspace.CurrentCamera.CFrame.Position
 	tend(eye)
-	glow(eye, select(3, Isle.zones(x, z)))
-	cloud.CFrame = CFrame.new(x, Isle.height(x, z) + 9, z)
+	glow(eye, sunset)
+	cloud.CFrame = CFrame.new(x, Land.height(x, z) + 9, z)
 end
 
 function Nature.start()
@@ -429,13 +464,18 @@ function Nature.start()
 		end
 		buildFalls()
 		buildRays()
-		for _, hang in curtains do
+		local waiting = curtains :: { () -> () }
+		curtains = nil
+		for _, hang in waiting do
 			hang()
 		end
 	end)
-	for index, color in { Color3.fromRGB(70, 226, 190), Color3.fromRGB(176, 120, 255) } do
-		buildGate(index, color)
+	local function gate(index: number, color: Color3, title: string, note: string)
+		local spot = Isle.ARCHES[index]
+		gates[index] = Nature.portal(spot[1], spot[2], spot[3], color, title, note)
 	end
+	gate(1, Color3.fromRGB(70, 226, 190), "Площадь", "Вернуться с охоты")
+	gate(2, Color3.fromRGB(176, 120, 255), "Следующий остров", "Ещё строится")
 	Nature.gate(1, true)
 end
 
