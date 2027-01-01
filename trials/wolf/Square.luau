@@ -10,6 +10,7 @@ local Glow = require(script.Parent.Glow)
 local Hero = require(script.Parent.Hero)
 local Hunt = require(script.Parent.Hunt)
 local Nature = require(script.Parent.Nature)
+local Paving = require(script.Parent.Paving)
 local Rocks = require(script.Parent.Rocks)
 local Scenery = require(script.Parent.Scenery)
 local Sfx = require(script.Parent.Sfx)
@@ -26,23 +27,10 @@ local middle = CFrame.new(Plaza.X, 0, Plaza.Z)
 local folder = Ui.make("Folder", { Name = "Square" }, Workspace)
 local rocks = Rocks(Layout, Plaza.id)
 
--- Мостовая: камни кольцами, каждый своего оттенка и чуть своей высоты. Ходят по невидимым ровным кругам над ними.
+-- Мостовая
 
-local function stone(size: Vector3, at: CFrame, material: Enum.Material, color: Color3): any
-	return Ui.make("Part", { Size = size, CFrame = at, Material = material, Color = color, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }, folder)
-end
--- Круг с верхом на высоте top.
-local function disk(at: CFrame, top: number, radius: number, material: Enum.Material, color: Color3): any
-	local made = stone(Vector3.new(4, radius * 2, radius * 2), at * CFrame.new(0, top - 2, 0) * CFrame.Angles(0, 0, math.pi / 2), material, color)
-	made.Shape = Enum.PartType.Cylinder
-	return made
-end
--- По этому кругу ходят, его не видно.
-local function walk(at: CFrame, top: number, radius: number)
-	local floor = disk(at, top, radius, Enum.Material.SmoothPlastic, Color3.new())
-	floor.Transparency, floor.CanCollide, floor.CanQuery = 1, true, true
-	Stage.floor(floor)
-end
+local paving = Paving(folder)
+local stone, disk, walk = paving.stone, paving.disk, paving.walk
 
 local PALE, DARK, WARM = Color3.fromRGB(176, 168, 152), Color3.fromRGB(104, 104, 116), Color3.fromRGB(166, 152, 128)
 local RINGS = { -- от какого радиуса до какого, сколько камней, цвет, материал
@@ -56,25 +44,8 @@ local RINGS = { -- от какого радиуса до какого, скол�
 	{ 47.6, 54, 48, WARM, Enum.Material.Limestone },
 }
 local function pave()
-	local random = Random.new(4)
-	local function shade(color: Color3): Color3
-		local times = random:NextNumber(0.84, 1.1)
-		return Color3.new(math.min(1, color.R * times), math.min(1, color.G * times), math.min(1, color.B * times * random:NextNumber(0.96, 1.03)))
-	end
 	disk(middle, FLOOR + 0.12, Plaza.PAVED - 0.5, Enum.Material.Slate, Color3.fromRGB(66, 66, 76))
-	for number, ring in RINGS do
-		local from, to, count = ring[1], ring[2], ring[3]
-		local turn = number * 0.37
-		for index = 1, count do
-			local wide = 2 * to * math.tan(math.pi / count) - 0.22
-			stone(
-				Vector3.new(wide, 1, to - from - 0.2),
-				middle * CFrame.Angles(0, turn + index * 2 * math.pi / count, 0) * CFrame.new(0, FLOOR - 0.12 + random:NextNumber(-0.04, 0.05), (from + to) / 2),
-				ring[5],
-				shade(ring[4])
-			)
-		end
-	end
+	paving.rings(middle, FLOOR, RINGS)
 	for index = 1, 64 do -- бордюр, у порталов разорван
 		local angle = index * 2 * math.pi / 64
 		local open = false
@@ -82,7 +53,7 @@ local function pave()
 			open = open or math.abs((angle - portal.angle + math.pi) % (2 * math.pi) - math.pi) < 0.3
 		end
 		if not open then
-			stone(Vector3.new(5.4, 1.7, 1.9), middle * CFrame.Angles(0, angle, 0) * CFrame.new(0, FLOOR + 0.1 + random:NextNumber(-0.06, 0.06), 55.3), Enum.Material.Slate, shade(Color3.fromRGB(132, 128, 126)))
+			stone(Vector3.new(5.4, 1.7, 1.9), middle * CFrame.Angles(0, angle, 0) * CFrame.new(0, FLOOR + 0.1 + 0.06 * math.sin(index * 7), 55.3), Enum.Material.Slate, paving.shade(Color3.fromRGB(132, 128, 126)))
 		end
 	end
 	-- середина: светлый круг с золотой каймой
@@ -216,7 +187,8 @@ local function bring(species: string, level: number, root: BasePart?, owner: str
 	local pal = { x = from.X, z = from.Z, look = if root then root.CFrame.LookVector else -Vector3.zAxis, speed = 0, hop = nil :: number? } :: any
 	pal.body = Stage.body(species, { name = "", size = sizeOf(species, level), reach = if owner then 60 else 45 })
 	if owner then
-		Ui.outline(Ui.text({ Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 17), Text = owner, TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = Color3.fromRGB(206, 210, 230) }, 14, pal.body.label.Parent))
+		pal.owner = Ui.text({ Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 17), Text = owner, TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = Color3.fromRGB(206, 210, 230) }, 14, pal.body.label.Parent)
+		Ui.outline(pal.owner)
 	end
 	Stage.place(pal.body, pal.x, pal.z, pal.look, 0)
 	return pal
@@ -447,6 +419,8 @@ local function meet(me: Vector3)
 			if guest.pal.level ~= level or guest.pal.rank ~= rank then
 				sign(guest.pal, level, rank)
 			end
+			local wins = player:GetAttribute("Wins") or 0
+			guest.pal.owner.Text = if wins > 0 then `{player.DisplayName}, побед {wins}` else player.DisplayName
 			if guest.strokes ~= player:GetAttribute("Strokes") and Stage.near(guest.pal.body.creature.cframe.Position, 90) > 0 then
 				stroke(guest.pal)
 			end
@@ -496,6 +470,7 @@ end
 -- Порталы
 
 local gates = {}
+Square.signs = {} -- [портал] = строка под его названием
 local enter: (any) -> ()
 local function stepGates(root: BasePart)
 	for _, gate in gates do
@@ -527,6 +502,7 @@ function Square.start(act: (any) -> ())
 		local gate = Nature.portal(portal.x, portal.z, portal.angle, color, portal.title, portal.note)
 		gate.open = portal.open == true
 		gates[index] = { portal = portal, at = gate.base, inside = false }
+		Square.signs[portal.id] = gate.sign
 	end
 	task.spawn(function()
 		local began = os.clock()

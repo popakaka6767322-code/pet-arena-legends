@@ -175,11 +175,14 @@ end
 
 -- Окно: заголовок, строки, кнопки { слово, цвет }. Ждёт нажатия и возвращает номер кнопки.
 Screen.open = false
+Screen.cancel = nil :: (() -> ())? -- закрыть то окно, которое открыто: ask вернёт 0
 function Screen.ask(title: string, lines: { string }, buttons: { { any } }): number
 	Screen.open = true
 	local page = Ui.window(UDim2.new(0.62, 0, 0, 118 + 25 * #lines), Ui.gui, title)
 	local panel = page.Parent :: Frame
 	panel.ZIndex = 9
+	local limit = panel:FindFirstChildOfClass("UISizeConstraint") :: UISizeConstraint
+	limit.MinSize = Vector2.new(#buttons * 190 + 50, 0) -- на узком экране кнопки не вылезают за край
 	for index, line in lines do
 		Ui.text({ Position = UDim2.fromOffset(0, (index - 1) * 25), Size = UDim2.new(1, 0, 0, 22), Text = line }, 16, page)
 	end
@@ -195,9 +198,12 @@ function Screen.ask(title: string, lines: { string }, buttons: { { any } }): num
 			answer:Fire(index)
 		end)
 	end
+	Screen.cancel = function()
+		answer:Fire(0)
+	end
 	local chosen = answer.Event:Wait()
 	panel:Destroy()
-	Screen.open = false
+	Screen.open, Screen.cancel = false, nil
 	return chosen
 end
 
@@ -217,9 +223,9 @@ function Screen.veil(seen: number, seconds: number, color: Color3?)
 	task.wait(seconds)
 end
 
--- Показать цель и таблицу, когда игра началась.
-function Screen.start()
-	goal.Visible = true
+-- Показать цель, когда игра началась. hidden: убрать, её место занято.
+function Screen.start(hidden: boolean?)
+	goal.Visible = not hidden
 end
 
 return Screen

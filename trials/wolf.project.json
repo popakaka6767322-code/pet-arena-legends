@@ -12,6 +12,9 @@
       "Plaza": {
         "$path": "common/Plaza.luau"
       },
+      "Ring": {
+        "$path": "common/Ring.luau"
+      },
       "SkinFunction": {
         "$className": "RemoteFunction"
       },
@@ -20,6 +23,12 @@
       },
       "Pal": {
         "$className": "RemoteEvent"
+      },
+      "Duel": {
+        "$className": "RemoteEvent"
+      },
+      "DuelSnap": {
+        "$className": "UnreliableRemoteEvent"
       }
     },
     "ServerStorage": {
@@ -159,6 +168,9 @@
         },
         "Stall": {
           "$path": "../src/skins/Stall"
+        },
+        "Brazier": {
+          "$path": "../src/skins/Brazier"
         }
       }
     },
@@ -167,6 +179,12 @@
         "$path": "server",
         "World": {
           "$path": "../src/server/World.luau"
+        },
+        "Hunt": {
+          "$path": "wolf/Hunt.luau"
+        },
+        "Bout": {
+          "$path": "common/Bout.luau"
         }
       }
     },
@@ -226,6 +244,9 @@
           },
           "Rocks": {
             "$path": "common/Rocks.luau"
+          },
+          "Bout": {
+            "$path": "common/Bout.luau"
           },
           "Hero": {
             "$path": "common/Hero.luau"

@@ -1,5 +1,6 @@
 -- Живая часть острова охоты и площади: мост, водопад, сияние в арках, мелкая зелень вокруг игрока и свет, который плавно
--- меняется от солнечной долины к древнему лесу и закатным скалам. Форма земли и места предметов в Isle.luau и Plaza.luau.
+-- меняется от солнечной долины к древнему лесу и закатным скалам. Форма земли и места предметов в Isle.luau, Plaza.luau
+-- и Ring.luau.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -12,6 +13,7 @@ local Stage = require(script.Parent.Stage)
 local Ui = require(script.Parent.Ui)
 local Isle = require(ReplicatedStorage.Isle)
 local Plaza = require(ReplicatedStorage.Plaza)
+local Ring = require(ReplicatedStorage.Ring)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 
@@ -22,7 +24,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Nature"
 folder.Parent = Workspace
 
--- Три части острова и площадь: название, музыка, свет, дымка, то, что летает в воздухе, и насколько виден закат.
+-- Три части острова, площадь и арена: название, музыка, свет, дымка, то, что летает в воздухе, и насколько виден закат.
 local ZONES = {
 	{
 		name = "Светлая долина",
@@ -58,14 +60,25 @@ local ZONES = {
 		mote = Color3.fromRGB(255, 226, 150),
 		dusk = 0.55,
 	},
+	{
+		name = "Арена",
+		note = "",
+		music = "FireMountains",
+		light = { ClockTime = 17.72, Brightness = 2.5, Ambient = Color3.fromRGB(112, 84, 122), OutdoorAmbient = Color3.fromRGB(150, 112, 140) },
+		air = { Density = 0.34, Haze = 2.8, Glare = 0.7, Color = Color3.fromRGB(246, 160, 150), Decay = Color3.fromRGB(140, 86, 156) },
+		mote = Color3.fromRGB(255, 140, 60),
+		dusk = 1,
+	},
 }
--- Сколько в этом месте от каждой из четырёх.
+-- Сколько в этом месте от каждой из них.
 local function zonesAt(x: number, z: number): { number }
-	if Plaza.here(z) then
-		return { 0, 0, 0, 1 }
+	if Ring.here(x) then
+		return { 0, 0, 0, 0, 1 }
+	elseif Plaza.here(z) then
+		return { 0, 0, 0, 1, 0 }
 	end
 	local valley, wood, rock = Isle.zones(x, z)
-	return { valley, wood, rock, 0 }
+	return { valley, wood, rock, 0, 0 }
 end
 
 local function part(size: Vector3, at: CFrame, material: Enum.Material, color: Color3): BasePart
@@ -187,12 +200,14 @@ function Nature.portal(x: number, z: number, turn: number, color: Color3, title:
 		end
 	end
 	local base = CFrame.new(x, arch.y, z) * CFrame.Angles(0, turn, 0)
-	local gate = { open = false, lit = 0, color = color, stones = {} :: { BasePart }, base = base }
+	local gate = { open = false, lit = 0, color = color, stones = {} :: { BasePart }, base = base, sign = nil :: TextLabel? }
 	local top = part(Vector3.one, base * CFrame.new(0, 13.5, -11), Enum.Material.Air, color) -- перед проёмом: выше её закроет цель вверху экрана, ближе столбы арки
 	top.Transparency = 1
 	local sign = Ui.make("BillboardGui", { Size = UDim2.fromScale(20, 5), LightInfluence = 0, MaxDistance = 200 }, top)
 	Ui.outline(Ui.text({ Size = UDim2.fromScale(1, 0.6), Text = title, TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.55) }, 100, sign), 2)
-	Ui.outline(Ui.text({ Position = UDim2.fromScale(0, 0.62), Size = UDim2.fromScale(1, 0.34), Text = note }, 60, sign), 1.5)
+	local line = Ui.text({ Position = UDim2.fromScale(0, 0.62), Size = UDim2.fromScale(1, 0.34), Text = note }, 60, sign)
+	Ui.outline(line, 1.5)
+	gate.sign = line
 	local lamp = Ui.make("PointLight", { Color = color, Range = 34, Brightness = 0 }, part(Vector3.one, base * CFrame.new(0, 10, -3), Enum.Material.Air, color))
 	lamp.Parent.Transparency = 1
 	Glow.each(FOREVER, function()

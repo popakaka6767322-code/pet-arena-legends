@@ -17,7 +17,7 @@ local AWAY = 67 -- порталы стоят полукругом на тако�
 -- angle: угол от юга, у среднего портала он равен π
 Plaza.PORTALS = {
 	{ id = "Hunt", angle = math.pi, title = "Охота", note = "Станьте своим питомцем", color = { 70, 226, 190 }, open = true },
-	{ id = "Duel", angle = math.pi + 0.86, title = "Бои питомцев", note = "Игрок против игрока. Скоро", color = { 255, 110, 70 } },
+	{ id = "Duel", angle = math.pi + 0.86, title = "Бои питомцев", note = "Один на один", color = { 255, 110, 70 }, open = true },
 	{ id = "Next", angle = math.pi - 0.86, title = "Новое занятие", note = "Скоро", color = { 176, 120, 255 } },
 }
 for _, portal in Plaza.PORTALS :: { any } do

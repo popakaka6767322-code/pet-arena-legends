@@ -17,10 +17,12 @@ local World = require(script.World)
 local found = ReplicatedStorage:FindFirstChild("Isle") -- большой остров и площадь: есть только в пробе «Лавовый волк»
 local isle = found and require(found) :: any
 local plaza = found and require(ReplicatedStorage.Plaza) :: any
+local ring = found and require(ReplicatedStorage.Ring) :: any
 if isle then
 	local Layout = require(ReplicatedStorage.Shared.Layout)
 	isle.raise(Land, Layout)
 	plaza.raise(Land, Layout)
+	ring.raise(Land, Layout)
 end
 
 ReplicatedStorage.SkinFunction.OnServerInvoke = function(_, name)
@@ -80,7 +82,8 @@ local function wake(player: Player)
 end
 
 if Workspace:GetAttribute("Beast") then
-	World.land(plaza.id) -- сначала площадь: игрок уже ждёт
+	World.land(ring.id) -- арена маленькая и строится первой: море вокруг неё залило бы край площади
+	World.land(plaza.id)
 	World.obstacles(plaza.id)
 	local at = Land.islands[plaza.id]
 	local x, z = at.x + at.arrival[1], at.z + at.arrival[2]
@@ -94,8 +97,11 @@ if Workspace:GetAttribute("Beast") then
 		start.Duration = 0
 		start.Parent = Workspace
 	end
-	-- игрок вошёл в портал охоты (true) или вернулся с неё (false)
+	local Duels = require(script.Duels) :: any
+	Duels.start()
+	-- игрок вошёл в портал охоты или боёв (true) или вернулся оттуда (false)
 	ReplicatedStorage.Transform.OnServerEvent:Connect(function(player, beast)
+		Duels.cancel(player)
 		local character = player.Character
 		if character and (beast == true) ~= (character:GetAttribute("Beast") == true) then
 			(if beast == true then stand else wake)(player)
