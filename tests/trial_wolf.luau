@@ -175,6 +175,57 @@ local function checkNet()
 	print("Сетка в порядке: здорового и вепря не держит, ослабленного ловит, в пойманного превращаемся")
 end
 
+-- Короткое нажатие посреди любого приёма должно сработать, как только приём закончится.
+local function checkPress()
+	local lost, all = {}, 0
+	for hero in Hunt.heroes do
+		for _, busy in { "bite", "heavy", "first", "second", "best" } do
+			for _, press in { "heavy", "first", "second", "best" } do
+				for share = 1, 9, 4 do
+					if busy == press then
+						continue
+					end
+					local world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR, hero)
+					local you = world.you
+					you.level, you.rage, you.hp = 7, 1, you.max
+					for index = #world.beasts, 1, -1 do -- никто не мешает
+						if world.beasts[index] ~= you then
+							table.remove(world.beasts, index)
+						end
+					end
+					local started, count, long, at = nil, 0, 0, 0
+					for step = 1, 4 / DT do
+						local input = { mx = 0, mz = 0, ax = 0, az = -1 } :: any
+						input[busy] = step == 1
+						input[press] = started ~= nil and step == at
+						for _, event in Hunt.step(world, DT, input) do
+							if event.kind == "skill" and event.use == busy and not started then
+								started, long, you.rage = step, event.skill.long, 1
+								at = step + math.max(1, math.floor(long * share / 10 / DT))
+							elseif event.kind == "skill" and event.use == press then
+								count += 1
+								assert(step <= started + long / DT + 3, `{hero}: {press} посреди {busy} сработал слишком поздно`)
+							end
+						end
+					end
+					assert(started, `{hero}: {busy} не начался`)
+					assert(count <= 1, `{hero}: одно нажатие {press} сработало {count} раза`)
+					all += 1
+					if count == 0 then
+						lost[`{busy} → {press}`] = (lost[`{busy} → {press}`] or 0) + 1
+					end
+				end
+			end
+		end
+	end
+	local list = {}
+	for name, count in lost do
+		table.insert(list, `{name} {count}`)
+	end
+	assert(#list == 0, `нажатия пропали, всего проверено {all}: {table.concat(list, ", ")}`)
+	print(`Нажатия в порядке: {all} раз нажали посреди другого приёма, ни одно не пропало`)
+end
+
 local function play(hero: string, skill: number)
 	local world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR, hero)
 	local think = brain(world, skill)
@@ -235,6 +286,7 @@ local function clock(seconds: number?): string
 end
 
 checkNet()
+checkPress()
 for _, hero in HEROES do
 	local won, times, caught, name = 0, {}, 0, Hunt.heroes[hero].name
 	local last = if args[2] or table.find(Hunt.order, hero) then TO else FROM

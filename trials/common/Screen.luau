@@ -168,9 +168,9 @@ function Screen.keys(keys)
 	end)
 end
 
--- Нажато сейчас или только что: чуть раннее нажатие не пропадает. early: сколько секунд игры его помним.
-function Screen.wants(name: string, hold: boolean?, early: number?): boolean
-	return (hold and Screen.held[name]) or Stage.clock() - (Screen.pressed[name] or -9) < (early or 0.2)
+-- Нажато сейчас или только что: чуть раннее нажатие не пропадает.
+function Screen.wants(name: string, hold: boolean?): boolean
+	return (hold and Screen.held[name]) or Stage.clock() - (Screen.pressed[name] or -9) < 0.2
 end
 
 -- Окно: заголовок, строки, кнопки { слово, цвет }. Ждёт нажатия и возвращает номер кнопки.

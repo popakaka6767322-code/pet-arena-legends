@@ -302,10 +302,6 @@ local function wish(): Vector3
 end
 
 local function read()
-	local early = 0 -- приём, нажатый посреди обычного удара, ждёт его конца
-	for _, skill in Hunt.heroes[world.you.species].bite do
-		early = math.max(early, skill.long + 0.05)
-	end
 	local want = wish()
 	local right, ahead = Vector3.new(math.cos(yaw), 0, -math.sin(yaw)), Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
 	local go = right * want.X - ahead * want.Z
@@ -320,12 +316,12 @@ local function read()
 		az = aim.Z,
 		auto = touch,
 		bite = Screen.wants("bite", true),
-		heavy = Screen.wants("heavy", false, early),
+		heavy = Screen.wants("heavy"),
 		dash = Screen.wants("dash"),
 		jump = Screen.wants("jump"),
-		first = Screen.wants("first", false, early),
-		second = Screen.wants("second", false, early),
-		best = Screen.wants("best", false, early),
+		first = Screen.wants("first"),
+		second = Screen.wants("second"),
+		best = Screen.wants("best"),
 		net = Screen.wants("net"),
 	}
 end

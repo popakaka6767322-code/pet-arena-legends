@@ -356,6 +356,7 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		name = "Вы",
 		tough = Hunt.heroes[hero].health,
 		cools = { bite = 0, heavy = 0, dash = 0, jump = 0, first = 0, second = 0, best = 0, net = 0 },
+		keys = {}, -- что нажато сейчас, next: какой приём ждёт своей очереди
 		combo = 0,
 		chain = 0,
 		fury = 0,
@@ -381,6 +382,7 @@ function Hunt.swap(world, hero: string)
 	you.max = Hunt.health(you.level) * you.tough
 	you.hp = you.max * share
 	you.act, you.hop, you.y, you.guard, you.combo, you.chain = nil, nil, 0, 0, 0, 0
+	you.next, you.flee = nil, nil
 	for name in you.cools do
 		you.cools[name] = if name == "net" then you.cools.net else 0 -- сетка у всех одна
 	end
@@ -444,6 +446,7 @@ local function die(world, beast, by)
 		after(world, 3, function()
 			beast.x, beast.z = spot(world, beast.x, beast.z, 70, 130)
 			beast.dead, beast.safe, beast.stun, beast.act, beast.burn, beast.hop = false, 2.5, 0, nil, nil, nil
+				beast.next, beast.flee = nil, nil
 			beast.y, beast.kx, beast.kz, beast.vx, beast.vz = 0, 0, 0, 0, 0
 			beast.max = Hunt.health(beast.level) * beast.tough
 			beast.hp = beast.max
@@ -777,6 +780,7 @@ local function stepNet(world, dt: number)
 end
 
 local ORDER = { "best", "second", "first", "heavy", "bite" } -- что важнее, если нажато сразу несколько
+local SOON = 0.5 -- приём, которому осталось перезаряжаться не дольше, тоже дождётся
 local function stepYou(world, you, input, dt: number): (number, number, number)
 	local hero, size, cools = Hunt.heroes[you.species], sizeOf(you), you.cools
 	for name, left in cools do
@@ -788,6 +792,12 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 	local mx, mz, much = flat(input.mx, input.mz)
 	much = math.min(much, 1)
 	local act = you.act
+	for _, name in ORDER do -- нажатое посреди другого приёма ждёт его конца; помним только последнее
+		if name ~= "bite" and input[name] and not you.keys[name] then
+			you.next = name
+		end
+		you.keys[name] = input[name]
+	end
 
 	local hop = you.hop
 	if hop then
@@ -811,7 +821,10 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 		throw(world, input)
 	end
 
-	if input.dash and cools.dash <= 0 and not (act and act.name == "leap") then -- рывок прерывает всё, кроме прыжка на цель
+	local leaping = act and act.name == "leap"
+	local dash = input.dash or you.flee
+	you.flee = leaping and dash -- рывок прерывает всё, кроме прыжка на цель: там ждёт приземления
+	if dash and cools.dash <= 0 and not leaping then
 		local dx, dz = if much > 0 then mx else you.fx, if much > 0 then mz else you.fz
 		act = { name = "dash", time = 0, long = 0.24, dx = dx, dz = dz, speed = of(hero.dash.far, size) / 0.24, met = {} } :: any
 		you.act, cools.dash = act, hero.dash.cool
@@ -823,7 +836,7 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 		say(world, "dash", { beast = you })
 	elseif not act then
 		for _, name in ORDER do
-			if input[name] and cools[name] <= 0 and you.level >= (Hunt.UNLOCK[name] or 1) and (name ~= "best" or you.rage >= 1) then
+			if (input[name] or you.next == name) and cools[name] <= 0 and you.level >= (Hunt.UNLOCK[name] or 1) and (name ~= "best" or you.rage >= 1) then
 				local skill = hero[name]
 				if name == "bite" then
 					you.combo = if you.chain > 0 then you.combo % #skill + 1 else 1
@@ -834,8 +847,15 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 				end
 				begin(world, name, skill, input, much > 0)
 				act = you.act
+				if you.next == name then
+					you.next = nil
+				end
 				break
 			end
+		end
+		local next = you.next
+		if next and (cools[next] > SOON or you.level < (Hunt.UNLOCK[next] or 1) or (next == "best" and you.rage < 1)) then
+			you.next = nil
 		end
 	end
 
