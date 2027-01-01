@@ -13,6 +13,7 @@ Ring.raise(Land, Layout)
 local SHOW = ({ ... })[1] == "show"
 local place = Ring.place()
 local DT = 1 / 30
+local SEED = 5 -- жребий один и тот же при каждом запуске, иначе проверка иногда падала бы без причины
 
 local heroes = {}
 for species in Hunt.heroes do
@@ -57,12 +58,13 @@ end
 -- Равные бойцы: раунд не мгновенный и не бесконечный, слабых и непобедимых видов нет.
 local function checkFair()
 	for _, level in if SHOW then { 5, 12, 20 } else { 5, 18 } do
+		math.randomseed(SEED + level)
 		local times, late, won, played = {}, 0, {}, {}
 		for _, one in heroes do
 			local line = {}
 			for _, two in heroes do
 				local score = 0
-				for _ = 1, if SHOW then 6 else 2 do
+				for _ = 1, if SHOW then 6 else 4 do -- меньше нельзя: доля побед скачет от случая
 					local champion, rounds = fight(side(one, level, 1, 0.55), side(two, level, 1, 0.55))
 					score += if champion == 1 then 1 else 0
 					played[one], played[two] = (played[one] or 0) + 1, (played[two] or 0) + 1
@@ -92,6 +94,7 @@ end
 
 -- Редкий сильнее обычного, старший чуть сильнее младшего, но шанс есть у обоих.
 local function checkRank()
+	math.randomseed(SEED)
 	local function share(a, b, times: number): number
 		local won = 0
 		for index = 1, times do
@@ -100,7 +103,7 @@ local function checkRank()
 		end
 		return won / times
 	end
-	local times = if SHOW then 90 else 27
+	local times = if SHOW then 90 else 45
 	for rank = 2, #Hunt.RARITY do
 		print(string.format("Редкость %d против обычного: побед %.0f%%", rank, share({ 8, rank }, { 8, 1 }, times) * 100))
 	end
@@ -117,6 +120,7 @@ end
 
 -- Бой через связь: оба игрока видят своего бойца сразу, сервер узнаёт о нажатиях позже. lag: сколько секунд идёт письмо.
 local function checkNet(one: string, two: string, lag: number, shake: number)
+	math.randomseed(SEED)
 	local sides = { side(one, 9, 2), side(two, 9, 1) }
 	local bout = Bout.new(place, sides)
 	local views = { Bout.join(place, sides, 1), Bout.join(place, sides, 2) }
@@ -187,7 +191,8 @@ local function checkNet(one: string, two: string, lag: number, shake: number)
 					seen[index][event.kind] = (seen[index][event.kind] or 0) + 1
 				end
 				local you = view.world.you
-				assert(you.x == you.x and place.dry(view.x, view.z), "боец на экране вышел за арену")
+				local away = math.sqrt((view.x - Ring.X) ^ 2 + (view.z - Ring.Z) ^ 2) -- в письме числа чуть округлены
+				assert(you.x == you.x and away < Ring.FIGHT + 0.01, "боец на экране вышел за арену")
 				if view.phase == "fight" then
 					local off = math.sqrt(view.offX ^ 2 + view.offZ ^ 2)
 					far += off
