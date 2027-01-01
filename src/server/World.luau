@@ -131,7 +131,7 @@ end
 -- only: преграды одного острова, так делают пробы из trials/
 function World.obstacles(only: string?)
 	for _, prop in Layout.props do
-		if (only and prop.island ~= only) or not Layout.stands(prop, Workspace:GetAttribute("Event")) then
+		if prop.own or (only and prop.island ~= only) or not Layout.stands(prop, Workspace:GetAttribute("Event")) then
 			continue
 		end
 		local base = CFrame.new(prop.x, prop.y, prop.z) * CFrame.Angles(0, prop.yaw, 0)

@@ -10,7 +10,8 @@ Plaza.FLOOR = 6 -- высота мостовой
 Plaza.PAVED = 57 -- радиус мостовой
 Plaza.STEP = 1.1 -- на столько портал выше мостовой
 Plaza.ARRIVAL = { 0, 44 } -- где появляется игрок, от середины площади
-Plaza.SEATS = { { 0, 9 }, { -17, 15 }, { 17, 15 } } -- постаменты с питомцами
+Plaza.STARTS = { -8, -4, 0, 4, 8 } -- и на сколько правее или левее: чтобы игроки не падали друг на друга
+Plaza.SEATS = { { 0, 9 }, { -17, 15 }, { 17, 15 } } -- постаменты с питомцами: стоят, пока игрок не выбрал первого
 
 local AWAY = 67 -- порталы стоят полукругом на таком расстоянии
 -- angle: угол от юга, у среднего портала он равен π
@@ -84,7 +85,7 @@ local function dress(): { any }
 		end
 	end
 	for _, seat in Plaza.SEATS do
-		early(add("Altar", math.atan2(seat[1], seat[2]), math.sqrt(seat[1] ^ 2 + seat[2] ^ 2)))
+		early(add("Altar", math.atan2(seat[1], seat[2]), math.sqrt(seat[1] ^ 2 + seat[2] ^ 2))).own = true -- у каждого игрока свои: преграды ставит Square.luau
 	end
 	for _, side in { -1, 1 } do
 		early(add("Fountain", side * 1.62, 44, 1.15))

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local Data = require(ReplicatedStorage.Shared.Data)
 local Land = require(ReplicatedStorage.Shared.Land)
 local id = Workspace:GetAttribute("Island")
 local raid = script:FindFirstChild("Raid") -- есть только в пробе «Логово»
@@ -83,19 +84,36 @@ if Workspace:GetAttribute("Beast") then
 	World.obstacles(plaza.id)
 	local at = Land.islands[plaza.id]
 	local x, z = at.x + at.arrival[1], at.z + at.arrival[2]
-	local start = Instance.new("SpawnLocation")
-	start.Size = Vector3.new(8, 1, 6)
-	start.CFrame = CFrame.new(x, Land.height(x, z) - 0.6, z)
-	start.Transparency = 1
-	start.Anchored = true
-	start.Neutral = true
-	start.Duration = 0
-	start.Parent = Workspace
+	for _, side in plaza.STARTS do
+		local start = Instance.new("SpawnLocation")
+		start.Size = Vector3.new(4, 1, 4)
+		start.CFrame = CFrame.new(x + side, Land.height(x + side, z) - 0.6, z)
+		start.Transparency = 1
+		start.Anchored = true
+		start.Neutral = true
+		start.Duration = 0
+		start.Parent = Workspace
+	end
 	-- игрок вошёл в портал охоты (true) или вернулся с неё (false)
 	ReplicatedStorage.Transform.OnServerEvent:Connect(function(player, beast)
 		local character = player.Character
 		if character and (beast == true) ~= (character:GetAttribute("Beast") == true) then
 			(if beast == true then stand else wake)(player)
+		end
+	end)
+	-- Кто ходит за игроком: это видят все на площади. Без аргументов: игрок погладил питомца.
+	-- Уровень и редкость в пробе считает сам клиент, сервер проверяет только, что такие бывают.
+	local stroked = setmetatable({}, { __mode = "k" }) :: { [Player]: number }
+	ReplicatedStorage.Pal.OnServerEvent:Connect(function(player, species, level, rank)
+		if species == nil then
+			if player:GetAttribute("Pal") and os.clock() - (stroked[player] or 0) > 0.8 then
+				stroked[player] = os.clock()
+				player:SetAttribute("Strokes", (player:GetAttribute("Strokes") or 0) + 1)
+			end
+		elseif type(species) == "string" and Data.species[species] and type(level) == "number" and level >= 1 and level < 1000 and level % 1 == 0 and type(rank) == "number" and Data.rarities[rank] then
+			player:SetAttribute("PalLevel", level)
+			player:SetAttribute("PalRank", rank)
+			player:SetAttribute("Pal", species)
 		end
 	end)
 	Players.PlayerAdded:Connect(wake)

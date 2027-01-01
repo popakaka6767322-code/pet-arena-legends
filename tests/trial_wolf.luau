@@ -311,8 +311,10 @@ local function checkPlaza()
 		end
 		return math.max(math.abs(x), math.abs(z)) < HALF and Land.height(Plaza.X + x, Plaza.Z + z) > 2
 	end
+	for _, side in Plaza.STARTS do
+		assert(free(Plaza.ARRIVAL[1] + side, Plaza.ARRIVAL[2]), "игрок появляется внутри предмета")
+	end
 	local x, z = Plaza.ARRIVAL[1] // STEP * STEP, Plaza.ARRIVAL[2] // STEP * STEP
-	assert(free(x, z), "игрок появляется внутри предмета")
 	local reached, queue, first = { [key(x, z)] = true }, { { x, z } }, 1
 	while first <= #queue do
 		for _, way in { { STEP, 0 }, { -STEP, 0 }, { 0, STEP }, { 0, -STEP } } do

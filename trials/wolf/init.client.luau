@@ -520,21 +520,7 @@ end
 
 -- Спутник идёт рядом, остальные пойманные стоят на постаментах, сколько поместится.
 local function gather()
-	local rest = {}
-	for _, hero in world.pack do
-		if hero ~= world.you.species and #rest < #Plaza.SEATS then
-			table.insert(rest, { hero, if world.grown[hero] then world.grown[hero][1] else 1 })
-		end
-	end
-	Square.follow(world.you.species, world.you.level)
-	Square.seat(rest, "Взять с собой", function(hero)
-		if Hunt.tired(world, hero) > 0 then
-			Screen.say(`{Hunt.heroes[hero].name} отдыхает`, `Ещё {clock(math.ceil(Hunt.tired(world, hero)))}`)
-			return
-		end
-		Hunt.swap(world, hero)
-		gather()
-	end)
+	Square.follow(world.you.species, world.you.level, world.ranks[world.you.species] or 1)
 end
 
 -- Знакомство с одним из трёх стартовых.
@@ -550,6 +536,7 @@ local function meet(hero: string)
 		chosen = true
 		world = Hunt.new(place, hero)
 		gather()
+		Square.clear()
 		Sfx.tune(true)
 		Screen.say(`{info.name} теперь с вами`, if touch then "Он ходит за вами. Портал охоты впереди" else "Он ходит за вами. Погладить: F. Портал охоты впереди")
 		swap.Visible = true
@@ -565,6 +552,7 @@ local function renew()
 		local left = Hunt.tired(old, hero)
 		world.tired[hero] = if left > 0 then left else nil
 	end
+	Square.tell(world.you.species, world.you.level, world.ranks[world.you.species] or 1) -- раньше человечка, чтобы другие не увидели прежнего питомца
 end
 
 local greeted = false -- как играть, рассказываем только в первый раз
@@ -579,7 +567,7 @@ local function travel(out: boolean)
 	Screen.veil(1, 0.45, VEIL)
 	renew()
 	if out then
-		Square.follow(nil, 1)
+		Square.leave()
 	else
 		Show.clear()
 	end
@@ -600,6 +588,7 @@ local function travel(out: boolean)
 		camera.CFrame = CFrame.lookAt((at * CFrame.new(0, 5, 14)).Position, at.Position + Vector3.yAxis * 2) -- из-за спины
 		camera.CameraType = Enum.CameraType.Custom
 		camera.CameraSubject = (player.Character :: Model):FindFirstChildOfClass("Humanoid")
+		Square.back()
 		gather()
 	end
 	Screen.goal(goal())
@@ -831,11 +820,7 @@ end)
 Nature.start()
 Prompts.start()
 Square.start(enter)
-local starters = {}
-for index, hero in Hunt.order do
-	starters[index] = { hero, 1 }
-end
-Square.seat(starters, "Познакомиться", function(hero)
+Square.seat(Hunt.order, function(hero)
 	task.spawn(meet, hero)
 end)
 RunService:BindToRenderStep("Hunt", Enum.RenderPriority.Camera.Value - 1, frame)

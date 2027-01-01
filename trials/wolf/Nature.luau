@@ -198,6 +198,7 @@ function Nature.portal(x: number, z: number, turn: number, color: Color3, title:
 	Glow.each(FOREVER, function()
 		gate.lit += math.clamp((if gate.open then 1 else 0) - gate.lit, -1 / 60, 1 / 90)
 		lamp.Brightness = gate.lit
+		sign.Enabled = (Workspace.CurrentCamera.CFrame.Position - top.Position).Magnitude > 20 -- вплотную надпись закрыла бы полэкрана
 		for _, stone in gate.stones do
 			stone.Color = Color3.fromRGB(58, 60, 72):Lerp(color, gate.lit)
 		end

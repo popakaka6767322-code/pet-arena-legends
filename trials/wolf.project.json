@@ -17,6 +17,9 @@
       },
       "Transform": {
         "$className": "RemoteEvent"
+      },
+      "Pal": {
+        "$className": "RemoteEvent"
       }
     },
     "ServerStorage": {

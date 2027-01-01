@@ -1,14 +1,17 @@
--- Площадь на экране игрока: мостовая, питомцы на постаментах, спутник, который ходит следом, и порталы к занятиям.
+-- Площадь на экране игрока: мостовая, выбор первого питомца, спутники всех игроков и порталы к занятиям.
 -- Форма земли и места в trials/common/Plaza.luau, ход игры в init.client.luau.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Catch = require(script.Parent.Catch)
 local Effects = require(script.Parent.Effects)
 local Glow = require(script.Parent.Glow)
 local Hero = require(script.Parent.Hero)
 local Hunt = require(script.Parent.Hunt)
 local Nature = require(script.Parent.Nature)
 local Rocks = require(script.Parent.Rocks)
+local Scenery = require(script.Parent.Scenery)
 local Sfx = require(script.Parent.Sfx)
 local Stage = require(script.Parent.Stage)
 local Ui = require(script.Parent.Ui)
@@ -97,18 +100,22 @@ local function pave()
 	end
 end
 
--- Питомцы на постаментах
+-- Выбор первого питомца. Постаменты у каждого игрока свои: выбрал, и они уходят под мостовую.
 
 local ALTAR = 1.55 -- верх постамента над мостовой
 local seats = {} :: { any }
-for index, spot in Plaza.SEATS do
-	seats[index] = { x = Plaza.X + spot[1], z = Plaza.Z + spot[2], look = Vector3.zAxis }
+for _, prop in Layout.props do
+	if prop.island == Plaza.id and prop.kind == "Altar" then
+		local solid = disk(CFrame.new(prop.x, 0, prop.z), FLOOR + 1.35, 4.6, Enum.Material.SmoothPlastic, Color3.new())
+		solid.Transparency, solid.CanCollide = 1, true
+		table.insert(seats, { x = prop.x, z = prop.z, prop = prop, solid = solid, look = Vector3.zAxis })
+	end
 end
 local PINK, GOLD = Color3.fromRGB(255, 150, 180), Ui.gold
 
 local function sizeOf(species: string, level: number): number
 	local first = Hunt.size(1)
-	return (first + (Hunt.size(level) - first) * 0.4) * Hunt.kinds[species].body -- на площади питомцы растут меньше, чтобы не закрывать вид
+	return (first + (Hunt.size(math.min(level, 40)) - first) * 0.4) * Hunt.kinds[species].body -- на площади питомцы растут меньше, чтобы не закрывать вид
 end
 local function familyOf(species: string): string
 	return Data.species[species].family
@@ -131,33 +138,56 @@ local function vanish(body)
 	Stage.remove(body)
 end
 
--- Кто стоит на постаментах: list из { вид, уровень }. word: что с ним можно сделать, act(вид) зовут по нажатию.
-function Square.seat(list: { { any } }, word: string, act: (string) -> ())
+-- Ставит на постаменты питомцев из list. act(вид) зовут, когда игрок подошёл и нажал.
+function Square.seat(list: { string }, act: (string) -> ())
+	for index, species in list do
+		local seat = seats[index]
+		seat.body = Stage.body(species, { name = Hunt.heroes[species].name, size = sizeOf(species, 1), reach = 70 })
+		seat.body.label.TextColor3 = GOLD
+		seat.point = stone(Vector3.one, CFrame.new(seat.x, FLOOR + 5, seat.z), Enum.Material.Air, Color3.new())
+		seat.point.Transparency = 1
+		seat.prompt = prompt(seat.point, Enum.KeyCode.E, Enum.KeyCode.ButtonX, 13, "Познакомиться", Hunt.heroes[species].name, function()
+			act(species)
+		end)
+	end
+end
+
+local function sink(seat)
+	seat.gone = true
+	seat.solid:Destroy()
+	while not Scenery.models[seat.prop] do -- предметы площади ещё собираются
+		task.wait(0.2)
+	end
+	local model = Scenery.models[seat.prop]
+	local from = model:GetPivot()
+	Glow.spray("smoke", CFrame.new(seat.x, FLOOR + 0.8, seat.z), { count = 16, life = { 0.7, 1.4 }, speed = { 3, 7 }, size = { 1.6, 2.8, 3.6 }, seen = { 0, 0.4, 0 }, color = Color3.fromRGB(190, 180, 164), spread = 80, area = Vector3.new(9, 0.3, 9) })
+	Glow.each(1.1, function(t)
+		model:PivotTo(from * CFrame.new(0, -5 * t * t, 0))
+	end, nil, function()
+		Scenery.models[seat.prop] = nil
+		model:Destroy()
+	end)
+end
+
+-- Выбор сделан: остальные питомцы пропадают, середина площади освобождается.
+function Square.clear()
 	for index, seat in seats do
-		local want = list[index]
-		if seat.body and (not want or want[1] ~= seat.body.species) then
-			vanish(seat.body)
-			seat.body = nil
-		end
-		if seat.point then
-			seat.point:Destroy()
-			seat.point = nil
-		end
-		if want then
-			local species, level = want[1], want[2]
-			seat.body = seat.body or Stage.body(species, { name = "", size = sizeOf(species, level), reach = 70 })
-			seat.body.size = sizeOf(species, level)
-			seat.body.label.Text, seat.body.label.TextColor3 = Hunt.heroes[species].name, GOLD
-			seat.point = stone(Vector3.one, CFrame.new(seat.x, FLOOR + 5, seat.z), Enum.Material.Air, Color3.new())
-			seat.point.Transparency = 1
-			prompt(seat.point, Enum.KeyCode.E, Enum.KeyCode.ButtonX, 13, word, `{Hunt.heroes[species].name}, ур. {level}`, function()
-				act(species)
+		if seat.prompt then
+			seat.prompt:Destroy()
+			seat.prompt = nil
+			task.delay(0.5 + 0.2 * index, function()
+				seat.point:Destroy()
+				if seat.body then
+					vanish(seat.body)
+					seat.body = nil
+				end
+				sink(seat)
 			end)
 		end
 	end
 end
 
--- Сияние над занятым постаментом цвета стихии.
+-- Сияние под питомцем на постаменте цвета стихии.
 local function shine(seat)
 	Glow.quad("dot", Color3.new(1, 1, 1), 1e7, function(t)
 		if seat.body then
@@ -166,8 +196,8 @@ local function shine(seat)
 		return nil, 0, 0, 0
 	end)
 	task.spawn(function()
-		while true do
-			if seat.body and Stage.near(Vector3.new(seat.x, FLOOR, seat.z), 120) > 0 then
+		while seat.body do
+			if Stage.near(Vector3.new(seat.x, FLOOR, seat.z), 120) > 0 then
 				Glow.spray("ember", CFrame.new(seat.x, FLOOR + 2, seat.z), { count = 2, life = { 1.2, 2.2 }, speed = { 2, 5 }, size = { 0.5, 0.35, 0 }, color = Stage.family(seat.body.species).light, spread = 12, area = Vector3.new(7, 0.3, 7), pull = Vector3.yAxis * 1.2 })
 			end
 			task.wait(0.3)
@@ -175,60 +205,87 @@ local function shine(seat)
 	end)
 end
 
--- Спутник
+-- Спутники: свой и чужие
 
-local pal = nil :: any
-local hopped = 0.55 -- столько секунд он спрыгивает с постамента
+local mine = nil :: any -- спутник этого игрока
+local HOP = 0.55 -- столько секунд он спрыгивает с постамента
 
-local function stroke()
-	if not pal or os.clock() < pal.body.busy then
-		return
+-- Питомец появляется рядом с человечком. owner: имя хозяина над чужим питомцем.
+local function bring(species: string, level: number, root: BasePart?, owner: string?): any
+	local from = if root then root.CFrame * CFrame.new(4, 0, 5) else middle * CFrame.new(0, 0, Plaza.ARRIVAL[2])
+	local pal = { x = from.X, z = from.Z, look = if root then root.CFrame.LookVector else -Vector3.zAxis, speed = 0, hop = nil :: number? } :: any
+	pal.body = Stage.body(species, { name = "", size = sizeOf(species, level), reach = if owner then 60 else 45 })
+	if owner then
+		Ui.outline(Ui.text({ Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 17), Text = owner, TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = Color3.fromRGB(206, 210, 230) }, 14, pal.body.label.Parent))
 	end
+	Stage.place(pal.body, pal.x, pal.z, pal.look, 0)
+	return pal
+end
+-- Рост и подпись: имя цвета редкости и уровень.
+local function sign(pal, level: number, rank: number)
+	pal.level, pal.rank = level, rank
+	pal.body.size = sizeOf(pal.body.species, level)
+	pal.body.label.Text, pal.body.label.TextColor3 = `{Hunt.heroes[pal.body.species].name}  {level}`, Catch.color(rank)
+	pal.body.label.Parent.AlwaysOnTop = false -- в толпе имена не просвечивают сквозь дома и арки
+	if pal.prompt then
+		pal.prompt.MaxActivationDistance = 6 + 5.5 * pal.body.size -- точка над головой: у большого она дальше
+	end
+end
+
+local function stroke(pal)
 	local creature = pal.body.creature
 	Stage.act(pal.body, "Buff", 0.15, 1.15, 1.1)
-	Sfx.play("heal", 1.2)
 	for index = 0, 2 do
 		task.delay(index * 0.22, function()
-			if pal and pal.body.creature == creature then
+			if not pal.body.gone then
 				Effects.float(creature, "♥", PINK, index == 1)
 			end
 		end)
 	end
 end
 
--- Кто идёт за игроком. Стоял на постаменте: спрыгивает оттуда. nil: никто.
-function Square.follow(species: string?, level: number)
-	if pal and pal.body.species ~= species then
-		pal.prompt:Destroy()
-		vanish(pal.body)
-		pal = nil
+-- Сервер покажет этого питомца остальным игрокам.
+local told = ""
+function Square.tell(species: string, level: number, rank: number)
+	local word = `{species} {level} {rank}`
+	if word ~= told then
+		told = word
+		ReplicatedStorage.Pal:FireServer(species, level, rank)
 	end
-	if not species then
-		return
+end
+
+-- Кто идёт за игроком. Стоял на постаменте: спрыгивает оттуда.
+function Square.follow(species: string, level: number, rank: number)
+	if mine and mine.body.species ~= species then
+		vanish(mine.body)
+		mine = nil
 	end
-	if not pal then
-		local root = Hero.get()
-		local from = if root then root.CFrame * CFrame.new(4, 0, 5) else middle * CFrame.new(0, 0, Plaza.ARRIVAL[2])
-		pal = { x = from.X, z = from.Z, look = if root then root.CFrame.LookVector else -Vector3.zAxis, speed = 0, hop = nil :: number? }
+	if not mine then
 		for _, seat in seats do
 			if seat.body and seat.body.species == species then
-				pal.x, pal.z, pal.look, pal.hop, pal.body = seat.x, seat.z, seat.look, 0, seat.body
+				mine = { x = seat.x, z = seat.z, look = seat.look, speed = 0, hop = 0, body = seat.body }
 				seat.body = nil
 			end
 		end
-		if not pal.body then
-			pal.body = Stage.body(species, { name = "", size = sizeOf(species, level), reach = 45 })
-			Stage.place(pal.body, pal.x, pal.z, pal.look, 0)
-			Effects.enter(pal.body.creature, familyOf(species))
+		if not mine then
+			mine = bring(species, level, (Hero.get()))
+			Effects.enter(mine.body.creature, familyOf(species))
 		end
-		pal.prompt = prompt(pal.body.tag, Enum.KeyCode.F, Enum.KeyCode.ButtonY, 9, "Погладить", Hunt.heroes[species].name, stroke)
+		local pal = mine
+		pal.prompt = prompt(pal.body.tag, Enum.KeyCode.F, Enum.KeyCode.ButtonY, 9, "Погладить", Hunt.heroes[species].name, function()
+			if os.clock() >= pal.body.busy then
+				stroke(pal)
+				Sfx.play("heal", 1.2)
+				ReplicatedStorage.Pal:FireServer()
+			end
+		end)
 	end
-	pal.body.size = sizeOf(species, level)
-	pal.body.label.Text, pal.body.label.TextColor3 = `{Hunt.heroes[species].name}  {level}`, Ui.white
+	sign(mine, level, rank)
+	Square.tell(species, level, rank)
 end
 
--- Не даёт спутнику стоять внутри предметов, постаментов и игрока.
-local function aside(x: number, z: number, root: BasePart): (number, number)
+-- Не даёт спутнику стоять внутри предметов, постаментов и хозяина.
+local function aside(pal, x: number, z: number, root: BasePart): (number, number)
 	local function push(cx: number, cz: number, r: number)
 		local dx, dz = x - cx, z - cz
 		local away = math.max(math.sqrt(dx * dx + dz * dz), 0.01)
@@ -240,7 +297,9 @@ local function aside(x: number, z: number, root: BasePart): (number, number)
 		push(rock.x, rock.z, rock.r + 1.6)
 	end
 	for _, seat in seats do
-		push(seat.x, seat.z, 6)
+		if not seat.gone then
+			push(seat.x, seat.z, 6)
+		end
 	end
 	push(root.Position.X, root.Position.Z, 2.5 + 1.5 * pal.body.size)
 	return x, z
@@ -251,7 +310,7 @@ local function toward(look: Vector3, way: Vector3, share: number): Vector3
 	return if mixed.Magnitude > 0.05 then mixed.Unit else look:Cross(Vector3.yAxis).Unit -- смотрел ровно назад
 end
 
-local function stepPal(dt: number, root: BasePart)
+local function stepPal(pal, dt: number, root: BasePart)
 	local body = pal.body
 	local facing = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	facing = if facing.Magnitude > 0.1 then facing.Unit else pal.look
@@ -264,7 +323,7 @@ local function stepPal(dt: number, root: BasePart)
 	end
 	local high = 0
 	if pal.hop then
-		pal.hop += dt / hopped
+		pal.hop += dt / HOP
 		if pal.hop >= 1 then
 			pal.hop = nil
 			Effects.kit.puff(body.creature.cframe.Position, Stage.family(body.species), 10, 1.2, 7)
@@ -278,7 +337,7 @@ local function stepPal(dt: number, root: BasePart)
 	pal.speed += math.clamp(want - pal.speed, -70 * dt, 45 * dt)
 	local x, z = pal.x + way.X * pal.speed * dt, pal.z + way.Z * pal.speed * dt
 	if not pal.hop then
-		x, z = aside(x, z, root)
+		x, z = aside(pal, x, z, root)
 	end
 	local moved = math.sqrt((x - pal.x) ^ 2 + (z - pal.z) ^ 2) / math.max(dt, 1e-3)
 	pal.seen = (pal.seen or 0) + (moved - (pal.seen or 0)) * math.min(1, dt * 12) -- походка без дёрганья
@@ -290,6 +349,148 @@ local function stepPal(dt: number, root: BasePart)
 	pal.x, pal.z = x, z
 	Stage.place(body, x, z, pal.look, dt, high, nil, Hunt.kinds[body.species].stands)
 	Stage.walk(body, pal.seen, pal.hop ~= nil)
+end
+
+-- Другие игроки: сервер рассказывает, кто за кем ходит (Pal, PalLevel, PalRank у игрока), где идёт питомец, считаем сами.
+
+local CROWD = 10 -- больше чужих питомцев сразу не показываем: слабому телефону тяжело
+local guests = {} :: { [Player]: any }
+local hunting = false -- сам игрок на охоте
+
+-- Вспышка там, где кто-то ушёл в портал или вернулся. Днём одного света не видно, поэтому в ней и плотные детали.
+local function flash(at: Vector3)
+	local kit = Effects.kit
+	local matter = table.clone(kit.matter.Air)
+	matter.color = Color3.fromRGB(table.unpack((Plaza.PORTALS[1] :: any).color))
+	for _, portal in Plaza.PORTALS :: { any } do
+		local gate = Vector3.new(portal.x, at.Y, portal.z)
+		if (gate - at).Magnitude < 16 then
+			matter.color = Color3.fromRGB(table.unpack(portal.color))
+			at = gate + (middle.Position * Vector3.new(1, 0, 1) + Vector3.yAxis * at.Y - gate).Unit * 3 -- перед завесой: за ней ничего не видно
+		end
+	end
+	matter.light = matter.color:Lerp(Color3.new(1, 1, 1), 0.55)
+	local ground = Stage.ground(at.X, at.Z)
+	kit.flare(at + Vector3.yAxis * 2, matter, 13, 0.55)
+	kit.wave(CFrame.new(ground + Vector3.yAxis * 0.1), matter, 15, 0.8)
+	for index = 1, 12 do -- лучи вверх
+		local angle, tall = index * 2.4, 9 + index * 5 % 7
+		local base = CFrame.new(ground + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (2.4 + index % 3 * 1.1)) * CFrame.Angles(math.pi / 2, 0, index)
+		kit.show("Ray", if index % 2 == 0 then kit.bright(matter) else matter, 0.75, function(t)
+			local thin = 0.34 * math.sin(math.min(1, t * 1.1) * math.pi) + 0.01
+			return base, Vector3.new(thin, thin, tall / 10 * Glow.out(t)), 0.15 + t * 0.7
+		end, index % 4 * 0.06)
+	end
+	-- dot и ember уже светятся в порталах: новая картинка в первый миг показалась бы белым квадратом
+	Glow.quad("dot", matter.light, 0.7, function(t)
+		return Glow.facing(at + Vector3.yAxis), 14 + 18 * Glow.out(t), 14 + 18 * Glow.out(t), (1 - t) ^ 1.3
+	end, nil, { bright = 2.2, near = 4, thick = 0.5 })
+	Glow.spray("ember", CFrame.new(at), { count = 30, life = { 0.7, 1.4 }, speed = { 9, 24 }, size = { 2.2, 1.6, 0 }, color = matter.light, bright = 1.8, drag = 2.5, spread = 180, near = 2, area = Vector3.new(3, 5, 3) })
+	Glow.lamp(at, matter.color, 36, 5, 0.9)
+end
+
+local function part(guest)
+	if guest.pal then
+		vanish(guest.pal.body)
+		guest.pal = nil
+	end
+end
+
+-- Кто из игроков на площади и с кем: смотрим несколько раз в секунду.
+local function meet(me: Vector3)
+	local near = {}
+	for player, guest in guests do
+		if player.Parent ~= Players then -- вышел из игры
+			part(guest)
+			guests[player] = nil
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if player == Players.LocalPlayer or not root then
+			continue
+		end
+		local hunts = character:GetAttribute("Beast") == true -- он сейчас на охоте
+		local guest = guests[player]
+		if not guest then
+			guest = { hunts = hunts, strokes = player:GetAttribute("Strokes") }
+			guests[player] = guest
+		elseif guest.hunts ~= hunts then
+			guest.hunts, guest.back = hunts, not hunts
+			flash(if hunts then guest.at or root.Position else root.Position)
+		end
+		guest.root = if hunts then nil else root
+		if hunts then
+			part(guest)
+		else
+			table.insert(near, { player = player, guest = guest, away = (root.Position - me).Magnitude - (if guest.pal then 12 else 0) }) -- уже показан: уступит только тому, кто заметно ближе
+		end
+	end
+	table.sort(near, function(a, b)
+		return a.away < b.away
+	end)
+	for index, one in near do
+		local player, guest = one.player, one.guest
+		local species, level, rank = player:GetAttribute("Pal"), player:GetAttribute("PalLevel"), player:GetAttribute("PalRank")
+		local other = guest.pal and guest.pal.body.species ~= species
+		if other or index > CROWD then
+			part(guest)
+		end
+		if Hunt.heroes[species] and index <= CROWD then
+			if not guest.pal then
+				guest.pal = bring(species, level, guest.root, player.DisplayName)
+				if other or guest.back then
+					Effects.enter(guest.pal.body.creature, familyOf(species))
+				end
+			end
+			if guest.pal.level ~= level or guest.pal.rank ~= rank then
+				sign(guest.pal, level, rank)
+			end
+			if guest.strokes ~= player:GetAttribute("Strokes") and Stage.near(guest.pal.body.creature.cframe.Position, 90) > 0 then
+				stroke(guest.pal)
+			end
+		end
+		guest.strokes, guest.back = player:GetAttribute("Strokes"), false
+	end
+end
+
+local met = 0
+local function stepGuests(dt: number, me: Vector3)
+	if hunting then
+		return
+	end
+	met += dt
+	if met > 0.2 then
+		met = 0
+		meet(me)
+	end
+	for _, guest in guests do
+		if guest.root and guest.root.Parent then
+			guest.at = guest.root.Position
+			if guest.pal then
+				stepPal(guest.pal, dt, guest.root)
+			end
+		end
+	end
+end
+
+-- Игрок ушёл с площади: ни его питомец, ни чужие тут больше не нужны.
+function Square.leave()
+	hunting = true
+	if mine then
+		vanish(mine.body)
+		mine = nil
+	end
+	for _, guest in guests do
+		part(guest)
+	end
+	table.clear(guests)
+end
+
+-- Игрок вернулся.
+function Square.back()
+	hunting = false
 end
 
 -- Порталы
@@ -345,6 +546,7 @@ end
 -- free: окна закрыты, можно нажимать и входить в порталы.
 function Square.step(dt: number, free: boolean)
 	local root = Hero.get()
+	stepGuests(dt, if root then root.Position else middle.Position)
 	for _, seat in seats do
 		if seat.body then
 			local look = Vector3.zAxis
@@ -357,15 +559,17 @@ function Square.step(dt: number, free: boolean)
 			seat.look = toward(seat.look, look, dt * 3)
 			Stage.place(seat.body, seat.x, seat.z, seat.look, dt, ALTAR)
 			Stage.walk(seat.body, 0)
-			seat.point.ProximityPrompt.Enabled = free
+			if seat.prompt then
+				seat.prompt.Enabled = free
+			end
 		end
 	end
 	if not root then
 		return
 	end
-	if pal then
-		stepPal(dt, root)
-		pal.prompt.Enabled = free
+	if mine then
+		stepPal(mine, dt, root)
+		mine.prompt.Enabled = free
 	end
 	if free then
 		stepGates(root)
