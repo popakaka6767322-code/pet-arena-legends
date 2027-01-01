@@ -12,6 +12,11 @@ if raid then
 	(require(raid) :: any).level(Land, id)
 end
 local World = require(script.World)
+local found = ReplicatedStorage:FindFirstChild("Isle") -- большой остров: есть только в пробе «Лавовый волк»
+local isle = found and require(found) :: any
+if isle then
+	isle.raise(Land)
+end
 
 ReplicatedStorage.SkinFunction.OnServerInvoke = function(_, name)
 	local pieces = type(name) == "string" and ServerStorage.Skins:FindFirstChild(name)
@@ -70,3 +75,6 @@ else
 end
 
 World.land(id)
+for name, color in if isle then isle.colors else {} do
+	Workspace.Terrain:SetMaterialColor((Enum.Material :: any)[name], Color3.fromHex(color))
+end

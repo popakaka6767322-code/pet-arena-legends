@@ -1,0 +1,442 @@
+-- Живая часть большого острова: мост, водопад, сияние в арках, мелкая зелень вокруг игрока и свет, который плавно меняется
+-- от солнечной долины к древнему лесу и закатным скалам. Форма острова и места предметов в Isle.luau.
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Creature = require(script.Parent.Creature)
+local Glow = require(script.Parent.Glow)
+local Music = require(script.Parent.Music)
+local Scenery = require(script.Parent.Scenery)
+local Stage = require(script.Parent.Stage)
+local Ui = require(script.Parent.Ui)
+local Isle = require(ReplicatedStorage.Isle)
+local Layout = require(ReplicatedStorage.Shared.Layout)
+
+local Nature = {}
+
+local FOREVER = 1e7 -- столько секунд живут водопад и сияние арок
+local folder = Instance.new("Folder")
+folder.Name = "Nature"
+folder.Parent = Workspace
+
+-- Три части острова: название, музыка, свет, дымка и то, что летает в воздухе.
+local ZONES = {
+	{
+		name = "Светлая долина",
+		note = "Здесь звери 1–3 уровня",
+		music = "GreenHills",
+		light = { ClockTime = 14.4, Brightness = 2.9, Ambient = Color3.fromRGB(96, 104, 124), OutdoorAmbient = Color3.fromRGB(132, 142, 158) },
+		air = { Density = 0.27, Haze = 1.2, Glare = 0.2, Color = Color3.fromRGB(202, 226, 246), Decay = Color3.fromRGB(150, 176, 206) },
+		mote = Color3.fromRGB(255, 244, 190),
+	},
+	{
+		name = "Древний лес",
+		note = "Здесь звери 4–6 уровня",
+		music = "OldForest",
+		light = { ClockTime = 15.9, Brightness = 2.5, Ambient = Color3.fromRGB(78, 98, 92), OutdoorAmbient = Color3.fromRGB(108, 132, 116) },
+		air = { Density = 0.36, Haze = 1.9, Glare = 0.3, Color = Color3.fromRGB(178, 216, 178), Decay = Color3.fromRGB(104, 142, 116) },
+		mote = Color3.fromRGB(190, 255, 120),
+	},
+	{
+		name = "Закатные скалы",
+		note = "Здесь звери 7–9 уровня. В конце дороги арена вепря",
+		music = "FireMountains",
+		light = { ClockTime = 17.62, Brightness = 2.9, Ambient = Color3.fromRGB(122, 96, 126), OutdoorAmbient = Color3.fromRGB(162, 126, 144) },
+		air = { Density = 0.4, Haze = 3.4, Glare = 0.8, Color = Color3.fromRGB(250, 178, 164), Decay = Color3.fromRGB(160, 104, 160) },
+		mote = Color3.fromRGB(255, 160, 80),
+	},
+}
+
+local function part(size: Vector3, at: CFrame, material: Enum.Material, color: Color3): BasePart
+	return Ui.make("Part", { Size = size, CFrame = at, Material = material, Color = color, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, folder)
+end
+
+-- Мост
+
+local function buildBridge()
+	local bridge = Isle.BRIDGE
+	local base = CFrame.lookAlong(Vector3.new(bridge.x, bridge.y, bridge.z), Vector3.new(bridge.dx, 0, bridge.dz))
+	local random = Random.new(3)
+	local long, wide = bridge.long * 2, bridge.wide * 2
+	local deck = part(Vector3.new(wide, 1, long), base * CFrame.new(0, -0.5, 0), Enum.Material.Wood, Color3.new()) -- по ней ходят, её не видно
+	deck.Transparency, deck.CanQuery, deck.CastShadow = 1, true, false
+	Stage.floor(deck)
+	local plank = 2.6
+	for index = 0, long // plank do -- доски разной длины и оттенка, чуть вразнобой
+		local shade = random:NextNumber(0.82, 1.12)
+		part(
+			Vector3.new(wide + random:NextNumber(-0.6, 1.4), 0.7, plank - random:NextNumber(0.08, 0.3)),
+			base * CFrame.new(random:NextNumber(-0.3, 0.3), -0.4 + random:NextNumber(-0.06, 0.05), -long / 2 + index * plank) * CFrame.Angles(random:NextNumber(-0.012, 0.012), random:NextNumber(-0.02, 0.02), random:NextNumber(-0.008, 0.008)),
+			Enum.Material.WoodPlanks,
+			Color3.fromRGB(math.min(255, 142 * shade), 102 * shade, 66 * shade)
+		)
+	end
+	local wood, rope = Color3.fromRGB(96, 68, 46), Color3.fromRGB(186, 156, 104)
+	for _, side in { -1, 1 } do
+		part(Vector3.new(1.3, 1.6, long), base * CFrame.new(side * (wide / 2 - 1.6), -1.5, 0), Enum.Material.Wood, wood)
+		local posts = {}
+		for index = 0, 6 do
+			local along = -long / 2 + 1 + index * (long - 2) / 6
+			local big = index % 6 == 0
+			local lean = CFrame.new(side * (wide / 2 + 0.5), 0, along) * CFrame.Angles(random:NextNumber(-0.05, 0.05), random:NextNumber(0, 1), side * random:NextNumber(-0.03, 0.05))
+			part(Vector3.new(if big then 1.7 else 1, if big then 9 else 12, if big then 1.7 else 1), base * lean * CFrame.new(0, if big then 1 else -1.6, 0), Enum.Material.Wood, wood)
+			local top = base * lean * CFrame.new(0, if big then 4.6 else 3.5, 0)
+			table.insert(posts, top.Position)
+		end
+		for _, low in { 0, 1.7 } do -- провисшие канаты
+			for index = 1, #posts - 1 do
+				local a, b = posts[index] - Vector3.yAxis * low, posts[index + 1] - Vector3.yAxis * low
+				local last = a
+				for step = 1, 4 do
+					local t = step / 4
+					local now = a:Lerp(b, t) - Vector3.yAxis * 2.6 * t * (1 - t)
+					local piece = part(Vector3.new((now - last).Magnitude + 0.1, 0.28, 0.28), CFrame.lookAt((now + last) / 2, now) * CFrame.Angles(0, math.pi / 2, 0), Enum.Material.Fabric, rope);
+					(piece :: any).Shape = Enum.PartType.Cylinder
+					last = now
+				end
+			end
+		end
+	end
+end
+
+-- Водопад: изогнутые ленты с бегущей водой, внизу пена и водяная пыль.
+
+local function buildFalls()
+	local falls = Isle.FALLS
+	local function sheet(color: Color3, side: number, out: number, width: number, speed: number, thick: number, seen: number)
+		local top = Vector3.new(falls.x + side, falls.top + 0.5, falls.z - 3)
+		local foot = Vector3.new(falls.x + side, Isle.SEA - 1, falls.z + 9 + out)
+		Glow.beam("stream", color, FOREVER, function(_, beam, first, last)
+			if beam.Width0 == width then
+				return -- всё уже стоит на месте, картинка бежит сама
+			end
+			local function at(place: Vector3, way: Vector3): CFrame
+				local across = Vector3.xAxis
+				return CFrame.fromMatrix(place, way, across, way:Cross(across))
+			end
+			first.WorldCFrame, last.WorldCFrame = at(top, Vector3.zAxis), at(foot, -Vector3.yAxis)
+			beam.CurveSize0, beam.CurveSize1 = 9 + out, 24
+			beam.Width0, beam.Width1 = width, width * 1.12
+			beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - seen * 0.4), NumberSequenceKeypoint.new(0.12, 1 - seen), NumberSequenceKeypoint.new(1, 1 - seen) })
+		end, nil, { segments = 24, long = 22, speed = speed, thick = thick })
+	end
+	sheet(Color3.fromRGB(70, 150, 180), 0, 0, falls.wide + 3, 0.9, 1, 1)
+	sheet(Color3.fromRGB(140, 214, 232), 0.4, 0.7, falls.wide + 1, 1.25, 0.9, 0.9)
+	sheet(Color3.fromRGB(240, 252, 255), -2.6, 1.4, falls.wide * 0.55, 1.6, 0.7, 0.75)
+	sheet(Color3.fromRGB(240, 252, 255), 3.4, 1.5, falls.wide * 0.5, 1.75, 0.7, 0.7)
+	local foot = CFrame.new(falls.x, Isle.SEA + 1, falls.z + 11)
+	Glow.spray("smoke", foot, { rate = 15, seconds = FOREVER, life = { 1.8, 3.4 }, speed = { 3, 7 }, size = { 5, 10, 15 }, seen = { 0, 0.34, 0 }, color = Color3.fromRGB(232, 246, 252), spread = 40, drag = 0.6, thick = 0.9, area = Vector3.new(falls.wide + 4, 1, 5), spin = 20 })
+	Glow.spray("drop", foot, { rate = 22, seconds = FOREVER, life = { 0.5, 0.9 }, speed = { 12, 20 }, size = { 0.9, 0.6, 0.2 }, seen = { 1, 0.8, 0 }, color = Color3.fromRGB(226, 246, 255), spread = 38, pull = Vector3.yAxis * -44, along = true, area = Vector3.new(falls.wide + 2, 1, 4) })
+end
+
+-- Лучи солнца сквозь кроны: над полянами леса и рядом с древними деревьями.
+
+local function buildRays()
+	local random = Random.new(8)
+	local function ray(x: number, z: number)
+		local foot = Vector3.new(x, Isle.ground(x, z) - 1, z)
+		local top = foot + Vector3.new(-17, 46, 9)
+		local width, seen, turn = random:NextNumber(7, 15), random:NextNumber(0.18, 0.32), random:NextNumber(0, 6)
+		Glow.beam("thread", Color3.fromRGB(255, 214, 120), FOREVER, function(_, beam, first, last)
+			first.WorldPosition, last.WorldPosition = top, foot
+			beam.Width0, beam.Width1 = width * 0.6, width
+			local now = seen * (0.75 + 0.25 * math.sin(os.clock() * 0.5 + turn))
+			beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 1 - now), NumberSequenceKeypoint.new(0.8, 1 - now * 0.8), NumberSequenceKeypoint.new(1, 1) })
+		end, nil, { face = true, segments = 8, thick = 0 })
+	end
+	for _, spot in Isle.SPOTS do
+		if spot[2] < 150 and spot[2] > -118 then
+			for _ = 1, 3 do
+				ray(spot[1] + random:NextNumber(-0.7, 0.7) * spot[3], spot[2] + random:NextNumber(-0.7, 0.7) * spot[3])
+			end
+		end
+	end
+	for _, prop in Layout.props do
+		if prop.kind == "AncientTree" then
+			local angle = random:NextNumber(0, 6.28)
+			ray(prop.x + math.cos(angle) * 22, prop.z + math.sin(angle) * 22)
+		end
+	end
+end
+
+-- Сияние в проёме арки. Открытая горит, закрытая тёмная и разгорается, когда её открывают.
+
+local gates = {}
+local curtains: { () -> () } = {} -- завесы ждут, пока нарисуются картинки света
+local function buildGate(index: number, color: Color3)
+	local spot = Isle.ARCHES[index]
+	local base = CFrame.new(spot[1], Isle.ground(spot[1], spot[2]), spot[2]) * CFrame.Angles(0, spot[3], 0)
+	local gate = { open = false, lit = 0, color = color, stones = {} :: { BasePart } }
+	gates[index] = gate
+	local lamp = Ui.make("PointLight", { Color = color, Range = 34, Brightness = 0 }, part(Vector3.one, base * CFrame.new(0, 10, -3), Enum.Material.Air, color))
+	lamp.Parent.Transparency = 1
+	Glow.each(FOREVER, function()
+		gate.lit += math.clamp((if gate.open then 1 else 0) - gate.lit, -1 / 60, 1 / 90)
+		lamp.Brightness = gate.lit
+		for _, stone in gate.stones do
+			stone.Color = Color3.fromRGB(58, 60, 72):Lerp(color, gate.lit)
+		end
+	end)
+	task.spawn(function() -- камни в столбах арки
+		local model
+		repeat
+			task.wait(0.2)
+			for _, prop in Layout.props do
+				if prop.kind == "Arch" and prop.x == spot[1] and prop.z == spot[2] then
+					model = Scenery.models[prop]
+				end
+			end
+		until model
+		for _, stone in model:GetChildren() do
+			if stone.Name == "Glow" then
+				stone:ClearAllChildren()
+				stone.TextureContent = Content.none
+				stone.Material = Enum.Material.Neon
+				stone.CastShadow = false
+				table.insert(gate.stones, stone)
+			end
+		end
+	end)
+	local function curtain(picture: string, tint: Color3, depth: number, width: number, speed: number, seen: number, long: number)
+		Glow.beam(picture, tint, FOREVER, function(_, beam, first, last)
+			local function at(y: number): CFrame
+				return base * CFrame.fromMatrix(Vector3.new(0, y, depth), Vector3.yAxis, Vector3.xAxis, -Vector3.zAxis)
+			end
+			first.WorldCFrame, last.WorldCFrame = at(-0.5), at(21.5)
+			beam.Width0, beam.Width1 = width, width
+			local now = seen * gate.lit
+			beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - now), NumberSequenceKeypoint.new(0.72, 1 - now * 0.8), NumberSequenceKeypoint.new(1, 1) })
+		end, nil, { segments = 10, long = long, speed = speed, thick = 0.35 })
+	end
+	local white = color:Lerp(Color3.new(1, 1, 1), 0.6)
+	table.insert(curtains, function()
+		curtain("whirl", color, 0.3, 17, 0.16, 0.85, 20)
+		curtain("whirl", color:Lerp(Color3.new(), 0.3), 0.8, 16.5, -0.1, 0.8, 28)
+		curtain("stream", white, -0.2, 16, 0.3, 0.3, 16)
+		Glow.quad("dot", white, FOREVER, function(t)
+			return base * CFrame.new(0, 10, -0.5) * CFrame.Angles(math.pi / 2, 0, 0), 19, 21 + math.sin(t * FOREVER * 1.4), 0.3 * gate.lit
+		end)
+	end)
+	task.spawn(function()
+		while true do
+			if gate.lit > 0.5 then
+				Glow.spray("ember", base * CFrame.new(0, 8, -0.6) * CFrame.Angles(-math.pi / 2, 0, 0), { count = 3, life = { 1.4, 2.6 }, speed = { 2, 5 }, size = { 0.9, 0.5, 0 }, color = white, spread = 30, area = Vector3.new(14, 0.5, 15), pull = Vector3.yAxis * 1.4 })
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+-- Какая по счёту арка в Isle.ARCHES и горит ли она.
+function Nature.gate(index: number, open: boolean)
+	gates[index].open = open
+end
+
+-- Зелень: кусками по 48 стадов, стоит только то, что рядом с камерой. Мелкие предметы вдалеке тоже прячем: телефону они ни к чему.
+
+local PATCH, NEAR, AWAY = 48, 130, 165
+local FAR = { AncientTree = math.huge, Cliff = math.huge, Pillar = math.huge, Arch = math.huge, Column = 420, Oak = 380, Pine = 380, Crag = 380, Ruin = 380 }
+local SMALL = 260 -- остальные видно отсюда
+local patches = {}
+local function sortFlora()
+	local found = {}
+	for _, plant in Isle.flora() do
+		local i, j = plant.x // PATCH, plant.z // PATCH
+		local key = i * 1000 + j
+		if not found[key] then
+			found[key] = { x = (i + 0.5) * PATCH, z = (j + 0.5) * PATCH, plants = {}, folder = nil :: Folder? }
+			table.insert(patches, found[key])
+		end
+		table.insert(found[key].plants, plant)
+	end
+end
+local function grow(patch)
+	local home = Instance.new("Folder")
+	patch.folder = home
+	for index, plant in patch.plants do
+		local at = CFrame.new(plant.x, plant.y, plant.z) * CFrame.Angles(0, plant.yaw, 0)
+		local model = Creature.still(plant.kind, at)
+		model.WorldPivot = at
+		model:ScaleTo(plant.scale)
+		model:PivotTo(at)
+		for _, piece in model:GetChildren() do
+			if piece:IsA("BasePart") then
+				piece.CastShadow = false
+			end
+		end
+		model.Parent = home
+		if index % 8 == 0 then
+			task.wait()
+		end
+	end
+end
+local home = nil :: Instance? -- сюда Scenery ставит предметы
+local function tend(eye: Vector3)
+	for _, patch in patches do
+		local away = math.max(math.abs(patch.x - eye.X), math.abs(patch.z - eye.Z))
+		if away < NEAR then
+			if not patch.folder then
+				task.spawn(grow, patch)
+			end
+			(patch.folder :: Folder).Parent = folder
+		elseif away > AWAY and patch.folder then
+			patch.folder.Parent = nil
+		end
+	end
+	for _, prop in Layout.props do
+		local model = Scenery.models[prop]
+		if model then
+			local away = math.sqrt((prop.x - eye.X) ^ 2 + (prop.z - eye.Z) ^ 2) - (FAR[prop.kind] or SMALL)
+			if away > 20 and model.Parent then
+				home = model.Parent
+				model.Parent = nil
+			elseif away < 0 and not model.Parent then
+				model.Parent = home
+			end
+		end
+	end
+end
+
+-- Свет
+
+local air, motes, cloud
+local current, seen = 0, {}
+-- Смесь трёх частей острова по долям.
+local function blend(field: string, key: string, parts: { number }): any
+	local first = (ZONES[1] :: any)[field][key]
+	if type(first) == "number" then
+		return parts[1] * first + parts[2] * (ZONES[2] :: any)[field][key] + parts[3] * (ZONES[3] :: any)[field][key]
+	end
+	local r, g, b = 0, 0, 0
+	for index, zone in ZONES :: { any } do
+		local color = zone[field][key]
+		r += color.R * parts[index]
+		g += color.G * parts[index]
+		b += color.B * parts[index]
+	end
+	return Color3.new(r, g, b)
+end
+-- Закат в скалах: зарево кольцом по горизонту. Дымка Roblox на слабом компьютере неба не красила, а это видно и там.
+local DUSK_SIDES, DUSK_AWAY = 16, 1100
+local DUSK = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 196, 108)),
+	ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 142, 104)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(230, 106, 152)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(124, 86, 176)),
+})
+local dusk, glows, glowing = nil :: any, {}, -1
+
+local function buildDusk()
+	dusk = part(Vector3.one, CFrame.new(), Enum.Material.Air, Color3.new())
+	dusk.Transparency = 1
+	local wide = 2 * DUSK_AWAY * math.tan(math.pi / DUSK_SIDES)
+	for index = 1, DUSK_SIDES do
+		local angle = index / DUSK_SIDES * math.pi * 2
+		local x, z = math.cos(angle) * DUSK_AWAY, math.sin(angle) * DUSK_AWAY
+		glows[index] = Ui.make("Beam", {
+			Attachment0 = Ui.make("Attachment", { Position = Vector3.new(x, -60, z) }, dusk),
+			Attachment1 = Ui.make("Attachment", { Position = Vector3.new(x, 860, z) }, dusk),
+			FaceCamera = true,
+			Segments = 12,
+			Width0 = wide,
+			Width1 = wide,
+			LightInfluence = 0,
+			LightEmission = 0,
+			Color = DUSK,
+			Enabled = false,
+		}, dusk)
+	end
+end
+
+-- share: 0 дневное небо, 1 закат.
+local function glow(eye: Vector3, share: number)
+	dusk.CFrame = CFrame.new(eye.X, 0, eye.Z)
+	share = math.round(share * 50) / 50
+	if share == glowing then
+		return
+	end
+	glowing = share
+	local veil = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1 - 0.97 * share),
+		NumberSequenceKeypoint.new(0.25, 1 - 0.9 * share),
+		NumberSequenceKeypoint.new(0.6, 1 - 0.6 * share),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	for _, beam in glows do
+		beam.Transparency, beam.Enabled = veil, share > 0
+	end
+end
+
+local function shine(x: number, z: number, say: (string, string) -> ())
+	local parts = { Isle.zones(x, z) }
+	for key in ZONES[1].light do
+		(Lighting :: any)[key] = blend("light", key, parts)
+	end
+	for key in ZONES[1].air do
+		air[key] = blend("air", key, parts)
+	end
+	for index, zone in ZONES do
+		if parts[index] > 0.6 and current ~= index then
+			current = index
+			Music.place(zone.music)
+			motes.Color = ColorSequence.new(zone.mote)
+			if not seen[index] then
+				seen[index] = true
+				if index > 1 then -- про долину и так всё ясно: с неё начинают
+					say(zone.name, zone.note)
+				end
+			end
+		end
+	end
+end
+
+-- Каждый кадр. x, z: где игрок, say: крупная надпись.
+local wait = 0
+function Nature.step(x: number, z: number, dt: number, say: (string, string) -> ())
+	wait -= dt
+	if wait > 0 then
+		return
+	end
+	wait = 0.2
+	shine(x, z, say)
+	local eye = Workspace.CurrentCamera.CFrame.Position
+	tend(eye)
+	glow(eye, select(3, Isle.zones(x, z)))
+	cloud.CFrame = CFrame.new(x, Isle.height(x, z) + 9, z)
+end
+
+function Nature.start()
+	air = Lighting:WaitForChild("Atmosphere")
+	buildDusk()
+	cloud = part(Vector3.new(90, 18, 90), CFrame.new(), Enum.Material.Air, Color3.new())
+	cloud.Transparency = 1
+	motes = Ui.make("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		LightEmission = 1,
+		Rate = 20,
+		Lifetime = NumberRange.new(4, 7),
+		Speed = NumberRange.new(0.4, 1.6),
+		SpreadAngle = Vector2.new(180, 180),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.34), NumberSequenceKeypoint.new(1, 0) }),
+	}, cloud)
+	buildBridge()
+	sortFlora()
+	task.spawn(function()
+		Glow.prepare()
+		local began = os.clock()
+		while not Glow.ready() and os.clock() - began < 90 do
+			task.wait(0.3)
+		end
+		buildFalls()
+		buildRays()
+		for _, hang in curtains do
+			hang()
+		end
+	end)
+	for index, color in { Color3.fromRGB(70, 226, 190), Color3.fromRGB(176, 120, 255) } do
+		buildGate(index, color)
+	end
+	Nature.gate(1, true)
+end
+
+return Nature

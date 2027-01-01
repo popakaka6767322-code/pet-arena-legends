@@ -271,7 +271,7 @@ local function followMood()
 			cloud.CFrame = CFrame.new(at + Vector3.yAxis * 6)
 			if id and id ~= current then
 				current = id
-				Music.place(id)
+				Music.place((Land.islands[id] :: any).music or id)
 				task.spawn(dress, id, at)
 				for name, part in islands do
 					part.Parent = if name == id then folder else nil

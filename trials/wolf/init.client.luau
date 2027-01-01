@@ -10,11 +10,17 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Land = require(ReplicatedStorage.Shared.Land)
+local Layout = require(ReplicatedStorage.Shared.Layout)
+local Isle = require(ReplicatedStorage.Isle)
+Isle.raise(Land, Layout) -- раньше всех, кто рисует остров
+
 local Catch = require(script.Catch)
 local Creature = require(script.Creature)
 local Effects = require(script.Effects)
 local Hunt = require(script.Hunt)
 local Music = require(script.Music)
+local Nature = require(script.Nature)
 local Rocks = require(script.Rocks)
 local Scenery = require(script.Scenery)
 local Screen = require(script.Screen)
@@ -22,21 +28,11 @@ local Sfx = require(script.Sfx)
 local Show = require(script.Show)
 local Stage = require(script.Stage)
 local Ui = require(script.Ui)
-local Land = require(ReplicatedStorage.Shared.Land)
-local Layout = require(ReplicatedStorage.Shared.Layout)
 
 local player = Players.LocalPlayer
-local island = Land.islands.GreenHills
-local HOME = { island.x + island.arrival[1], island.z + island.arrival[2] }
-local LAIR = { island.x + island.arena[1], island.z + island.arena[2] }
-
-local function dry(x: number, z: number): boolean
-	local height, _, inside, id = Land.at(x, z)
-	return id == "GreenHills" and inside > 0.8 and height > -2.6 -- по мелководью можно
-end
-
-local rocks = Rocks(Layout, "GreenHills") -- одни на все попытки: что сломано, то сломано
-local world = Hunt.new(dry, rocks, HOME, LAIR, "AshWolf")
+local rocks = Rocks(Layout, Isle.id) -- одни на все попытки: что сломано, то сломано
+local place = Isle.place(rocks)
+local world = Hunt.new(place, "AshWolf")
 local playing = false
 
 -- Экран
@@ -191,9 +187,9 @@ local function goal(): string
 		end
 	end
 	if world.won then
-		return "Холмы ваши. Можно охотиться дальше"
+		return "Остров ваш, арка за ареной зажглась. Можно охотиться дальше"
 	elseif world.boss then
-		return "Древний вепрь проснулся! Он на поляне, где стоят камни"
+		return "Древний вепрь проснулся! Он на арене в скалах, в конце дороги"
 	elseif wild and you.level >= wild.level - 1 then
 		return `На острове {wild.name}: идите на столб света и поймайте`
 	elseif you.level == 1 then
@@ -304,6 +300,7 @@ local function clearView(from: Vector3, to: Vector3)
 	faded = now
 end
 
+local near = 1 -- доля обычного расстояния до камеры
 local function film(dt: number)
 	local you, body = world.you, Show.body(world.you)
 	local prey = world.net and world.net.on
@@ -322,6 +319,17 @@ local function film(dt: number)
 	local look = CFrame.new(focus :: Vector3) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
 	local side = 0.6 + 2.2 * size -- из-за плеча: чудовище не закрывает собой цель
 	local back = look * CFrame.new(side, 0, (5.5 + 10 * size) * zoom)
+	-- у отвесной скалы камера подъезжает ближе, на пологом склоне приподнимается
+	local free, steps = 1, 12
+	for step = 1, steps do
+		local at = (focus :: Vector3):Lerp(back.Position, step / steps)
+		if Land.height(at.X, at.Z) > at.Y + 3 then
+			free = math.max(0.25, (step - 1.5) / steps)
+			break
+		end
+	end
+	near += (free - near) * math.min(1, dt * (if free < near then 14 else 3))
+	back = CFrame.new((focus :: Vector3):Lerp(back.Position, near)) * back.Rotation
 	local floor = Land.height(back.X, back.Z) + 1.6
 	if back.Y < floor then
 		back += Vector3.yAxis * (floor - back.Y)
@@ -488,24 +496,27 @@ local function tell(event)
 	elseif event.kind == "free" then
 		Screen.say("Сетка порвана", "Он отдышался. Ослабьте его снова и жмите точнее", RED)
 	elseif event.kind == "boss" then
-		Screen.say("Древний вепрь проснулся", "Он на поляне, где стоят камни. Победите его, и холмы ваши", RED)
+		Screen.say("Древний вепрь проснулся", "Он на арене в скалах, в конце дороги. Победите его, и остров ваш", RED)
 	end
 end
 
 local function finish()
+	Nature.gate(2, true)
 	task.wait(2.2)
-	local answer = Screen.ask("Зелёные холмы ваши!", {
+	local answer = Screen.ask("Остров ваш!", {
 		`Вепрь повержен за {clock(world.won)}`,
 		`Добыто: {world.kills}. Поражений: {world.deaths}. Уровень: {world.you.level}`,
 		`Питомцев: {#world.pack}`,
+		"Арка за ареной зажглась. Остров за ней ещё строится",
 	}, { { "Ещё раз" }, { "Бегать дальше", Ui.button } })
 	if answer == 1 then
 		Hunt.keep(world)
 		table.clear(world.tired) -- к новой охоте все отдохнули
 		local hero, old = choose("Кем теперь?", world.pack, true), world
 		Show.clear()
-		world = Hunt.new(dry, rocks, HOME, LAIR, hero, old.pack, old.ranks, old.grown) -- пойманные и их уровни остаются с игроком
+		world = Hunt.new(place, hero, old.pack, old.ranks, old.grown) -- пойманные и их уровни остаются с игроком
 		yaw, focus = 0, nil
+		Nature.gate(2, false)
 	end
 end
 
@@ -519,6 +530,13 @@ local function change()
 	if hero ~= world.you.species and not world.you.dead then
 		Hunt.swap(world, hero)
 		Show.swap(world)
+	end
+end
+
+-- Название части острова, когда игрок вошёл туда впервые.
+local function hail(name: string, note: string)
+	if playing then
+		Screen.say(name, note, Color3.fromRGB(255, 226, 160))
 	end
 end
 
@@ -545,6 +563,7 @@ local function frame(dt: number)
 	end
 	Show.update(world, dt, target)
 	film(dt)
+	Nature.step(world.you.x, world.you.z, dt, hail)
 	local held, at = world.net and world.net.on, nil
 	if held then
 		local point = Workspace.CurrentCamera:WorldToScreenPoint(Show.body(held).creature:middle())
@@ -619,8 +638,8 @@ end
 for _, kind in { "Flame", "Crater", "Fist", "Icicle", "Wave", "Jet", "Pool", "Twister" } do
 	Creature.pieces("Fx" .. kind)
 end
-table.clear(Layout.portals) -- в пробе некуда переходить
-task.spawn(Scenery.build, "GreenHills")
+task.spawn(Scenery.build, Isle.id)
+Nature.start()
 RunService:BindToRenderStep("Hunt", Enum.RenderPriority.Camera.Value - 1, frame)
 
 world.pack = { choose("Кем вы будете?", Hunt.order) }

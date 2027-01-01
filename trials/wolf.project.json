@@ -6,6 +6,9 @@
       "Shared": {
         "$path": "../src/shared"
       },
+      "Isle": {
+        "$path": "common/Isle.luau"
+      },
       "SkinFunction": {
         "$className": "RemoteFunction"
       }
@@ -85,11 +88,26 @@
         "Pine": {
           "$path": "../src/skins/Pine"
         },
-        "Portal": {
-          "$path": "../src/skins/Portal"
-        },
         "Bush": {
           "$path": "../src/skins/Bush"
+        },
+        "AncientTree": {
+          "$path": "../src/skins/AncientTree"
+        },
+        "Arch": {
+          "$path": "../src/skins/Arch"
+        },
+        "Cliff": {
+          "$path": "../src/skins/Cliff"
+        },
+        "Pillar": {
+          "$path": "../src/skins/Pillar"
+        },
+        "Column": {
+          "$path": "../src/skins/Column"
+        },
+        "GlowCap": {
+          "$path": "../src/skins/GlowCap"
         }
       }
     },
@@ -229,8 +247,14 @@
         "StreamingEnabled": false
       },
       "$attributes": {
-        "Island": "GreenHills",
+        "Island": "Wilds",
         "Beast": true
+      },
+      "Terrain": {
+        "$properties": {
+          "Decoration": true,
+          "GrassLength": 0.1
+        }
       }
     }
   }

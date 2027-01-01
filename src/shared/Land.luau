@@ -2,6 +2,9 @@
 local Land = {}
 
 Land.water = -2
+-- Большой остров из проб (trials/common/Isle.luau) ставит сюда свои функции: земля под мостом и вода выше моря.
+Land.ground = nil :: ((number, number) -> number)?
+Land.level = nil :: ((number, number) -> number)?
 
 -- Острова стоят далеко друг от друга, игрок попадает на них через порталы.
 -- path: дорога от портала к поляне хранителя, spots: где что стоит (от центра острова).

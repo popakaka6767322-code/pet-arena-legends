@@ -226,7 +226,7 @@ local function girth(beast): number
 	return 2.1 * sizeOf(beast) * (if beast.kind == "prey" then 0.6 else 1)
 end
 
-local CAMPS, CROWD, APART = 12, { 4, 6 }, 40 -- лагерей на острове, мелочи в каждом, не ближе друг к другу
+local CROWD = { 4, 6 } -- сколько мелочи в каждом лагере
 local RETURN = 25 -- через столько секунд лагерь снова полон
 local WILDS, FIRST, EVERY = 2, 90, { 130, 200 } -- диких питомцев сразу, когда приходит первый и через сколько следующие
 local REST = 120 -- столько секунд питомец отдыхает после поражения, если его есть кем заменить
@@ -302,14 +302,6 @@ local function spot(world, x: number, z: number, near: number, far: number): (nu
 	return world.home[1], world.home[2]
 end
 
--- Какого уровня живут звери в этом месте: чем дальше от входа, тем сильнее.
-function Hunt.zone(world, x: number, z: number): number
-	local home, lair = world.home, world.lair
-	local all = math.sqrt((lair[1] - home[1]) ^ 2 + (lair[2] - home[2]) ^ 2)
-	local away = math.sqrt((x - home[1]) ^ 2 + (z - home[2]) ^ 2)
-	return 1 + math.floor(8.99 * math.clamp((away - 50) / (all - 50), 0, 1))
-end
-
 local function newHerd(world, camp)
 	local you = world.you
 	local level = math.max(camp.level, you.level - 4, 1) -- к окрепшему игроку и у входа приходят звери посильнее
@@ -320,32 +312,6 @@ local function newHerd(world, camp)
 		herd.left += 1
 	end
 	table.insert(world.herds, herd)
-end
-
--- Лагеря стоят от входа до поляны вепря, уровень зависит от места.
-local function settle(world)
-	local home, lair = world.home, world.lair
-	local function add(x: number, z: number, calm: boolean?)
-		local camp = { x = x, z = z, level = Hunt.zone(world, x, z), calm = calm }
-		table.insert(world.camps, camp)
-		newHerd(world, camp)
-	end
-	local x, z = spot(world, home[1], home[2] - 55, 0, 8) -- первые гоблины прямо по дороге
-	add(x, z, true)
-	for index = 2, CAMPS do
-		local part = (index - 1) / (CAMPS - 1)
-		for try = 1, 40 do
-			x, z = spot(world, home[1] + (lair[1] - home[1]) * part, home[2] + (lair[2] - home[2]) * part, 10, 90 + 3 * try)
-			local free = (x - lair[1]) ^ 2 + (z - lair[2]) ^ 2 > 60 ^ 2 and (x - home[1]) ^ 2 + (z - home[2]) ^ 2 > 35 ^ 2
-			for _, other in world.camps do
-				free = free and (x - other.x) ^ 2 + (z - other.z) ^ 2 > APART ^ 2
-			end
-			if free then
-				add(x, z)
-				break
-			end
-		end
-	end
 end
 
 -- Можно ли его поймать вообще: такой же редкости или лучше у игрока ещё нет.
@@ -384,7 +350,7 @@ local function visit(world)
 	end
 	table.sort(list) -- порядок в таблице Roblox не обещает, а робот должен повторять свои партии
 	local x, z = spot(world, you.x, you.z, 60, 170)
-	local level = math.clamp(Hunt.zone(world, x, z), you.level - 1, you.level + 1) + (if rarity > 2 then 1 else 0)
+	local level = math.clamp(world.level(x, z), you.level - 1, you.level + 1) + (if rarity > 2 then 1 else 0)
 	local species = list[math.random(#list)]
 	local beast = spawn(world, "rival", species, math.clamp(level, 2, Hunt.LAST), x, z, {
 		name = Hunt.heroes[species].name,
@@ -405,14 +371,35 @@ local function gift(world): number
 	return Hunt.RARITY[world.ranks[world.you.species] or 1].gift
 end
 
--- dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, rocks: преграды из common/Rocks,
+-- Преграды по клеткам в 16 стадов: на большом острове их сотни, и каждый зверь смотрит только на ближние.
+local BLOCK = 16
+local function blockOf(x: number, z: number): number
+	return x // BLOCK * 4096 + z // BLOCK
+end
+local function sort(rocks): { [number]: { any } }
+	local blocks = {}
+	for _, rock in rocks do
+		local reach = rock.r + 10 -- с запасом на самого большого зверя
+		for i = (rock.x - reach) // BLOCK, (rock.x + reach) // BLOCK do
+			for j = (rock.z - reach) // BLOCK, (rock.z + reach) // BLOCK do
+				local key = i * 4096 + j
+				blocks[key] = blocks[key] or {}
+				table.insert(blocks[key], rock)
+			end
+		end
+	end
+	return blocks
+end
+
+-- place: остров, см. Isle.place. dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, rocks: преграды
+-- из common/Rocks, level(x, z): какого уровня тут звери, camps: { x, z, level, calm = без трусов } лагеря мелочи.
 -- hero: за кого играет, из Hunt.heroes, pack, ranks и grown: кого уже поймал раньше, какой они редкости и как выросли
-function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lair: { number }, hero: string, pack: { string }?, ranks: { [string]: number }?, grown: { [string]: { number } }?)
+function Hunt.new(place, hero: string, pack: { string }?, ranks: { [string]: number }?, grown: { [string]: { number } }?)
 	local world = {
 		time = 0,
 		count = 0,
 		beasts = {},
-		camps = {},
+		camps = place.camps,
 		herds = {},
 		embers = {},
 		shots = {}, -- летящие снаряды игрока
@@ -426,10 +413,12 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		tired = {} :: { [string]: number }, -- кто отдыхает после поражения и до какого времени
 		net = nil :: any, -- сетка: летит или держит
 		wait = FIRST, -- через столько секунд придёт следующий питомец
-		dry = dry,
-		rocks = rocks,
-		home = home,
-		lair = lair,
+		dry = place.dry,
+		level = place.level,
+		rocks = place.rocks,
+		blocks = sort(place.rocks),
+		home = place.home,
+		lair = place.lair,
 		kills = 0,
 		deaths = 0,
 		best = 1,
@@ -437,7 +426,7 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		won = nil :: number?,
 	} :: any
 	local own = world.grown[hero] or { 1, 0 }
-	world.you = spawn(world, "you", hero, own[1], home[1], home[2], {
+	world.you = spawn(world, "you", hero, own[1], place.home[1], place.home[2], {
 		fz = -1,
 		food = own[2],
 		name = "Вы",
@@ -450,7 +439,9 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		guard = 0,
 		rage = 0, -- шкала ультимейта от 0 до 1
 	})
-	settle(world)
+	for _, camp in place.camps do
+		newHerd(world, camp)
+	end
 	return world
 end
 
@@ -1614,14 +1605,17 @@ local function move(world, beast, dx: number, dz: number, speed: number, dt: num
 	local x, z = beast.x + (beast.vx + beast.kx) * dt, beast.z + (beast.vz + beast.kz) * dt
 	local own, level = girth(beast) * 0.7, beast.level
 	local over = beast.kind == "you" and beast.y > Hunt.OVER
-	for index = if over then 0 else #world.rocks, 1, -1 do
-		local rock = world.rocks[index]
+	for _, rock in if over then {} else world.blocks[blockOf(x, z)] or {} do
+		if rock.gone then
+			continue
+		end
 		local gx, gz = x - rock.x, z - rock.z
 		local reach = rock.r + own
 		if gx * gx + gz * gz < reach * reach then
 			if level >= rock.soft and (beast.kind == "you" or beast.kind == "boss") then
 				for other = #world.rocks, 1, -1 do -- у предмета бывает несколько кругов
 					if world.rocks[other].prop == rock.prop then
+						world.rocks[other].gone = true
 						table.remove(world.rocks, other)
 					end
 				end

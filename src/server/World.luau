@@ -35,26 +35,29 @@ local function invisible(name: string, size: Vector3, cframe: CFrame, collide: b
 end
 
 local function buildIsland(island)
-	local reach = math.ceil(island.radius * 1.3 / VOXEL) * VOXEL
+	local wide = island.wide or math.ceil(island.radius * 1.3 / VOXEL) * VOXEL
+	local long = island.long or wide
+	local ground = Land.ground or Land.height -- у большого острова из проб есть мост: под ним земля ниже
 	local layers = ((island.top or TOP) - BOTTOM) / VOXEL
 	local sea = (Enum.Material :: any)[island.sea or "Water"]
-	local columns = 2 * reach / VOXEL
+	local columns, rows = 2 * wide / VOXEL, 2 * long / VOXEL
 	for start = 0, columns - 1, CHUNK do
 		local width = math.min(CHUNK, columns - start)
-		local corner = Vector3.new(island.x - reach + start * VOXEL, BOTTOM, island.z - reach)
+		local corner = Vector3.new(island.x - wide + start * VOXEL, BOTTOM, island.z - long)
 		local materials, occupancy = table.create(width), table.create(width)
 		for x = 1, width do
 			materials[x], occupancy[x] = table.create(layers), table.create(layers)
 			for y = 1, layers do
-				materials[x][y], occupancy[x][y] = table.create(columns), table.create(columns)
+				materials[x][y], occupancy[x][y] = table.create(rows), table.create(rows)
 			end
-			for z = 1, columns do
+			for z = 1, rows do
 				local px, pz = corner.X + (x - 0.5) * VOXEL, corner.Z + (z - 0.5) * VOXEL
-				local height, surface = Land.height(px, pz), (Enum.Material :: any)[Land.material(px, pz)]
+				local height, surface = ground(px, pz), (Enum.Material :: any)[Land.material(px, pz)]
+				local level = if Land.level then Land.level(px, pz) else Land.water
 				for y = 1, layers do
 					local floor = BOTTOM + (y - 1) * VOXEL
 					local solid = math.clamp((height - floor) / VOXEL, 0, 1)
-					local water = math.clamp((Land.water - floor) / VOXEL, 0, 1)
+					local water = math.clamp((level - floor) / VOXEL, 0, 1)
 					if solid > 0 then
 						materials[x][y][z], occupancy[x][y][z] = surface, solid
 					elseif water > 0 then
@@ -66,7 +69,7 @@ local function buildIsland(island)
 			end
 		end
 		Workspace.Terrain:WriteVoxels(
-			Region3.new(corner, corner + Vector3.new(width * VOXEL, layers * VOXEL, columns * VOXEL)),
+			Region3.new(corner, corner + Vector3.new(width * VOXEL, layers * VOXEL, rows * VOXEL)),
 			VOXEL,
 			materials,
 			occupancy
@@ -109,7 +112,7 @@ function World.land(only: string?)
 		-- море вокруг острова до самого горизонта
 		terrain:FillBlock(
 			CFrame.new(island.x, (BOTTOM + Land.water) / 2, island.z),
-			Vector3.new(1200, Land.water - BOTTOM, 1200),
+			Vector3.new(1200, Land.water - BOTTOM, if (island :: any).long then 1700 else 1200),
 			(Enum.Material :: any)[(island :: any).sea or "Water"]
 		)
 	end

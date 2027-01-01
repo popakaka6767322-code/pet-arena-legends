@@ -2,6 +2,7 @@
 -- luau -O2 --codegen tests/trial_wolf.luau                          проверка: по 3 партии за тех, с кого начинают, по одной за пойманных
 -- luau -O2 --codegen tests/trial_wolf.luau -a 1 15 show StoneGolem  подробный замер партий с 1 по 15 за голема
 local Hunt = require("../trials/wolf/Hunt")
+local Isle = require("../trials/common/Isle")
 local Rocks = require("../trials/common/Rocks")
 local Land = require("../src/shared/Land")
 local Layout = require("../src/shared/Layout")
@@ -19,21 +20,96 @@ if not args[4] then
 		return (table.find(Hunt.order, a) or 9) < (table.find(Hunt.order, b) or 9) or (not table.find(Hunt.order, a) and not table.find(Hunt.order, b) and a < b)
 	end)
 end
-local ISLAND = Land.islands.GreenHills
-local LAIR = { ISLAND.x + ISLAND.arena[1], ISLAND.z + ISLAND.arena[2] }
-local HOME = { ISLAND.x + ISLAND.arrival[1], ISLAND.z + ISLAND.arrival[2] }
+Isle.raise(Land, Layout)
 local DT = 1 / 30
 local LIMIT = 2700 -- дольше партию не ведём, секунд: слабому роботу поражения стоят времени
 
-local known = {}
-local function dry(x: number, z: number): boolean -- по клеткам в один шаг, иначе замер идёт вчетверо дольше
-	x, z = math.round(x), math.round(z)
-	local key = x * 4096 + z
-	if known[key] == nil then
-		local height, _, inside, id = Land.at(x, z)
-		known[key] = id == "GreenHills" and inside > 0.8 and height > -2.6 -- как в самой пробе: по мелководью можно
+-- Остров для новой партии. bare: без деревьев и камней.
+local function fresh(bare: boolean?)
+	return Isle.place(if bare then {} else Rocks(Layout, Isle.id))
+end
+local dry, HOME = Isle.free, fresh(true).home
+
+-- Дорога в обход реки, скал и деревьев: расстояние от цели по клеткам в 4 стада, робот идёт туда, где оно меньше.
+local CELL, SIDE = 4, 260
+local function cell(x: number, z: number): number
+	return (x // CELL + SIDE // 2) * SIDE + z // CELL + SIDE // 2
+end
+local function middle(at: number): (number, number)
+	return (at // SIDE - SIDE // 2 + 0.5) * CELL, (at % SIDE - SIDE // 2 + 0.5) * CELL
+end
+local land = table.create(SIDE * SIDE, false)
+for i = 1, SIDE - 2 do
+	for j = 1, SIDE - 2 do
+		land[i * SIDE + j] = dry(middle(i * SIDE + j))
 	end
-	return known[key]
+end
+local AROUND = { 1, -1, SIDE, -SIDE, SIDE + 1, SIDE - 1, 1 - SIDE, -1 - SIDE }
+-- Где пройдёт и взрослый зверь: без преград.
+local function passable(rocks): { boolean }
+	local open = table.clone(land)
+	for _, rock in rocks do
+		local reach = rock.r + 4
+		for x = rock.x - reach, rock.x + reach, 2 do
+			for z = rock.z - reach, rock.z + reach, 2 do
+				local cx, cz = middle(cell(x, z))
+				if (cx - rock.x) ^ 2 + (cz - rock.z) ^ 2 < reach * reach then
+					open[cell(x, z)] = false
+				end
+			end
+		end
+	end
+	return open
+end
+local function guide(world)
+	local open = passable(world.rocks)
+	local field, goal, when = {}, 0, -9
+	-- отвечает, в какую точку шагать сейчас
+	return function(x: number, z: number, tx: number, tz: number): (number, number)
+		local long, clear = math.sqrt((tx - x) ^ 2 + (tz - z) ^ 2), true
+		for step = 2, long - 6, 3 do
+			if not open[cell(x + (tx - x) * step / long, z + (tz - z) * step / long)] then
+				clear = false
+				break
+			end
+		end
+		if clear then
+			return tx, tz
+		end
+		local here, there = cell(x, z), cell(tx, tz)
+		if world.time - when > (if math.abs(goal // SIDE - there // SIDE) + math.abs(goal % SIDE - there % SIDE) > 5 then 0.5 else 4) then
+			goal, when, field = there, world.time, {}
+			local queue, first, enough = {}, 1, math.huge
+			for i = -2, 2 do
+				for j = -2, 2 do
+					field[there + i * SIDE + j] = 0
+					table.insert(queue, there + i * SIDE + j)
+				end
+			end
+			while first <= #queue and first < enough do
+				local at = queue[first]
+				first += 1
+				if at == here then
+					enough = first + 300 -- дошли до робота, дальше искать незачем
+				end
+				for index, side in AROUND do
+					local next = at + side
+					if (open[next] or next == here) and not field[next] and (index < 5 or (open[at + math.sign(side) * SIDE] and open[next - math.sign(side) * SIDE])) then
+						field[next] = field[at] + 1
+						table.insert(queue, next)
+					end
+				end
+			end
+		end
+		local best, score = here, field[here] or math.huge
+		for index, side in AROUND do
+			local next = here + side
+			if (field[next] or math.huge) < score and (index < 5 or (open[here + math.sign(side) * SIDE] and open[next - math.sign(side) * SIDE])) then
+				best, score = next, field[next]
+			end
+		end
+		return middle(best)
+	end
 end
 
 -- Игрок средней руки: skill от 0 до 1, как часто замечает удар и уворачивается и как точно затягивает сетку.
@@ -41,6 +117,7 @@ local function brain(world, skill: number)
 	local seen, tired, beat, press = {}, false, nil, 0
 	local fears, fell, last = {}, 0, nil :: any -- кто сколько раз победил: после двух раз к нему не лезет
 	local stuck, sx, sz = 0, 0, 0 -- сколько секунд топчется на месте
+	local path = guide(world)
 	local function toward(x: number, z: number): (number, number, number)
 		local dx, dz = x - world.you.x, z - world.you.z
 		local long = math.max(1e-3, math.sqrt(dx * dx + dz * dz))
@@ -142,6 +219,9 @@ local function brain(world, skill: number)
 		if best then
 			local dx, dz, away = toward(bx, bz)
 			input.mx, input.mz, input.ax, input.az = dx, dz, dx, dz
+			if away > 8 then
+				input.mx, input.mz = toward(path(you.x, you.z, bx, bz))
+			end
 			stuck += DT
 			if (you.x - sx) ^ 2 + (you.z - sz) ^ 2 > 4 ^ 2 then
 				stuck, sx, sz = 0, you.x, you.z
@@ -174,13 +254,53 @@ local function brain(world, skill: number)
 	end
 end
 
+-- От входа по земле можно дойти до каждого лагеря, до вепря и до обеих арок.
+local function checkIsle()
+	local place = fresh()
+	local open = passable(place.rocks)
+	local start = cell(place.home[1], place.home[2])
+	local reached, queue, first = { [start] = true }, { start }, 1
+	while first <= #queue do
+		for index = 1, 4 do
+			local next = queue[first] + AROUND[index]
+			if open[next] and not reached[next] then
+				reached[next] = true
+				table.insert(queue, next)
+			end
+		end
+		first += 1
+	end
+	local function check(name: string, x: number, z: number, near: number)
+		local found = false
+		for i = -near, near do
+			for j = -near, near do
+				found = found or reached[cell(x, z) + i * SIDE + j] == true
+			end
+		end
+		assert(found, `{name} ({x}, {z}): не дойти от входа`)
+	end
+	for index, camp in place.camps do
+		check(`лагерь {index}`, camp.x, camp.z, 1)
+	end
+	check("логово вепря", place.lair[1], place.lair[2], 1)
+	for _, arch in Isle.ARCHES do
+		check("арка", arch[1], arch[2], 3)
+	end
+	local levels = {}
+	for _, camp in place.camps do
+		levels[camp.level] = true
+	end
+	assert(#levels == 9, "на острове нет лагерей какого-то уровня")
+	print(`Остров в порядке: до всех {#place.camps} лагерей, вепря и арок можно дойти, предметов {#Layout.props}`)
+end
+
 -- Сетка по шагам: кого держит, кого нет, как её затягивают, что бывает после поимки и после неудачи.
 local function checkNet()
 	math.randomseed(7)
 	local world, you
 	local IDLE = { mx = 0, mz = 0, ax = 0, az = -1 }
 	local function start(hero: string, pack: { string }?, ranks: { [string]: number }?)
-		world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR, hero, pack, ranks)
+		world = Hunt.new(fresh(), hero, pack, ranks)
 		you = world.you
 		world.wait = math.huge -- чужие не приходят
 	end
@@ -285,7 +405,7 @@ local function checkLevels()
 		assert(now > before + 6.9, `уровень {level} достаётся не дольше прежнего`)
 		assert(level <= Hunt.BOSS_AT or now > before * 1.2, `после вепря уровень {level} слишком лёгкий`)
 	end
-	local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf")
+	local world = Hunt.new(fresh(true), "AshWolf")
 	local you = world.you
 	you.level, you.food, world.pack, world.ranks.FrostBear, world.grown.FrostBear = 6, 11, { "AshWolf", "FrostBear" }, 2, { 3, 5 }
 	Hunt.swap(world, "FrostBear")
@@ -294,7 +414,7 @@ local function checkLevels()
 	Hunt.swap(world, "AshWolf")
 	assert(you.level == 6 and you.food == 11, "волк забыл свой уровень")
 	Hunt.keep(world)
-	world = Hunt.new(dry, {}, HOME, LAIR, "FrostBear", world.pack, world.ranks, world.grown)
+	world = Hunt.new(fresh(true), "FrostBear", world.pack, world.ranks, world.grown)
 	assert(world.you.level == 3 and world.you.food == 7, "в новой охоте уровень пропал")
 	Hunt.swap(world, "AshWolf")
 	assert(world.you.level == 6, "в новой охоте пропал уровень остальных")
@@ -304,7 +424,7 @@ end
 -- Поражение: упавшего сменяет другой, дикий уходит, а когда сменить некому, игрок встаёт у входа ослабленный.
 local function checkDeath()
 	math.randomseed(3)
-	local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf", { "AshWolf", "FrostBear", "Cerberus" }, { AshWolf = 1, FrostBear = 1, Cerberus = 1 }, { AshWolf = { 6, 50 }, FrostBear = { 3, 5 }, Cerberus = { 5, 0 } })
+	local world = Hunt.new(fresh(true), "AshWolf", { "AshWolf", "FrostBear", "Cerberus" }, { AshWolf = 1, FrostBear = 1, Cerberus = 1 }, { AshWolf = { 6, 50 }, FrostBear = { 3, 5 }, Cerberus = { 5, 0 } })
 	local you = world.you
 	world.wait = math.huge
 	local function alone(...) -- на острове только игрок и эти звери
@@ -359,7 +479,7 @@ end
 
 -- Кто оказался внутри стоящего игрока, отступает, а игрок остаётся на месте.
 local function checkInside()
-	local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf")
+	local world = Hunt.new(fresh(true), "AshWolf")
 	local you, beast = world.you, Hunt.visit(world)
 	beast.x, beast.z, beast.stun = you.x, you.z, 99
 	for _ = 1, 1.2 / DT do
@@ -373,7 +493,7 @@ end
 local function checkSpecials()
 	for species in Hunt.heroes do
 		for rarity = 1, #Hunt.RARITY do
-			local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf")
+			local world = Hunt.new(fresh(true), "AshWolf")
 			local you, beast = world.you, Hunt.visit(world)
 			world.wait = math.huge
 			for index = #world.beasts, 1, -1 do
@@ -403,7 +523,7 @@ end
 
 -- Игрок проходит сквозь толпу и никого не сдвигает.
 local function checkCrowd()
-	local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf")
+	local world = Hunt.new(fresh(true), "AshWolf")
 	local you = world.you
 	local wall = {}
 	for _, beast in world.beasts do
@@ -443,7 +563,7 @@ local function checkPress()
 					if busy == press then
 						continue
 					end
-					local world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR, hero)
+					local world = Hunt.new(fresh(), hero)
 					local you = world.you
 					you.level, you.rage, you.hp = 7, 1, you.max
 					for index = #world.beasts, 1, -1 do -- никто не мешает
@@ -485,7 +605,7 @@ local function checkPress()
 end
 
 local function play(hero: string, skill: number)
-	local world = Hunt.new(dry, Rocks(Layout, "GreenHills"), HOME, LAIR, hero)
+	local world = Hunt.new(fresh(), hero)
 	local think = brain(world, skill)
 	local log = { levels = { 0 }, first = nil, idle = 0, rivals = 0, dodges = 0, smashed = 0, caught = 0, torn = 0, came = 0, ranks = {} :: { number }, downs = 0, prey = 0, duel = {} :: { [any]: { number } }, duels = {} :: { string }, worst = 0, winds = 0, fight = 0, broken = 0, used = {} :: { [string]: number }, boss = nil :: number? }
 	local quiet = 0
@@ -550,7 +670,7 @@ local function play(hero: string, skill: number)
 			assert(beast.hp > 0 and beast.hp <= beast.max + 1e-6, "здоровье вне границ")
 			wild += if beast.kind == "rival" then 1 else 0
 		end
-		assert(#world.beasts < 78 and wild <= 2, "зверей становится всё больше")
+		assert(#world.beasts < 8 * #world.camps and wild <= 2, "зверей становится всё больше")
 		assert(#world.shots < 20 and #world.pools < 4 and #world.dangers < 30, "снаряды не исчезают")
 		assert(world.you.rage >= 0 and world.you.rage <= 1, "шкала ультимейта вне границ")
 	end
@@ -561,6 +681,7 @@ local function clock(seconds: number?): string
 	return if seconds then string.format("%d:%02d", seconds // 60, seconds % 60) else "нет"
 end
 
+checkIsle()
 checkLevels()
 checkNet()
 checkInside()

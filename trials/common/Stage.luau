@@ -25,6 +25,11 @@ ray.FilterType = Enum.RaycastFilterType.Include
 ray.FilterDescendantsInstances = { Workspace.Terrain }
 ray.IgnoreWater = true
 
+-- По этой детали тоже можно ходить: мост.
+function Stage.floor(part: BasePart)
+	ray:AddToFilter(part)
+end
+
 -- Где земля в этой точке и куда она наклонена.
 function Stage.ground(x: number, z: number): (Vector3, Vector3)
 	local hit = Workspace:Raycast(Vector3.new(x, 130, z), up * -220, ray)
@@ -143,6 +148,9 @@ function Stage.place(body, x: number, z: number, look: Vector3, dt: number, y: n
 		creature:resize(body.size)
 	end
 	local at, normal = Stage.ground(x, z)
+	if normal.Y < 0.84 then -- на краю обрыва не заваливается набок: клонится не больше чем на 33 градуса
+		normal = Vector3.new(normal.X, 0, normal.Z).Unit * 0.54 + up * 0.84
+	end
 	body.lean = body.lean:Lerp(if straight or (y or 0) > 0 then up else normal, math.min(1, dt * 8)).Unit
 	local right = look:Cross(body.lean).Unit
 	creature.cframe = CFrame.fromMatrix(at + up * (y or 0), right, body.lean) * CFrame.Angles(tilt or 0, 0, 0)
