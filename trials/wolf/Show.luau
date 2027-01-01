@@ -687,6 +687,10 @@ function on.die(world, event)
 	if beast.kind == "you" then
 		Stage.act(body, "Faint", 0, 1.45, 1.2)
 		Sfx.play("faint")
+		local victor = event.by and event.by.kind == "rival" and bodies[event.by]
+		if victor then -- торжествует и уходит, см. quits в Hunt
+			Stage.act(victor, "Buff", 0.3, 1.2, 0.7)
+		end
 		return
 	end
 	drop(beast, body)
@@ -701,14 +705,23 @@ function on.die(world, event)
 end
 
 function on.back(world, event)
+	if event.fell then -- вместо упавшего вышел другой
+		Show.swap(world)
+		return
+	end
 	local body = bodies[event.beast]
 	body.busy = 0
 	body.creature:play("Idle")
 	Effects.enter(body.creature, Data.species[event.beast.species].family)
 end
 
+function on.rested(world, event)
+	Sfx.play("heal", 1.2)
+end
+
 function on.gone(world, event) -- погостил и ушёл
 	local body = bodies[event.beast]
+	Stage.unmark(event.beast)
 	if body then
 		kit.puff(body.creature:middle(), Stage.family(event.beast.species), 20, 1.6 * body.size, 10)
 		drop(event.beast, body)

@@ -23,7 +23,7 @@ local ISLAND = Land.islands.GreenHills
 local LAIR = { ISLAND.x + ISLAND.arena[1], ISLAND.z + ISLAND.arena[2] }
 local HOME = { ISLAND.x + ISLAND.arrival[1], ISLAND.z + ISLAND.arrival[2] }
 local DT = 1 / 30
-local LIMIT = 1500 -- дольше партию не ведём, секунд
+local LIMIT = 2700 -- дольше партию не ведём, секунд: слабому роботу поражения стоят времени
 
 local known = {}
 local function dry(x: number, z: number): boolean -- по клеткам в один шаг, иначе замер идёт вчетверо дольше
@@ -40,6 +40,7 @@ end
 local function brain(world, skill: number)
 	local seen, tired, beat, press = {}, false, nil, 0
 	local fears, fell, last = {}, 0, nil :: any -- кто сколько раз победил: после двух раз к нему не лезет
+	local stuck, sx, sz = 0, 0, 0 -- сколько секунд топчется на месте
 	local function toward(x: number, z: number): (number, number, number)
 		local dx, dz = x - world.you.x, z - world.you.z
 		local long = math.max(1e-3, math.sqrt(dx * dx + dz * dz))
@@ -141,6 +142,14 @@ local function brain(world, skill: number)
 		if best then
 			local dx, dz, away = toward(bx, bz)
 			input.mx, input.mz, input.ax, input.az = dx, dz, dx, dz
+			stuck += DT
+			if (you.x - sx) ^ 2 + (you.z - sz) ^ 2 > 4 ^ 2 then
+				stuck, sx, sz = 0, you.x, you.z
+			end
+			if stuck > 6 and away > 8 then -- упёрся в дерево: обходит
+				input.mx, input.mz = -dz, dx
+				return input
+			end
 			if best.species then
 				local size = Hunt.sizeOf(you)
 				local shoots = Hunt.heroes[you.species].bite[1].way == "shot"
@@ -292,6 +301,62 @@ local function checkLevels()
 	print("Уровни в порядке: у каждого питомца свой, остаётся навсегда, каждый следующий дольше")
 end
 
+-- Поражение: упавшего сменяет другой, дикий уходит, а когда сменить некому, игрок встаёт у входа ослабленный.
+local function checkDeath()
+	math.randomseed(3)
+	local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf", { "AshWolf", "FrostBear", "Cerberus" }, { AshWolf = 1, FrostBear = 1, Cerberus = 1 }, { AshWolf = { 6, 50 }, FrostBear = { 3, 5 }, Cerberus = { 5, 0 } })
+	local you = world.you
+	world.wait = math.huge
+	local function alone(...) -- на острове только игрок и эти звери
+		local keep = { you, ... }
+		for index = #world.beasts, 1, -1 do
+			if not table.find(keep, world.beasts[index]) then
+				table.remove(world.beasts, index)
+			end
+		end
+	end
+	local function run(seconds: number): { [string]: any }
+		local seen = {}
+		for _ = 1, seconds / DT do
+			for _, event in Hunt.step(world, DT, { mx = 0, mz = 0, ax = 0, az = -1 }) do
+				seen[event.kind] = event
+			end
+		end
+		return seen
+	end
+	local function kill(by): { [string]: any }
+		you.safe, you.burn, you.x, you.z = 0, { left = 1, by = by, power = 1e9, tick = 0 }, HOME[1], HOME[2] - 120
+		return run(3.2)
+	end
+	local foe, other = Hunt.visit(world), nil
+	repeat -- visit ставит где придётся, нужен второй подальше
+		other = Hunt.visit(world)
+	until other.species ~= foe.species
+	local boss = Hunt.visit(world)
+	boss.kind, boss.target = "boss", you
+	alone(foe, other, boss)
+	foe.x, foe.z, other.x, other.z, other.bored = HOME[1] + 20, HOME[2] - 120, HOME[1], HOME[2] - 20, math.huge
+	boss.x, boss.z, boss.stun = world.lair[1], world.lair[2], 99
+	local seen = kill(foe)
+	assert(seen.die.quits[1] == foe and #seen.die.quits == 1, "уходит не тот, с кем бился игрок")
+	assert(seen.gone and seen.gone.won and seen.gone.beast == foe and foe.dead and not table.find(world.beasts, foe), "победивший питомец не ушёл")
+	assert(not other.dead and not boss.dead, "ушёл тот, кто не дрался, или вепрь")
+	assert(seen.back.fell == "AshWolf" and you.species == "Cerberus" and you.level == 5 and you.hp == you.max, "упавшего сменил не самый взрослый или не полный сил")
+	assert(world.grown.AshWolf[1] == 6 and math.abs(world.grown.AshWolf[2] - 35) < 1e-6, "упавший потерял не треть опыта или уровень")
+	assert(Hunt.tired(world, "AshWolf") > 100 and Hunt.tired(world, "Cerberus") == 0, "упавший не отдыхает")
+	alone()
+	you.rage = 1
+	kill(you)
+	assert(you.species == "FrostBear" and Hunt.tired(world, "Cerberus") > 100, "второго упавшего не сменил последний")
+	seen = kill(you)
+	assert(you.species == "FrostBear" and not seen.back.fell and Hunt.tired(world, "FrostBear") == 0, "когда сменить некому, тот же питомец должен встать сам")
+	assert(you.rage == 0 and you.hp < you.max * 0.6, "встал без потерь")
+	assert((you.x - HOME[1]) ^ 2 + (you.z - HOME[2]) ^ 2 < 15 ^ 2, "встал не у входа")
+	seen = run(125)
+	assert(seen.rested and Hunt.tired(world, "AshWolf") == 0 and Hunt.tired(world, "Cerberus") == 0, "отдых не кончается")
+	print("Поражение в порядке: упавший отдыхает, его сменяет другой, дикий уходит, вепрь остаётся")
+end
+
 -- Кто оказался внутри стоящего игрока, отступает, а игрок остаётся на месте.
 local function checkInside()
 	local world = Hunt.new(dry, {}, HOME, LAIR, "AshWolf")
@@ -426,6 +491,9 @@ local function play(hero: string, skill: number)
 	local quiet = 0
 	while world.time < LIMIT and not world.won do
 		quiet += DT
+		if world.you.species ~= hero and Hunt.tired(world, hero) == 0 and not world.you.dead and not (world.net and world.net.on) then
+			Hunt.swap(world, hero) -- свой отдохнул
+		end
 		for _, event in Hunt.step(world, DT, think()) do
 			if event.kind == "die" and event.by == world.you then
 				log.first = log.first or world.time
@@ -496,6 +564,7 @@ end
 checkLevels()
 checkNet()
 checkInside()
+checkDeath()
 checkSpecials()
 checkCrowd()
 checkPress()

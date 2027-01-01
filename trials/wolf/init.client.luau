@@ -83,7 +83,33 @@ local swap = Ui.click({ Position = UDim2.fromOffset(8, 62), Size = UDim2.fromOff
 	Screen.press("swap")
 end, { icon = "claw" })
 
--- Окно с чудовищами: list из Hunt.heroes. Возвращает выбранное.
+local function clock(seconds: number): string
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+
+-- Под кнопкой «Сменить»: кто отдыхает после поражения и сколько ещё.
+local resting = {}
+local function drawRest()
+	local count = 0
+	for _, hero in world.pack do
+		local left, row = Hunt.tired(world, hero), resting[hero]
+		if left > 0 and not row then
+			row = Ui.make("Frame", { Size = UDim2.fromOffset(150, 38), BackgroundTransparency = 1 }, Ui.gui)
+			Ui.skin(row, "card")
+			Ui.portrait(hero, { Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(40, 32) }, row)
+			Ui.text({ Name = "Left", Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -54, 1, 0), TextXAlignment = Enum.TextXAlignment.Left }, 14, row)
+			resting[hero] = row
+		end
+		if row then
+			row.Visible = left > 0
+			row.Position = UDim2.fromOffset(8, 104 + 42 * count)
+			row.Left.Text = `отдых {clock(math.ceil(left))}`
+			count += if left > 0 then 1 else 0
+		end
+	end
+end
+
+-- Окно с чудовищами: list из Hunt.heroes. Возвращает выбранное. Того, кто отдыхает, выбрать нельзя.
 local ABOUT = {
 	AshWolf = { "Быстрый. Бьёт сериями", "и поджигает", "Подходит вплотную" },
 	StoneGolem = { "Медленный и крепкий.", "Бросает валуны", "Тяжело приземляется" },
@@ -96,7 +122,7 @@ local ABOUT = {
 	RuneRhino = { "Самый крепкий.", "Таранит насквозь", "Медленно бьёт" },
 }
 local WIDE = 5 -- столько карточек в ряду, когда существ больше четырёх
-local function choose(title: string, list: { string }, grown: { [string]: { number } }?): string
+local function choose(title: string, list: { string }, known: boolean?): string
 	Screen.open = true
 	local page = Ui.window(UDim2.new(0.86, 0, 0, 322), Ui.gui, title)
 	local panel = page.Parent :: Frame
@@ -106,13 +132,21 @@ local function choose(title: string, list: { string }, grown: { [string]: { numb
 	local across = if small then WIDE else math.max(3, #list)
 	for index, hero in list do
 		local col, row = (index - 1) % across, (index - 1) // across
-		local level = if grown and grown[hero] then `, ур. {grown[hero][1]}` else ""
+		local own, left = known and world.grown[hero], Hunt.tired(world, hero)
+		local level = if left > 0 then `, отдых {clock(math.ceil(left))}` elseif own then `, ур. {own[1]}` else ""
 		local card = Ui.tile({
 			Position = UDim2.new(col / across, 4, if small then row / 2 else 0, if small then 3 * row else 0),
 			Size = UDim2.new(1 / across, -8, if small then 0.5 else 1, if small then -3 else 0),
 		}, page, function()
-			answer:Fire(hero)
+			if left > 0 then
+				Sfx.play("bad", 1.2)
+			else
+				answer:Fire(hero)
+			end
 		end)
+		if left > 0 then
+			Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 10, 22), BackgroundTransparency = 0.45, ZIndex = 5 }, card)
+		end
 		if small then
 			Ui.portrait(hero, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(1, -12, 1, -34) }, card)
 			Ui.text({ Position = UDim2.new(0, 4, 1, -28), Size = UDim2.new(1, -8, 0, 21), Text = Hunt.heroes[hero].name .. level, TextColor3 = Ui.gold }, 15, card)
@@ -390,6 +424,24 @@ local function celebrate(event)
 	end
 end
 
+-- Упавшего сменил другой. Есть из кого выбирать: спрашиваем.
+local function relay(fell: string)
+	local name, free = Hunt.heroes[fell].name, 0
+	for _, hero in world.pack do
+		free += if Hunt.tired(world, hero) == 0 then 1 else 0
+	end
+	if free > 1 then
+		Hunt.keep(world)
+		local hero = choose(`{name} отдыхает. Кем продолжить?`, world.pack, true)
+		if hero ~= world.you.species then
+			Hunt.swap(world, hero)
+			Show.swap(world)
+		end
+	else
+		Screen.say(`{name} отдыхает`, `Вернётся через {clock(math.round(Hunt.tired(world, fell)))}. Теперь вы {Hunt.heroes[world.you.species].name}`)
+	end
+end
+
 local function tell(event)
 	local you, beast = world.you, event.beast
 	local net = if touch then "зелёная кнопка" else "F"
@@ -405,10 +457,23 @@ local function tell(event)
 	elseif beast == you and event.kind == "hurt" then
 		Screen.pain(event.amount / you.max)
 	elseif beast == you and event.kind == "die" then
-		Screen.say(if event.by then `Вас {if she(event.by) then "одолела" else "одолел"} {nameOf(event.by)}` else "Вы пали", "Часть опыта осталась там, где вы упали", RED)
+		local wild = event.quits[1]
+		local quit = if not wild then "" elseif wild ~= event.by then `{wild.name} уходит. ` elseif she(wild) then "Она уходит. " else "Он уходит. "
+		Screen.say(if event.by then `Вас {if she(event.by) then "одолела" else "одолел"} {nameOf(event.by)}` else "Вы пали", `{quit}Часть опыта осталась там, где вы упали`, RED)
+	elseif beast == you and event.kind == "back" then
+		if event.fell then
+			task.spawn(relay, event.fell)
+		else
+			Screen.say("Вы снова у входа", if #world.pack > 1 then "Остальные ещё отдыхают. Здоровья половина, ультимейт с нуля" else "Здоровья половина, ультимейт с нуля. Поймайте питомца, и он вас подменит")
+		end
+	elseif event.kind == "rested" then
+		if not world.net then -- место под кольцо
+			local hero = Hunt.heroes[event.species]
+			Screen.say(`{hero.name} снова в строю`, if touch then "Превратиться: кнопка «Сменить»" else "Превратиться: Tab", Color3.fromRGB(140, 226, 130))
+		end
 	elseif event.kind == "appear" then
 		Screen.say(beast.name, `{Catch.word(beast)}, уровень {beast.level}. {if Hunt.wanted(world, beast) then "Ищите столб света" else "Такой у вас уже есть"}`, Catch.color(beast.rarity))
-	elseif event.kind == "gone" then
+	elseif event.kind == "gone" and not event.won then
 		Screen.say(`{beast.name} {if she(beast) then "ушла" else "ушёл"}`, "Скоро придёт кто-нибудь ещё", Catch.color(beast.rarity))
 	elseif event.kind == "fury" and beast.kind == "rival" then
 		once("fury", "Питомец в ярости", "Бьёт чаще. Метка на его полосе: отсюда держит сетка", RED)
@@ -427,10 +492,6 @@ local function tell(event)
 	end
 end
 
-local function clock(seconds: number): string
-	return string.format("%d:%02d", seconds // 60, seconds % 60)
-end
-
 local function finish()
 	task.wait(2.2)
 	local answer = Screen.ask("Зелёные холмы ваши!", {
@@ -440,7 +501,8 @@ local function finish()
 	}, { { "Ещё раз" }, { "Бегать дальше", Ui.button } })
 	if answer == 1 then
 		Hunt.keep(world)
-		local hero, old = choose("Кем теперь?", world.pack, world.grown), world
+		table.clear(world.tired) -- к новой охоте все отдохнули
+		local hero, old = choose("Кем теперь?", world.pack, true), world
 		Show.clear()
 		world = Hunt.new(dry, rocks, HOME, LAIR, hero, old.pack, old.ranks, old.grown) -- пойманные и их уровни остаются с игроком
 		yaw, focus = 0, nil
@@ -453,7 +515,7 @@ local function change()
 		return
 	end
 	Hunt.keep(world)
-	local hero = choose("В кого превратиться?", world.pack, world.grown)
+	local hero = choose("В кого превратиться?", world.pack, true)
 	if hero ~= world.you.species and not world.you.dead then
 		Hunt.swap(world, hero)
 		Show.swap(world)
@@ -496,7 +558,7 @@ local function frame(dt: number)
 	healthText.Text = `{math.ceil(if you.dead then 0 else you.hp)} / {math.ceil(you.max)}`
 	growth.Size = UDim2.fromScale(math.clamp(you.food / Hunt.need(you.level), 0, 1), 1)
 	growthText.Text = if you.level == Hunt.LAST then `Уровень {you.level}` else `Уровень {you.level}   {math.floor(you.food / Hunt.need(you.level) * 100)}%`
-	local full = you.rage >= 1
+	local full = you.rage >= 1 and not you.dead -- иначе надпись закроет ту, что о поражении
 	rage.Size = UDim2.fromScale(you.rage, 1)
 	rageText.Text = if not full then "Ультимейт" elseif touch then "Ультимейт готов!" else "Ультимейт готов: R"
 	if full and not ready then
@@ -534,6 +596,7 @@ local function frame(dt: number)
 		scent:SetAttribute("Z", close and close.z)
 		if playing then
 			drawBoard()
+			drawRest()
 			Music.battle(if world.boss and not world.boss.dead and world.boss.target == you then "Guardian" else nil)
 		end
 		local character = player.Character -- за ним следят свет острова и музыка

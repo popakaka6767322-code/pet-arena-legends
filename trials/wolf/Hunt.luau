@@ -229,6 +229,7 @@ end
 local CAMPS, CROWD, APART = 12, { 4, 6 }, 40 -- лагерей на острове, мелочи в каждом, не ближе друг к другу
 local RETURN = 25 -- через столько секунд лагерь снова полон
 local WILDS, FIRST, EVERY = 2, 90, { 130, 200 } -- диких питомцев сразу, когда приходит первый и через сколько следующие
+local REST = 120 -- столько секунд питомец отдыхает после поражения, если его есть кем заменить
 local EARLY = 60 -- раньше вепрь не просыпается, даже если игрок пришёл уже взрослым
 local STAY = { 220, 60 } -- сколько питомец гостит на острове: всегда и ещё за каждую редкость
 local SIGHT = { 3, 17 } -- с какого расстояния гоблины бросаются на игрока: на его размер и запас
@@ -422,6 +423,7 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 		pack = pack or { hero }, -- в кого игрок умеет превращаться
 		ranks = ranks or { [hero] = 1 }, -- какой они редкости
 		grown = grown or {}, -- { уровень, опыт } каждого: они у питомца навсегда. Про того, кем играет сейчас, верит you, см. Hunt.keep
+		tired = {} :: { [string]: number }, -- кто отдыхает после поражения и до какого времени
 		net = nil :: any, -- сетка: летит или держит
 		wait = FIRST, -- через столько секунд придёт следующий питомец
 		dry = dry,
@@ -450,6 +452,23 @@ function Hunt.new(dry: (number, number) -> boolean, rocks, home: { number }, lai
 	})
 	settle(world)
 	return world
+end
+
+-- Сколько секунд питомцу ещё отдыхать после поражения. Ноль: готов.
+function Hunt.tired(world, species: string): number
+	return math.max(0, (world.tired[species] or 0) - world.time)
+end
+
+-- Кто заменит упавшего: самый взрослый из отдохнувших.
+local function spare(world): string?
+	local best, top = nil, 0
+	for _, species in world.pack do
+		local level = if world.grown[species] then world.grown[species][1] else 1
+		if species ~= world.you.species and Hunt.tired(world, species) == 0 and level > top then
+			best, top = species, level
+		end
+	end
+	return best
 end
 
 -- Запоминает, как вырос тот, кем игрок играет сейчас.
@@ -516,11 +535,33 @@ local function drop(world, x: number, z: number, total: number, count: number)
 	end
 end
 
+-- Особые удары этого зверя отменяются: его сбили, поймали или он упал.
+local function calm(world, beast)
+	for index = #world.dangers, 1, -1 do
+		if world.dangers[index].by == beast then
+			say(world, "fade", { danger = table.remove(world.dangers, index) })
+		end
+	end
+end
+
+-- Дикий питомец уходит с острова. won: после победы над игроком.
+local function leave(world, beast, won: boolean?)
+	beast.dead = true
+	calm(world, beast)
+	table.remove(world.beasts, table.find(world.beasts, beast) :: number)
+	say(world, "gone", { beast = beast, won = won })
+end
+
 local function die(world, beast, by)
 	beast.dead = true
 	table.remove(world.beasts, table.find(world.beasts, beast) :: number)
-	say(world, "die", { beast = beast, by = by })
-	local you = world.you
+	local you, quits = world.you, {}
+	for _, other in if beast == you then world.beasts else {} do -- дикие, с которыми бился упавший игрок, уходят
+		if other.kind == "rival" and (other == by or other.target == you or (other.anger == you and other.calm < 12)) then
+			table.insert(quits, other)
+		end
+	end
+	say(world, "die", { beast = beast, by = by, quits = quits })
 	if beast.kind == "you" then
 		world.deaths += 1
 		local lost = beast.food * 0.3 -- уровень остаётся, часть опыта лежит там, где упал
@@ -528,16 +569,30 @@ local function die(world, beast, by)
 		if lost > 0 then
 			drop(world, beast.x, beast.z, lost, 8)
 		end
+		after(world, 1.6, function()
+			for _, other in quits do
+				if not other.dead then
+					leave(world, other, true)
+				end
+			end
+		end)
 		after(world, 3, function()
-			-- встаёт ближе ко входу, чем упал
-			beast.x, beast.z = spot(world, beast.x + (world.home[1] - beast.x) * 0.35, beast.z + (world.home[2] - beast.z) * 0.35, 0, 30)
+			local hero, fell = spare(world), beast.species
+			if hero then -- его подменяет другой, ближе ко входу, чем упал прежний
+				world.tired[fell] = world.time + REST
+				Hunt.swap(world, hero)
+				beast.x, beast.z = spot(world, beast.x + (world.home[1] - beast.x) * 0.35, beast.z + (world.home[2] - beast.z) * 0.35, 0, 30)
+			else -- подменить некому: встаёт сам, у входа и ослабленный
+				beast.x, beast.z = spot(world, world.home[1], world.home[2], 0, 12)
+				beast.rage = 0
+			end
 			beast.dead, beast.safe, beast.stun, beast.act, beast.burn, beast.hop = false, 2.5, 0, nil, nil, nil
 			beast.next, beast.flee = nil, nil
 			beast.y, beast.kx, beast.kz, beast.vx, beast.vz = 0, 0, 0, 0, 0
 			beast.max = Hunt.health(beast.level) * beast.tough
-			beast.hp = beast.max
+			beast.hp = beast.max * (if hero then 1 else 0.5)
 			table.insert(world.beasts, beast)
-			say(world, "back", { beast = beast })
+			say(world, "back", { beast = beast, fell = if hero then fell else nil })
 		end)
 		return
 	end
@@ -563,15 +618,6 @@ local function die(world, beast, by)
 	elseif beast.kind == "boss" and by == you then
 		world.won = world.time
 		say(world, "win", {})
-	end
-end
-
--- Особые удары этого зверя отменяются: его сбили, поймали или он упал.
-local function calm(world, beast)
-	for index = #world.dangers, 1, -1 do
-		if world.dangers[index].by == beast then
-			say(world, "fade", { danger = table.remove(world.dangers, index) })
-		end
 	end
 end
 
@@ -866,6 +912,7 @@ local function tug(world, net, dt: number, pressed: boolean)
 			table.insert(world.pack, beast.species)
 		end
 		world.ranks[beast.species] = beast.rarity
+		world.tired[beast.species] = nil -- этот полон сил
 		Hunt.keep(world)
 		local own = world.grown[beast.species]
 		if not own or own[1] < beast.level then -- приходит с тем уровнем, на каком пойман. Тот, что уже вырос у игрока, не убавится
@@ -1534,7 +1581,7 @@ local function stepFighter(world, beast, dt: number): (number, number, number)
 		return dx, dz, top
 	end
 	if beast.kind == "boss" then
-		beast.hp = math.min(beast.max, beast.hp + beast.max * 0.006 * dt) -- медленно: неудачная попытка тоже приближает победу
+		beast.hp = math.min(beast.max, beast.hp + beast.max * 0.002 * dt) -- медленно: за отдых упавшего питомца вернёт лишь четверть, неудачная попытка тоже приближает победу
 		local dx, dz, away = flat(world.lair[1] - beast.x, world.lair[2] - beast.z)
 		return dx, dz, if away > 3 then 14 else 0
 	end
@@ -1696,6 +1743,12 @@ function Hunt.step(world, dt: number, input): { any }
 			item.act()
 		end
 	end
+	for species, at in world.tired do
+		if world.time >= at then
+			world.tired[species] = nil
+			say(world, "rested", { species = species })
+		end
+	end
 	if you.level >= Hunt.BOSS_AT and not world.boss and world.time > EARLY then
 		world.boss = spawn(world, "boss", "MossBoar", you.level, world.lair[1], world.lair[2], { name = "Древний вепрь", turn = 1, cool = 2, think = 0 })
 		say(world, "boss", { beast = world.boss })
@@ -1757,9 +1810,7 @@ function Hunt.step(world, dt: number, input): { any }
 				end
 				beast.stay -= dt
 				if beast.stay <= 0 and beast.calm > 12 and not beast.net and not beast.down and not beast.target then -- погостил и ушёл
-					beast.dead = true
-					table.remove(world.beasts, table.find(world.beasts, beast) :: number)
-					say(world, "gone", { beast = beast })
+					leave(world, beast)
 				end
 			end
 		end
