@@ -151,24 +151,32 @@ function Stage.place(body, x: number, z: number, look: Vector3, dt: number, y: n
 	end
 end
 
--- Походка по скорости, если не занят ударом.
-function Stage.walk(body, speed: number)
-	if os.clock() < body.busy then
-		return
-	end
+-- Походка по скорости. Занят ударом: бегут одни лапы, и только если удар это разрешил. air: лапы в воздухе.
+function Stage.walk(body, speed: number, air: boolean?)
 	local creature, data = body.creature, Creature.data(body.species)
 	local size = creature.size
 	local clip = if speed < 1.5 then "Idle" elseif speed < data.walk * size * 2 then "Walk" else "Run"
+	local pace = if clip == "Idle" then 1 else math.clamp(speed / size / (if clip == "Walk" then data.walk else data.run), 0.6, 2.6)
+	if os.clock() < body.busy then
+		if body.run then
+			creature:stride(if clip == "Idle" or air then nil else clip, pace, if type(body.run) == "string" then body.run else nil)
+		end
+		return
+	end
 	creature:play(clip)
-	creature.speed = if clip == "Idle" then 1 else math.clamp(speed / size / (if clip == "Walk" then data.walk else data.run), 0.6, 2.6)
+	creature.speed = pace
 end
 
 -- Кусок движения от from до to секунд, растянутый на seconds.
-function Stage.act(body, clip: string, from: number, to: number, seconds: number)
+-- run: лапы при этом бегут. Вместо true можно назвать лапу, которая занята ударом, например "FUpR".
+function Stage.act(body, clip: string, from: number, to: number, seconds: number, run: (boolean | string)?)
 	local creature = body.creature
 	creature:play(clip, (to - from) / seconds)
 	creature.time, creature.fade = from, 0.4
-	body.busy = os.clock() + seconds
+	body.busy, body.run = os.clock() + seconds, run
+	if not run then
+		creature:stride(nil)
+	end
 end
 
 -- Замах ровно на seconds, потом Stage.follow доводит удар до конца. heavy: бьёт обеими лапами сверху.

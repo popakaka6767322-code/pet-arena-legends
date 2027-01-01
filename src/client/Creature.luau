@@ -599,6 +599,8 @@ function Creature.new(species: string, at: CFrame, parent: Instance, paint: stri
 		fade = 1,
 		pose = {},
 		from = nil :: any,
+		gait = nil :: any, -- чем заняты лапы, пока тело бьёт
+		strode = nil :: any,
 		entry = nil :: any,
 		model = nil :: any,
 		aura = nil :: any, -- часть с частицами из Effects.aura
@@ -626,9 +628,60 @@ function Creature.play(self, clip: string, speed: number?)
 	if self.clip == clip and LOOPS[clip] then
 		return
 	end
+	local from, fade = self.from, self.fade
 	self.from = table.clone(self.pose)
 	self.fade = 0
-	self.clip, self.time, self.speed = clip, 0, speed or 1
+	local time, gait = 0, self.gait
+	if not LOOPS[clip] then
+		if LOOPS[self.clip] then
+			self.strode = { clip = self.clip, time = self.time, at = os.clock(), from = from, fade = fade } -- бить начал на бегу
+		end
+	else
+		if gait and gait.clip == clip then
+			time = gait.time -- лапы и так бежали: продолжают с той же ноги
+		end
+		self.gait = nil
+	end
+	self.clip, self.time, self.speed = clip, time, speed or 1
+end
+
+-- Бег поверх удара: тело бьёт, а лапы идут своей походкой. Звать каждый кадр, пока длится удар.
+-- clip: Walk или Run, nil: остановился. keep: лапа, которая занята ударом и не бежит, например "FUpR".
+function Creature.stride(self, clip: string?, speed: number?, keep: string?)
+	local gait = self.gait
+	if not clip then
+		if gait then
+			gait.want = 0
+		end
+		return
+	end
+	if not gait then
+		local was = self.strode
+		local same = was ~= nil and was.clip ~= "Idle" and os.clock() - was.at < 0.1
+		gait = { clip = if same then was.clip else clip, time = if same then was.time else 0, weight = if same then 1 else 0, pose = {}, from = if same then was.from or {} else {}, fade = if same then was.fade else 1 }
+		self.gait = gait
+	end
+	if gait.clip ~= clip then -- с бега на шаг: та же нога, переход плавный
+		gait.time *= self:length(clip) / self:length(gait.clip)
+		gait.clip, gait.from, gait.fade = clip, table.clone(gait.pose), 0
+	end
+	gait.want, gait.speed, gait.keep = 1, speed or 1, keep
+end
+
+-- Где сейчас точка тела. at отсчитывается от кости, пока та не повёрнута.
+function Creature.spot(self, name: string, at: Vector3?): Vector3
+	local bones, index, place = self.entry.data.bones, 0, CFrame.new(at or Vector3.zero)
+	for number, bone in bones do
+		if bone[1] == name then
+			index = number
+		end
+	end
+	while index > 0 do
+		local bone = bones[index]
+		place = CFrame.new(bone[3], bone[4], bone[5]) * (self.pose[index] or CFrame.identity) * place
+		index = bone[2]
+	end
+	return self.cframe * (place.Position * self.size)
 end
 
 -- Сколько длится движение, секунд. Нет такого движения: длина обычной атаки.
@@ -678,6 +731,76 @@ function Creature.destroy(self)
 	end
 end
 
+-- Поза в доле time от начала движения. from, fade: из какой позы в неё переходит и насколько уже перешло.
+local function mixed(pose, clip, time: number, from, fade: number)
+	local at = time * (#clip.frames - 1)
+	local first = math.min(math.floor(at) + 1, #clip.frames - 1)
+	local a, b, mix = clip.frames[first], clip.frames[first + 1], at - first + 1
+	local blend = fade * fade * (3 - 2 * fade)
+	for bone = 1, #a do
+		local value = a[bone]:Lerp(b[bone], mix)
+		if blend < 1 and from[bone] then
+			value = from[bone]:Lerp(value, blend)
+		end
+		pose[bone] = value
+	end
+end
+
+-- Места костей от точки между лапами.
+local function placesOf(bones, pose): { CFrame }
+	local world = {}
+	for index, bone in bones do
+		local parent = if bone[2] == 0 then CFrame.identity else world[bone[2]]
+		world[index] = parent * CFrame.new(bone[3], bone[4], bone[5]) * pose[index]
+	end
+	return world
+end
+
+-- Доворачивает кость так, чтобы её ось axis легла вдоль way.
+local function aimed(turn: CFrame, axis: Vector3, way: Vector3): CFrame
+	local now = turn * axis
+	local around = now:Cross(way)
+	return if around.Magnitude < 1e-5 then turn else CFrame.fromAxisAngle(around.Unit, now:Angle(way)) * turn
+end
+
+local LEGS = { FUpL = true, FUpR = true, BUpL = true, BUpR = true } -- за бедром по порядку идут голень, стопа и пальцы
+-- Ставит лапы туда, где они в походке, а тело оставляет как в ударе: колено и локоть находим по длине костей.
+local function tread(self, dt: number)
+	local gait, bones, pose = self.gait, self.entry.data.bones, self.pose
+	gait.weight = math.clamp(gait.weight + dt * (if gait.want > 0 then 8 else -8), 0, 1)
+	if gait.want == 0 and gait.weight == 0 then
+		self.gait = nil
+		return
+	end
+	gait.time += dt * gait.speed
+	gait.fade = math.min(1, gait.fade + dt / FADE)
+	local clip = self.entry.clips[gait.clip]
+	mixed(gait.pose, clip, gait.time / clip.seconds % 1, gait.from, gait.fade)
+	local share = gait.weight * gait.weight * (3 - 2 * gait.weight)
+	pose[1] = CFrame.new(gait.pose[1].Position * share) * pose[1] -- тело покачивается в такт шагам
+	local now, goal = placesOf(bones, pose), placesOf(bones, gait.pose)
+	for thigh, bone in bones do
+		if not LEGS[bone[1]] or bone[1] == gait.keep then
+			continue
+		end
+		local shin, foot, toes = thigh + 1, thigh + 2, thigh + 3
+		local upper, lower = Vector3.new(bones[shin][3], bones[shin][4], bones[shin][5]), Vector3.new(bones[foot][3], bones[foot][4], bones[foot][5])
+		local a, b, hip = upper.Magnitude, lower.Magnitude, now[thigh].Position
+		local way = now[foot].Position:Lerp(goal[foot].Position, share) - hip
+		local far = math.clamp(way.Magnitude, math.abs(a - b) + 0.01, a + b - 0.01)
+		way = way.Unit
+		local knee = (now[shin].Position - hip):Lerp(goal[shin].Position - goal[thigh].Position, share)
+		local along = (a * a + far * far - b * b) / (2 * far)
+		local joint = way * along + (knee - way * knee:Dot(way)).Unit * math.sqrt(math.max(0, a * a - along * along))
+		local first = aimed(now[thigh].Rotation:Lerp(goal[thigh].Rotation, share), upper, joint)
+		local second = aimed(now[shin].Rotation:Lerp(goal[shin].Rotation, share), lower, way * far - joint)
+		pose[thigh] = now[bone[2]].Rotation:Inverse() * first
+		pose[shin] = first:Inverse() * second
+		pose[foot] = second:Inverse() * now[foot].Rotation:Lerp(goal[foot].Rotation, share)
+		pose[toes] = pose[toes]:Lerp(gait.pose[toes], share)
+	end
+end
+
 -- Поворот и сдвиг каждой кости относительно её родителя.
 local function sample(self)
 	local clip = self.entry.clips[self.clip] or self.entry.clips.Attack
@@ -692,24 +815,16 @@ local function sample(self)
 			return
 		end
 	end
-	local at = time * (#clip.frames - 1)
-	local first = math.min(math.floor(at) + 1, #clip.frames - 1)
-	local a, b, mix = clip.frames[first], clip.frames[first + 1], at - first + 1
-	local blend = self.fade * self.fade * (3 - 2 * self.fade)
-	local pose = self.pose
-	for bone = 1, #a do
-		local value = a[bone]:Lerp(b[bone], mix)
-		if blend < 1 and self.from[bone] then
-			value = self.from[bone]:Lerp(value, blend)
-		end
-		pose[bone] = value
-	end
+	mixed(self.pose, clip, time, self.from, self.fade)
 end
 
 function Creature.step(self, dt: number)
 	self.time += dt * self.speed
 	self.fade = math.min(1, self.fade + dt / FADE)
 	sample(self)
+	if self.gait then
+		tread(self, dt)
+	end
 	if self.aura then
 		self.aura.CFrame = CFrame.new(self:middle())
 	end
@@ -726,11 +841,7 @@ function Creature.step(self, dt: number)
 		end
 	end
 	-- дальше места костей от точки между лапами: по ним стоят шары запасной фигуры и кристаллы
-	local world, parts, places = {}, {}, {}
-	for index, bone in self.entry.data.bones do
-		local parent = if bone[2] == 0 then CFrame.identity else world[bone[2]]
-		world[index] = parent * CFrame.new(bone[3], bone[4], bone[5]) * self.pose[index]
-	end
+	local world, parts, places = placesOf(self.entry.data.bones, self.pose), {}, {}
 	for index, shape in if self.skinned then {} else self.entry.data.shapes do
 		parts[index] = self.parts[index]
 		places[index] = self.cframe

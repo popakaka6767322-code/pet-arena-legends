@@ -13,6 +13,7 @@ local Data = require(ReplicatedStorage.Shared.Data)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Wolf = require(script.Parent.Powers.AshWolf)
+local Drake = require(script.Parent.Powers.RiverDrake)
 
 local kit = Effects.kit
 local fire = kit.matter.Fire
@@ -21,6 +22,7 @@ local ice = table.clone(kit.matter.Water)
 ice.plate, ice.color, ice.light = Color3.fromHex("7CC8FF"), Color3.fromHex("6CC8FF"), Color3.fromHex("E4F8FF")
 
 -- Движения приёмов: { движение, с какой секунды, миг удара, до какой }. Сколько это длится, решает Hunt.heroes.
+-- run: лапы при этом бегут или идут. Вместо true названа лапа, которая занята ударом.
 local MOVES = {
 	AshWolf = {
 		bite = { { "Attack", 0.4, 0.52, 0.75 }, { "Cast", 0.4, 0.52, 0.75 }, { "Ultimate", 0.55, 0.78, 1.15 } },
@@ -37,11 +39,11 @@ local MOVES = {
 		best = { "Ultimate", 0.3, 0.85, 1.2 },
 	},
 	RiverDrake = {
-		bite = { { "Attack", 0.35, 0.5, 0.75 }, { "Cast", 0.35, 0.5, 0.75 }, { "Attack", 0.25, 0.5, 0.85 } },
-		heavy = { "Ultimate", 0.1, 0.72, 1.1 },
-		first = { "Cast", 0.35, 0.5, 0.9 },
-		second = { "Buff", 0.2, 0.6, 1 },
-		best = { "Ultimate", 0.1, 0.72, 1.3 },
+		bite = { { "Volley", 0, 0.125, 0.4, run = true }, { "Volley", 0.4375, 0.5625, 0.84, run = true }, { "Volley", 0.896, 1.021, 1.35, run = true } },
+		heavy = { "Harpoon", 0, 0.5, 0.95, run = true },
+		first = { "Jet", 0, 0.5, 1.1, run = true },
+		second = { "Whirl", 0, 0.292, 0.68, run = "FUpR" },
+		best = { "Flood", 0, 0.5, 1.05, run = true },
 	},
 }
 
@@ -147,6 +149,14 @@ local function lava(world): boolean
 	return world.you.species == "AshWolf" and Glow.ready()
 end
 
+-- У дрейка своя вода и лёд.
+local function water(world): boolean
+	return world.you.species == "RiverDrake" and Glow.ready()
+end
+local function mouthOf(creature): Vector3
+	return creature:spot("Head", Vector3.new(0, -0.5, -1.62))
+end
+
 local function moveOf(world, use: string)
 	local species, combo = world.you.species, world.you.combo
 	local own, skill = MOVES[species], Hunt.heroes[species][use]
@@ -163,12 +173,23 @@ function on.skill(world, event)
 	local body, skill = bodies[event.beast], event.skill
 	local creature, matter, move = body.creature, mine(world), moveOf(world, event.use)
 	if skill.hit then
-		Stage.act(body, move[1], move[2], move[3], skill.hit)
+		Stage.act(body, move[1], move[2], move[3], skill.hit, move.run)
 	else
-		Stage.act(body, move[1], move[2], move[4], skill.long)
+		Stage.act(body, move[1], move[2], move[4], skill.long, move.run)
+	end
+	local act = event.beast.act
+	local function going(): boolean -- приём ещё длится
+		return event.beast.act == act and creature.model ~= nil
 	end
 	if event.use == "heavy" then
 		Sfx.play("aura", 1.4)
+		if water(world) then
+			Drake.charge(function(bone)
+				return creature:spot(bone)
+			end, function()
+				return if going() then CFrame.new(mouthOf(creature)) * creature.cframe.Rotation else nil
+			end, creature.size, skill.hit)
+		end
 		if lava(world) then
 			task.delay(math.max(0, skill.hit - Wolf.SNAP), function()
 				if bodies[event.beast] == body and event.beast.act and event.beast.act.skill == skill then
@@ -184,25 +205,40 @@ function on.skill(world, event)
 			Wolf.howl(function()
 				return creature.cframe
 			end, creature:height(), body.size, 1.1)
+		elseif water(world) then
+			Glow.dusk(1, 0.7, Drake.DUSK)
+			Drake.rise(function()
+				return creature.cframe
+			end, creature:height(), creature.size, skill.hit)
 		else
 			kit.seal(CFrame.new(creature.cframe.Position + up * 0.2), matter, 5 + 4 * body.size, 0.9)
 		end
-		kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 6 + 5 * body.size, 0.5)
+		if not water(world) then
+			kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 6 + 5 * body.size, 0.5)
+		end
 		Sfx.play("thunder", 0.8)
 		kit.shake(0.7)
 	elseif skill.way == "breath" then
 		Sfx.play("burst", 0.6)
 		Sfx.play(if world.you.species == "RiverDrake" then "rain" else "storm", 1.3)
 		kit.shake(0.5)
+		local reach = skill.reach[1] * Hunt.sizeOf(event.beast) + skill.reach[2]
 		if lava(world) then
-			local act = event.beast.act
 			Wolf.breath(function(): CFrame?
-				if event.beast.act ~= act or not creature.model then
+				if not going() then
 					return nil
 				end
 				return creature.cframe * CFrame.new(0, creature:height() * 0.62, -creature:front() * 0.92) * CFrame.Angles(-0.02, 0, 0)
-			end, skill.reach[1] * Hunt.sizeOf(event.beast) + skill.reach[2], skill.long, 1.7 * creature.size, 26)
+			end, reach, skill.long, 1.7 * creature.size, 26)
+		elseif water(world) then
+			Drake.breath(function(): CFrame?
+				return if going() then CFrame.new(mouthOf(creature)) * creature.cframe.Rotation * CFrame.Angles(-0.04, 0, 0) else nil
+			end, reach, skill.long, 1.6 * creature.size, 24)
 		end
+	elseif skill.way == "pool" and water(world) then
+		Drake.scoop(function()
+			return creature:spot("FPawR")
+		end, creature.size, skill.hit)
 	elseif skill.way == "leap" then
 		kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 4 * creature.size + 2, 0.4)
 		Sfx.play("slash", 0.55)
@@ -270,6 +306,29 @@ end
 
 local FLY = { bite = "Spire", heavy = "Icicle", first = "Rock", best = "Wave" }
 local LONG = { Spire = 5, Icicle = 10.5 }
+-- Снаряд дрейка: стрела, гарпун или волна. Стрела вылетает из пасти и за несколько шагов выходит на свою высоту.
+local function pour(world, shot, heavy: boolean?)
+	local creature = bodies[world.you].creature
+	local way = Vector3.new(shot.dx, 0, shot.dz)
+	local far = shot.far / shot.skill.speed
+	shot.drawn = true
+	if shot.use == "best" then
+		Drake.flood(function(): Vector3?
+			return if shot.gone then nil else Vector3.new(shot.x, Land.height(shot.x, shot.z), shot.z)
+		end, way, shot.radius, far + 0.3, Land.height)
+		return
+	end
+	local mouth, lift = mouthOf(creature), math.max(1.2, creature:height() * 0.5)
+	local off = mouth - Vector3.new(shot.x, Land.height(shot.x, shot.z) + lift, shot.z)
+	Drake.spit(mouth, way, creature.size, heavy)
+	Drake.arrow(function(): Vector3?
+		if shot.gone then
+			return nil
+		end
+		return Vector3.new(shot.x, Land.height(shot.x, shot.z) + lift, shot.z) + off * math.max(0, 1 - shot.way / 9) ^ 2
+	end, way, creature.size, far + 0.3, heavy, shot.use == "heavy")
+end
+
 -- Снаряд летит, пока его ведёт Hunt: shot.gone значит, что он уже разбился.
 local function fly(world, shot)
 	local kind, matter = FLY[shot.use], if world.you.species == "RiverDrake" then ice else mine(world)
@@ -325,6 +384,18 @@ function on.boom(world, event)
 		Stage.slam(at, mine(world), shot.radius)
 		ringOf(at, mine(world), "Rock", 7, shot.radius * 0.6, 0.3 + shot.radius * 0.05, 0.8)
 		Stage.stop(0.06)
+	elseif shot.drawn then
+		local way = Vector3.new(shot.dx, 0, shot.dz)
+		if shot.use == "best" then
+			Drake.crash(at, way, shot.radius)
+			Sfx.play("burst", 0.9)
+		else
+			local creature = bodies[world.you].creature
+			Drake.splash(at + up * math.max(1.2, creature:height() * 0.5), creature.size * (if event.struck then 0.8 else 0.5), way)
+			if event.struck then
+				Sfx.play("hit", 1.25 + math.random() * 0.2)
+			end
+		end
 	elseif shot.use == "best" then
 		kit.wave(CFrame.new(at + up * 0.3), ice, shot.radius * 1.3, 0.6)
 		ringOf(at, ice, "Spire", 9, shot.radius * 0.8, 0.2 + shot.radius * 0.05, 1)
@@ -343,13 +414,23 @@ end
 local function brew(world, pool)
 	local storm = pool.skill.follow
 	if storm and lava(world) then
-		pool.lava = true
+		pool.drawn = true
 		Wolf.storm(function(): (Vector3?, number?)
 			if pool.gone or pool.left <= 0 then
 				return nil, nil
 			end
 			return (Stage.ground(pool.x, pool.z)), pool.radius
 		end, pool.skill.lasts, true)
+		return
+	end
+	if not storm and water(world) then
+		pool.drawn = true
+		Drake.whirlpool(function(): (Vector3?, number?)
+			if pool.gone or pool.left <= 0 then
+				return nil, nil
+			end
+			return (Stage.ground(pool.x, pool.z)), pool.radius
+		end, pool.skill.lasts, Land.height, bodies[world.you].creature:spot("FPawR"))
 		return
 	end
 	local matter = if storm then mine(world) else kit.matter.Water
@@ -393,7 +474,7 @@ end
 local licks = 0
 -- Языки пламени бегут по краю бури, капли летят к середине водоворота.
 local function boil(world, pool, dt: number)
-	if pool.lava then
+	if pool.drawn then
 		return
 	end
 	licks += dt
@@ -441,7 +522,7 @@ function on.hit(world, event)
 	local creature, matter, move = body.creature, mine(world), moveOf(world, event.use)
 	local waves = skill.waves or 1
 	if waves == 1 then
-		Stage.act(body, move[1], move[3], move[4], skill.long - skill.hit)
+		Stage.act(body, move[1], move[3], move[4], skill.long - skill.hit, move.run)
 	else -- бьёт несколько раз: удар, снова замах
 		Stage.act(body, move[1], move[3], move[4], skill.gap * 0.4)
 		if event.wave < waves then
@@ -457,13 +538,22 @@ function on.hit(world, event)
 		Stage.stop(if event.touched > 0 then 0.12 else 0.03)
 		Stage.buzz(1, 0.3)
 	elseif skill.way == "shot" then
-		fly(world, event.shot)
+		local wet = water(world)
+		if wet then
+			pour(world, event.shot, event.heavy)
+		else
+			fly(world, event.shot)
+		end
 		local at = front(creature, 0.2)
 		if event.use == "bite" then
 			Sfx.play("bolt", 1.2 + math.random() * 0.2)
-			kit.puff(at, ice, 5, 0.6 * creature.size, 6)
+			if not wet then
+				kit.puff(at, ice, 5, 0.6 * creature.size, 6)
+			end
 		else
-			kit.flare(at, if event.use == "first" then matter else ice, 2.2 * creature.size)
+			if not wet then
+				kit.flare(at, if event.use == "first" then matter else ice, 2.2 * creature.size)
+			end
 			Sfx.play(if event.use == "best" then "rain" else "slash", 0.6)
 			kit.shake(if event.use == "best" then 1.2 else 0.6)
 		end
@@ -530,10 +620,15 @@ end
 function on.hurt(world, event)
 	local body, you = bodies[event.beast], world.you
 	if event.by == you then
-		if lava(world) then
+		if lava(world) or water(world) then
 			local creature = body.creature
-			Effects.flash(creature, Wolf.HEAT, if event.heavy then 0.75 else 0.5)
-			Wolf.scorch(creature:middle(), math.clamp(creature.size, 0.6, 2.2) * (if event.heavy then 1.3 else 0.8))
+			local size = math.clamp(creature.size, 0.6, 2.2) * (if event.heavy then 1.3 else 0.8)
+			Effects.flash(creature, if lava(world) then Wolf.HEAT else Drake.COLD, if event.heavy then 0.75 else 0.5)
+			if lava(world) then
+				Wolf.scorch(creature:middle(), size)
+			else
+				Drake.chill(creature:middle(), size)
+			end
 			if os.clock() > body.busy then
 				Stage.act(body, "Hit", 0.05, 0.4, 0.3)
 			end
@@ -641,6 +736,12 @@ function on.dash(world, event)
 		Wolf.dash(function()
 			return creature.cframe
 		end, creature:height(), 1.7 * creature.size, 0.3)
+		return
+	elseif water(world) then
+		local creature = body.creature
+		Drake.dash(function()
+			return creature.cframe
+		end, creature:height(), 1.5 * creature.size, 0.3)
 		return
 	end
 	for index = 0, 5 do
@@ -892,7 +993,7 @@ function Show.update(world, dt: number, target)
 			tilt = (if beast.hop then 0.3 else 0.5) * (1 - 2 * fly.time / fly.long)
 		end
 		Stage.place(body, beast.x, beast.z, Vector3.new(beast.fx, 0, beast.fz), dt, beast.y, tilt, stands)
-		Stage.walk(body, math.sqrt(beast.vx ^ 2 + beast.vz ^ 2))
+		Stage.walk(body, math.sqrt(beast.vx ^ 2 + beast.vz ^ 2), beast.y > 0)
 		if body.tag then
 			Stage.health(body, beast.hp / beast.max)
 			body.label.Text = if beast.name then `{beast.name}  {beast.level}` else tostring(beast.level)
@@ -913,7 +1014,7 @@ function Show.update(world, dt: number, target)
 		fury.Adornee = body.creature.model
 		fury.Enabled = you.fury > 0 or you.guard > 0
 		fury.OutlineColor = if you.guard > 0 then STONE else GOLD
-		if you.act and you.act.name == "breath" and not lava(world) then
+		if you.act and you.act.name == "breath" and not lava(world) and not water(world) then
 			local reach = you.act.skill.reach
 			puffed += dt
 			while puffed > 0 do
@@ -922,7 +1023,7 @@ function Show.update(world, dt: number, target)
 			end
 		end
 		for _, shot in world.shots do
-			if shot.use ~= "first" then
+			if shot.use ~= "first" and not shot.drawn then
 				trail(world, shot, dt)
 			end
 		end

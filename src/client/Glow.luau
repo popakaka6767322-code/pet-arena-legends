@@ -18,6 +18,7 @@ local Glow = {}
 local folder = Instance.new("Folder")
 folder.Name = "Glow"
 folder.Parent = Workspace
+Glow.folder = folder
 -- На этой невидимой детали держатся точки всех лент и хвостов.
 local host = Instance.new("Part")
 host.Anchored, host.CanCollide, host.CanQuery, host.CanTouch = true, false, false, false
@@ -70,8 +71,8 @@ local function add(seconds: number, wait: number?, draw: (number) -> any, finish
 	table.insert(live, { began = os.clock() + (wait or 0), seconds = seconds, draw = draw, finish = finish })
 end
 -- Просто звать каждый кадр.
-function Glow.each(seconds: number, draw: (number) -> any, wait: number?)
-	add(seconds, wait, draw, function() end)
+function Glow.each(seconds: number, draw: (number) -> any, wait: number?, finish: (() -> ())?)
+	add(seconds, wait, draw, finish or function() end)
 end
 
 -- Плавности
@@ -245,7 +246,7 @@ function Glow.tail(picture: string, color: Color3, seconds: number, life: number
 				})
 				else NumberSequence.new(1 - 0.75 * fade, 1)
 			return nil
-		end, wait, { face = true, segments = 9, bright = bright, thick = thick, long = if picture == "flow" then 12 else nil })
+		end, wait, { face = true, segments = 9, bright = bright, thick = thick, long = if picture == "flow" or picture == "stream" then 12 else nil })
 	end
 end
 
@@ -414,15 +415,15 @@ function Glow.lamp(place: Vector3 | ((number) -> Vector3?), color: Color3, range
 	end)
 end
 
--- Мир темнеет, а светлое становится ярче: на этом фоне свет виден лучше всего. deep: от 0 до 1.
-function Glow.dusk(seconds: number, deep: number)
+-- Мир темнеет, а светлое становится ярче: на этом фоне свет виден лучше всего. deep: от 0 до 1, tint: чем отливает.
+function Glow.dusk(seconds: number, deep: number, tint: Color3?)
 	local shade = Instance.new("ColorCorrectionEffect")
 	shade.Parent = Lighting
 	Debris:AddItem(shade, seconds + 0.7)
 	local function go(time: number, goal)
 		TweenService:Create(shade, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
 	end
-	go(0.15, { Brightness = -0.14 * deep, Contrast = 0.12 * deep, TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 176, 158), deep) })
+	go(0.15, { Brightness = -0.14 * deep, Contrast = 0.12 * deep, TintColor = Color3.new(1, 1, 1):Lerp(tint or Color3.fromRGB(255, 176, 158), deep) })
 	task.delay(seconds, go, 0.55, { Brightness = 0, Contrast = 0, TintColor = Color3.new(1, 1, 1) })
 end
 

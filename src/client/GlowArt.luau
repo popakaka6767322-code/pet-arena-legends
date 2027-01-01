@@ -3,6 +3,7 @@
 -- Картинки для мягкого света: их рисуют формулы прямо на устройстве игрока, готовых файлов нет.
 -- Каждая функция отвечает, насколько видна точка: x и y от -1 до 1, ответ от 0 до 1. Цвет даёт тот, кто показывает.
 -- Огненные отвечают ещё и жаром: где он 1, точка белая, где 0, красная. Так у пламени светлая середина и тёмные края.
+-- У водяных (WET) вместо жара пена: где она 1, точка белая, где 0, синяя.
 -- У лент верх картинки там, где лента начинается.
 local noise = math.noise
 
@@ -202,6 +203,62 @@ function Art.flame(x, y, age)
 	return step(0, 0.3, left) * step(1, 0.85, math.abs(y)) * step(1, 0.85, math.abs(x)), step(0.12, 0.85, left)
 end
 
+-- Бегущая вода для лент: бесшовно вдоль, прозрачное тело из тонких струй, по краям пена.
+function Art.stream(x, y)
+	local turn = y * math.pi
+	local cx, cy = math.cos(turn), math.sin(turn)
+	local strand = clamp(0.5 + 0.95 * noise(x * 7 + 11, cx * 0.7, cy * 0.7) + 0.55 * noise(x * 17, cx * 1.4 + 4, cy * 1.4))
+	local edge = 0.8 + 0.17 * noise(cx * 1.8 + 6, cy * 1.8, if x > 0 then 3 else 8)
+	local side = math.abs(x) / edge
+	local foam = math.exp(-((side - 0.84) / 0.1) ^ 2) * clamp(0.5 + 1.1 * noise(cx * 3.4, cy * 3.4, if x > 0 then 12 else 17))
+	return clamp(step(1, 0.84, side) * (0.3 + 0.7 * strand ^ 1.6) + foam), clamp(strand ^ 3 * 1.3 + foam)
+end
+
+-- Ледяное остриё вверх: две грани разной светлоты, белое ребро посередине и белая кромка.
+function Art.shard(x, y)
+	local along = (y + 1) / 2
+	local wide = if along < 0.7 then 0.66 * (along / 0.7) ^ 0.85 else 0.66 * (1 - (along - 0.7) / 0.3) ^ 0.8
+	local side = x / math.max(0.012, wide)
+	local far = math.abs(side)
+	local face = (if side < 0.12 then 0.75 else 0.3) * (if along > 0.7 then 0.65 else 1) + 0.25 * noise(x * 3, y * 6, 2.7)
+	local line = math.exp(-((far - 0.9) / 0.08) ^ 2) + math.exp(-((side - 0.12) / 0.07) ^ 2)
+	return step(1.03, 0.94, far) * clamp(0.5 + face * 0.4 + line * 0.5), clamp(face * 0.6 + line)
+end
+
+-- Водоворот: множество неровных рваных струй сходится к тёмной середине.
+function Art.maelstrom(x, y)
+	local far = math.sqrt(x * x + y * y)
+	local angle = math.atan2(y, x) + 1.9 * math.log(far + 0.14)
+	local cx, cy = math.cos(angle), math.sin(angle)
+	local thick = 1 - math.abs(noise(cx * 5.3, cy * 5.3, far * 2.1)) * 3.2
+	local thin = 1 - math.abs(noise(cx * 12 + 5, cy * 12, far * 4.3)) * 2.6
+	local torn = clamp(0.6 + 1.3 * noise(cx * 2.3 + 9, cy * 2.3, far * 6))
+	local foam = clamp(clamp(thick) ^ 3 * torn + 0.5 * clamp(thin) ^ 3)
+	local rim = 0.9 + 0.12 * noise(cx * 4, cy * 4, 3)
+	return step(0.06, 0.3, far) * step(rim, rim - 0.16, far) * clamp(0.34 + 0.2 * torn + foam), foam
+end
+
+-- Гребень волны для лент: бесшовно вдоль, верх слева. Рваный край с пеной, вниз стекают струи, над ним брызги.
+function Art.crest(x, y)
+	local turn, rise = y * math.pi, (1 - x) / 2
+	local cx, cy = math.cos(turn), math.sin(turn)
+	local under = 0.72 + 0.2 * noise(cx * 1.8, cy * 1.8, 2.2) + 0.13 * noise(cx * 5.2, cy * 5.2, 7.7) - rise
+	if under < 0 then
+		return step(0.66, 0.8, cloud(cx * 7, cy * 7, rise * 11)) * math.exp(under * 7) * step(1, 0.9, rise), 1
+	end
+	local strand = clamp(0.5 + 1.05 * noise(cx * 5.5, cy * 5.5, rise * 1.2) + 0.55 * noise(cx * 13, cy * 13, rise * 2.4))
+	local foam = math.exp(-under * 10) * (0.55 + 0.7 * cloud(cx * 6, cy * 6, rise * 6))
+	return clamp(step(0, 0.03, under) * (0.34 + 0.6 * strand ^ 1.5) * step(0, 0.3, rise) + foam), clamp(strand ^ 3 * 0.9 + foam * 1.3)
+end
+
+-- Капля: круглая спереди, сзади острый хвост.
+function Art.drop(x, y)
+	local along = (y + 1) / 2
+	local wide = if along < 0.3 then math.sqrt(math.max(0, 1 - ((0.3 - along) / 0.26) ^ 2)) * 0.42 else 0.42 * (1 - (along - 0.3) / 0.7) ^ 1.3
+	local far = math.abs(x) / math.max(0.01, wide)
+	return step(1.1, 0.7, far) * step(0.02, 0.08, along), clamp(1.2 - far) * clamp(1.3 - along)
+end
+
 -- Сторона картинки в точках. Чем крупнее её показывают, тем больше.
 local SIDES = {
 	dot = 64,
@@ -222,7 +279,13 @@ local SIDES = {
 	corona = 256,
 	fang = 128,
 	flame = 256,
+	stream = 128,
+	shard = 128,
+	maelstrom = 384,
+	crest = 256,
+	drop = 64,
 }
+local WET = { stream = true, shard = true, maelstrom = true, crest = true, drop = true }
 local FRAMES = 4 -- у пламени кадры стоят сеткой 4 на 4
 
 -- Белая картинка, у которой нарисована видимость и, если есть, жар. rest: дать кадру отдохнуть.
@@ -244,9 +307,12 @@ local function draw(name: string, rest: () -> ()): buffer
 				seen, heat = look(x, y, (row // cell * FRAMES + column // cell) / (FRAMES * FRAMES - 1))
 			end
 			local cold = 1 - (heat or 1)
-			local green, blue = 255 - math.floor(cold * 165), 255 - math.floor(cold * 215)
+			local red, green, blue = 255, 255 - math.floor(cold * 165), 255 - math.floor(cold * 215)
+			if WET[name] then
+				red, green, blue = 255 - math.floor(cold * 225), 255 - math.floor(cold * 110), 255
+			end
 			local alpha = math.floor(math.clamp(seen, 0, 1) * 255 + 0.5)
-			buffer.writeu32(pixels, (row * side + column) * 4, 255 + green * 0x100 + blue * 0x10000 + alpha * 0x1000000)
+			buffer.writeu32(pixels, (row * side + column) * 4, red + green * 0x100 + blue * 0x10000 + alpha * 0x1000000)
 		end
 	end
 	return pixels
