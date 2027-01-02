@@ -258,12 +258,15 @@ function Stage.unmark(key: any)
 		end
 	end
 end
-Stage.halt = false -- мир замер на время сценки: отметки не заполняются
+Stage.halt = false -- мир замер на время сценки: отметки не заполняются и не торчат в крупном плане
 local function drawMarks(dt: number)
-	if Stage.halt then
-		return
-	end
 	for key, mark in marks do
+		for _, part in mark.parts do
+			part.LocalTransparencyModifier = if Stage.halt then 1 else 0
+		end
+		if Stage.halt then
+			continue
+		end
 		mark.began += dt
 		local share, zone = math.min(1, mark.began / mark.seconds), mark.zone
 		if mark.began > mark.seconds + 1 then -- хозяин удара пропал

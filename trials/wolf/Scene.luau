@@ -500,7 +500,7 @@ do
 				Sfx.play("storm", 0.35)
 			end },
 			{ 0.3, function()
-				Panther.gather(place, size, 1.3, going)
+				Panther.gather(place, 0.75 * size, 1.3, going)
 			end },
 			{ 0.78, function()
 				Eclipse.glint(function()
