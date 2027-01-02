@@ -1,7 +1,7 @@
 -- Собрано models/src/hq_export.py, руками не менять.
 return {
 	height = 7.40, front = 2.03,
-	walk = 2.85, run = 8.96,
+	walk = 4.50, run = 9.00,
 	skin = { metal = true, middle = 0.279 },
 	-- имя, номер родителя, сдвиг от него
 	bones = {

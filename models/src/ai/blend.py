@@ -5,11 +5,12 @@ import bpy,sys,re,os,base64,numpy as np
 NAME,DST,*ONLY=sys.argv[sys.argv.index('--')+1:]; ONLY=ONLY and ONLY[0].split(','); C=np.array([[-1,0,0],[0,0,1],[0,1,0.]])   # Blender: морда к -Y, верх Z. Игра: морда к -Z, верх Y
 # приём в игре: действие в файле, с какого кадра, по какой (можно дробный), через сколько кадров запись. Кадр удара должен попасть на запись. 'Scene': движение для сценки, ложится в Moves/ИмяScene.luau
 CLIPS={'RiverDrake':{'Volley':('Attack',16,96,1),'Harpoon':('B • Ice Harpoon / Rest',19,71,2),'Jet':('Cast',16,76,2),'Whirl':('Buff',17,65,2),'Flood':('Ultimate',16,80,2)},
-       'StoneGolem':{'Punch1':('Punch1',1,23.08,1),'Punch2':('Punch2',1,23.08,1),'Slam':('Slam',1,32.68,1),'Fissure':('Fissure',1,53.8,1),'Seismic':('Seismic',1,226.6,1.2,'Scene')},
+       'StoneGolem':{'Punch1':('Punch1',1,23.08,1),'Punch2':('Punch2',1,23.08,1),'Slam':('Slam',1,32.68,1),'Fissure':('Fissure',1,53.8,1),'Idle':('Idle2',1,169,4),'Walk':('Walk',1,61,2),'Run':('Run',1,45,2),'Hit':('Hit',1,20.2,1.2),'Faint':('Faint',1,70.6,2.4),
+                     'Boulder':('Boulder',1,34.6,1.2),'Tremor':('Tremor',1,39.4,1.2),'Jump':('Jump',1,29.8,1.2),'Land':('Land',1,17.8,1.2),'Dash':('Dash',1,13.48,1.04),'Quake':('Quake',1,97,1.2,'Scene'),'Seismic':('Seismic',1,226.6,1.2,'Scene')},
        'ShadowPanther':{'Idle':('Idle2',1,173.8,3.6),'Walk':('Walk',1,51,2),'Run':('Run',1,28,1),'Hit':('Hit',1,17.8,1.2),'Faint':('Faint',1,63.4,2.4),'Claw1':('Claw1',1,13.48,.96),'Claw2':('Claw2',1,13.48,.96),'Claw3':('Claw3',1,22.12,.96),'Heavy':('Heavy',1,34.6,.96),
                         'Veil':('Veil',1,29.8,.96),'Leap':('Leap',1,29.8,1.2),'Ambush':('Ambush',1,34.6,.96),'Jump':('Jump',1,30.76,1.24),'Land':('Land',1,13,1),'Dash':('Dash',1,12.52,.96),'Eclipse':('Eclipse',1,224.2,1.2,'Scene')}}[NAME]
 SOFT={'Neck','Head','Jaw'}   # шею чуть вытянули вперёд: в игре кости не растягиваются, это теряем
-GAIT={'ShadowPanther':(7,21)}.get(NAME)   # сколько шагает за секунду при росте 1 в новых Walk и Run
+GAIT={'ShadowPanther':(7,21),'StoneGolem':(4.5,9)}.get(NAME)   # сколько шагает за секунду при росте 1 в новых Walk и Run
 body=open(f'{DST}/Creatures/{NAME}.luau',encoding='utf-8').read(); B=[(a,int(b)-1,np.array([float(x) for x in o])) for a,b,*o in re.findall(r'\{ "(\w+)", (\d+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) \}',body)]
 move=[0]+[int(x)-1 for x in re.search(r'moving = \{([^}]*)\}',body)[1].split(',') if x.strip()]; names=[b[0] for b in B]; sc=bpy.context.scene; fps=sc.render.fps/sc.render.fps_base
 rig=next(o for o in bpy.data.objects if o.type=='ARMATURE' and set(names)<={b.name for b in o.data.bones}); home=np.array([np.linalg.inv(np.array(rig.data.bones[n].matrix_local)) for n in names])

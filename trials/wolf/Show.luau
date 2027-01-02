@@ -38,9 +38,9 @@ local MOVES = {
 	StoneGolem = {
 		bite = { { "Punch1", 0, 0.2, 0.46, run = true }, { "Punch2", 0, 0.2, 0.46, run = true }, { "Slam", 0, 0.3, 0.66 } },
 		heavy = { "Fissure", 0, 0.6, 1.1 },
-		first = { "Attack", 0.1, 0.55, 0.95 },
-		second = { "Ultimate", 0.4, 0.85, 1.4 },
-		best = { "Ultimate", 0.3, 0.85, 1.2 },
+		first = { "Boulder", 0, 0.35, 0.7 },
+		second = { "Tremor", 0, 0.35, 0.8 },
+		best = { "Quake", 0, 0.5, 2 },
 	},
 	RiverDrake = {
 		bite = { { "Volley", 0, 0.125, 0.4, run = true }, { "Volley", 0.4375, 0.5625, 0.84, run = true }, { "Volley", 0.896, 1.021, 1.35, run = true } },
@@ -96,12 +96,12 @@ end
 -- Прыжок: { движение, от, до }
 local JUMPS = {
 	AshWolf = { "Run", 0.1, 0.3 },
-	StoneGolem = { "Ultimate", 0.2, 0.85 },
+	StoneGolem = { "Jump", 0, 0.6 },
 	RiverDrake = { "Run", 0.1, 0.35 },
 	ShadowPanther = { "Jump", 0, 0.62 },
 }
-local LANDS = { ShadowPanther = { "Land", 0, 0.25 } } -- своё приземление, остальные сразу бегут
-local DASHES = { ShadowPanther = { "Dash", 0, 0.24 } } -- свой рывок, остальные просто бегут быстрее
+local LANDS = { ShadowPanther = { "Land", 0, 0.25 }, StoneGolem = { "Land", 0, 0.35 } } -- своё приземление, остальные сразу бегут
+local DASHES = { ShadowPanther = { "Dash", 0, 0.24 }, StoneGolem = { "Dash", 0, 0.26 } } -- свой рывок, остальные просто бегут быстрее
 local LEAP = { "Run", 0.1, 0.3 } -- остальные
 
 local function sizeOf(beast): number
@@ -290,7 +290,15 @@ function on.skill(world, event)
 					end, size, skill.hit, going)
 				end
 			end
-		elseif event.use ~= "first" and skill.hit then
+		elseif event.use == "first" then
+			Golem.lift(function()
+				return creature:spot("FingR")
+			end, Hunt.of(skill.radius, Hunt.sizeOf(event.beast)) * 0.5, skill.hit, going, soil)
+		elseif event.use == "second" then
+			Golem.raise(function(bone)
+				return creature:spot(bone)
+			end, size, skill.hit, going)
+		elseif skill.hit then
 			Golem.charge(function(bone)
 				return creature:spot(bone)
 			end, function()
@@ -420,9 +428,10 @@ function on.ring(world, event)
 			Golem.slam(at, bodies[event.beast].creature.cframe.LookVector, fists, radius, soil)
 			kit.shake(if event.touched > 0 then 1 else 0.7)
 		elseif event.use == "best" then
-			Golem.quake(at, fists, radius, event.wave, soil)
+			-- первый удар правой, второй левой, третий обеими
+			Golem.quake(at, if event.wave < 3 then { fists[3 - event.wave] } else fists, radius, event.wave, soil)
 		else
-			Golem.tremor(at, radius, soil)
+			Golem.tremor(at, radius, soil, bodies[event.beast].creature:spot("BFootR"))
 		end
 		Sfx.play("slam", math.clamp(1.25 - radius * 0.035, 0.55, 1.1))
 	elseif shadow(event.beast) then
@@ -514,12 +523,15 @@ local function fly(world, shot)
 	local lift = bodies[shot.by].creature:height() * 0.5
 	if stone(shot.by) then
 		shot.drawn = true
+		local hand = bodies[shot.by].creature:spot("FingR") -- летит прямо из руки
+		local off = hand - Vector3.new(shot.x, Land.height(shot.x, shot.z) + lift, shot.z)
 		Golem.boulder(function(): CFrame?
 			if shot.gone then
 				return nil
 			end
 			local share = shot.way / shot.far
 			local at = Vector3.new(shot.x, Land.height(shot.x, shot.z) + lift * (1 - share) + 4 * share * (1 - share) * (4 + shot.far * 0.16), shot.z)
+			at += off * math.max(0, 1 - shot.way / 8) ^ 2
 			return CFrame.lookAt(at, at + ahead) * CFrame.Angles(-share * 9, 0, 0)
 		end, shot.radius * 0.5, shot.far / shot.skill.speed + 0.4)
 		return

@@ -460,11 +460,36 @@ function Golem.fissure(at: Vector3, way: Vector3, long: number, wide: number, ha
 	end, LAMP, 22 * size, 3.5, 0.8, 0.04)
 end
 
--- Дрожь земли: один топот, и по земле кругом бежит вал низких плит.
-function Golem.tremor(at: Vector3, radius: number, ground: Ground)
+-- Нога поднимается для топота: свет стекает по голени к подошве, с неё сыплется крошка.
+function Golem.raise(spot: (string) -> Vector3, size: number, seconds: number, going: () -> boolean)
+	local leg = { "BUpR", "BLowR", "BFootR" }
+	for index = 1, 2 do
+		Glow.beam("thread", if index == 2 then PEAK else AQUA, seconds, function(t, beam, first, last)
+			if not going() then
+				return false
+			end
+			first.WorldPosition, last.WorldPosition = spot(leg[index]), spot(leg[index + 1])
+			beam.Width0, beam.Width1 = 0.5 * size, 0.9 * size
+			beam.Transparency = NumberSequence.new(1 - math.clamp(t * 3 - (index - 1) * 0.6, 0, 1) * 0.45)
+			return nil
+		end, nil, { face = true, bright = 1.6, near = 1.1 * size, thick = 0.1 })
+	end
+	Glow.quad("dot", AQUA, seconds, function(t)
+		if not going() then
+			return nil, 0, 0, 0
+		end
+		local wide = (1.5 + 4 * t) * size
+		return Glow.facing(spot("BFootR")), wide, wide, t
+	end, nil, { bright = 1.6, near = 1.5 * size, thick = 0 })
+	grit(CFrame.new(spot("BFootR")), 10, 0.8 * size, 9 * size, 120)
+end
+
+-- Дрожь земли: один топот, и по земле кругом бежит вал низких плит. foot: нога, которая ударила.
+function Golem.tremor(at: Vector3, radius: number, ground: Ground, foot: Vector3)
 	local flat = floorOf(ground, at.X, at.Z)
 	cracks(flat, radius * 2, 1.5)
-	flare(at + up, radius * 0.7, 0.2)
+	cracks(floorOf(ground, foot.X, foot.Z), radius * 0.9, 1.9)
+	flare(ground(foot.X, foot.Z) + up * 0.1 * radius, radius * 0.8, 0.2, 2)
 	for ring = 1, 3 do
 		local far = radius * (0.1 + 0.28 * ring)
 		crown(at, far, 4 + 4 * ring, radius * (0.1 + 0.035 * ring), 0.22, ground, 0.07 * (ring - 1))
@@ -499,6 +524,39 @@ function Golem.quake(at: Vector3, hands: { Vector3 }, radius: number, wave: numb
 	end, nil, { bright = 1.5, near = 1, thick = 0.3 })
 	skirt(at, radius, 12 + 4 * wave, 3.2 * size)
 	Glow.lamp(at + up * 3, LAMP, radius * 2.6, 2.5 + wave, 0.6, 0.05)
+end
+
+-- Голем вырывает валун из земли и замахивается. hand: где его кисть, seconds: до броска. Дальше камень ведёт Golem.boulder.
+function Golem.lift(hand: () -> Vector3, size: number, seconds: number, going: () -> boolean, ground: Ground)
+	local wait = seconds * 0.37 -- тут кисть у самой земли
+	local long = seconds - wait
+	for index = 1, 3 do
+		local turn = CFrame.Angles(index * 2.1, index * 1.3, index * 0.7)
+		slab(CHIPS[index], long, function(t)
+			if not going() then
+				return nil, 0, 0
+			end
+			return CFrame.new(hand()) * CFrame.Angles(t * 1.4, 0, t * 0.6) * CFrame.new(around(index * 2.1, 0.22 * size)) * turn, size * 0.95 * math.min(1, 0.5 + t * 2), 0
+		end, wait)
+	end
+	Glow.quad("dot", AQUA, long, function(t)
+		if not going() then
+			return nil, 0, 0, 0
+		end
+		return Glow.facing(hand()), 4.4 * size, 4.4 * size, 0.7 * t
+	end, wait, { bright = 1.3, thick = 0 })
+	task.delay(wait, function()
+		if not going() then
+			return
+		end
+		local at = ground(hand().X, hand().Z)
+		cracks(floorOf(ground, at.X, at.Z), 4.5 * size, 1.1)
+		grit(CFrame.new(at + up * 0.3), 16, 0.8 * size, 15 * size, 50)
+		dust(CFrame.new(at + up * 0.3), 4, 1.8 * size, 8 * size, 60)
+		chips(at + up * 0.4 * size, 5, 0.16 * size, 50, function(index)
+			return around(index * 1.3 + random() * 0.5, (2 + random() * 3) * size, 9 + random() * 7)
+		end, ground)
+	end)
 end
 
 -- Валун в полёте. look каждый кадр отвечает, где он и как повёрнут. Нет места: разбился.

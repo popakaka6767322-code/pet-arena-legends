@@ -163,7 +163,8 @@ end
 function Stage.walk(body, speed: number, air: boolean?)
 	local creature, data = body.creature, Creature.data(body.species)
 	local size = creature.size
-	local clip = if speed < 1.5 then "Idle" elseif speed < data.walk * size * 2 then "Walk" else "Run"
+	local brisk = math.min(data.walk * 2, (data.walk + data.run) / 2) -- с такой скорости уже бежит
+	local clip = if speed < 1.5 then "Idle" elseif speed < brisk * size then "Walk" else "Run"
 	local pace = if clip == "Idle" then 1 else math.clamp(speed / size / (if clip == "Walk" then data.walk else data.run), 0.6, 2.6)
 	if os.clock() < body.busy then
 		if body.run then
