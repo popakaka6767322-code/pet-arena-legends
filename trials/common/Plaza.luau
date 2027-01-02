@@ -90,8 +90,8 @@ local function dress(): { any }
 	for _, side in { -1, 1 } do
 		early(add("Fountain", side * 1.62, 44, 1.15))
 		add("WingStatue", math.pi + side * 0.43, 74, 1.5)
-		add("AncientTree", side * 0.42, 96, 1.05, 4, side * 1.4)
-		add("AncientTree", side * 2.06, 101, 0.85, 3, side * 0.6)
+		add("AncientTree", side * 0.42, 98, 1.35, 5, side * 1.4)
+		add("AncientTree", side * 2.06, 103, 1.15, 4, side * 0.6)
 		for index = 0, 2 do -- дома полукругом, фасадом к площади
 			add(if (index + side) % 2 == 0 then "HouseBlue" else "HouseRed", side * (0.92 + 0.4 * index), 77 + 3 * (index % 2), 1.3)
 		end
@@ -102,7 +102,7 @@ local function dress(): { any }
 	end
 	add("Cart", 0.8, 64, 1.1, 0, 1.2)
 	add("Cart", -1.16, 63, 1.1, 0, 2)
-	add("AncientTree", 0.02, 108, 1.2, 4, 2.2)
+	add("AncientTree", 0.02, 110, 1.5, 5, 2.2)
 
 	local function scatter(count: number, gap: number, kinds: { string }, from: number)
 		local placed = 0
@@ -121,11 +121,11 @@ local function dress(): { any }
 			if free then
 				placed += 1
 				local kind = kinds[1 + math.floor(random(0, #kinds - 0.001))]
-				add(kind, angle, away, random(0.7, 1.05), 0.5, random(0, 6.28))
+				add(kind, angle, away, if kind == "BoulderLow" then random(0.7, 1.05) else random(1.5, 2), 0.5, random(0, 6.28))
 			end
 		end
 	end
-	scatter(22, 11, { "ValleyTree", "ValleyTree", "Spruce" }, 86)
+	scatter(18, 14, { "ValleyTree", "ValleyTree", "Spruce" }, 92)
 	scatter(14, 9, { "BoulderLow" }, 74)
 	return props
 end

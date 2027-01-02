@@ -21,7 +21,7 @@ local remote, snaps = ReplicatedStorage.Duel, ReplicatedStorage.DuelSnap
 local place, player = Ring.place(), Players.LocalPlayer
 local RED, GREEN, GREY = Color3.fromRGB(255, 104, 84), Color3.fromRGB(140, 226, 130), Color3.fromRGB(206, 210, 230)
 -- Какую долю уровня питомец получает за бой: { победа, поражение }
-local GAIN = { player = { 0.25, 0.08 }, bot = { 0.12, 0.04 } }
+local GAIN = { 0.25, 0.08 } -- опыт за бой с игроком: победа и поражение. За бой с компьютером записан в Bout.BOTS
 
 -- Сверху: слева своё здоровье, справа соперника, посередине время. Под ними выигранные раунды.
 local head = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0.66, 0, 0, 62), BackgroundTransparency = 1, Visible = false }, Ui.gui)
@@ -107,6 +107,24 @@ function Duel.cancel()
 	end
 end
 
+-- Бой с компьютером: сначала игрок решает, насколько тот силён. again: такой же, как в прошлый раз.
+local level = 2
+function Duel.computer(again: boolean?)
+	if not again then
+		local buttons, lines = {}, { "Здоровье и удары у всех честные, разница в том, как он играет" }
+		for index, bot in Bout.BOTS do
+			buttons[index] = { bot.name, if index == 1 then Ui.green elseif index == 2 then Ui.bronze else Ui.button }
+			table.insert(lines, `{bot.name}: {bot.about}. Победа даёт {math.round(bot.gain * 100)}% уровня`)
+		end
+		local answer = Screen.ask("С кем сразиться?", lines, buttons)
+		if answer == 0 then
+			return
+		end
+		level = answer
+	end
+	remote:FireServer("bot", level)
+end
+
 -- Окно, когда игрок вошёл в портал боёв.
 function Duel.offer()
 	local other = if remote:GetAttribute("WaitsId") ~= player.UserId then remote:GetAttribute("Waits") else nil
@@ -114,7 +132,7 @@ function Duel.offer()
 		local answer = Screen.ask("Ждём соперника", { "Бой начнётся сам, как только кто-нибудь войдёт в портал", "Пока можно гулять по площади" }, { { "Ждать дальше" }, { "С компьютером", Ui.bronze }, { "Не ждать", Ui.button } })
 		if answer == 2 then
 			Duel.cancel()
-			remote:FireServer("bot")
+			Duel.computer()
 		elseif answer == 3 then
 			Duel.cancel()
 		end
@@ -133,7 +151,7 @@ function Duel.offer()
 			Screen.say("Ждём соперника", "Пока можно гулять по площади. Бой начнётся сам")
 		end
 	elseif answer == 2 then
-		remote:FireServer("bot")
+		Duel.computer()
 	end
 end
 
@@ -163,7 +181,8 @@ local function phase(event)
 		end
 	elseif event.phase == "end" then
 		result = { won = event.won == true, fled = event.fled, wins = event.wins, robot = Duel.robot(), owner = against().owner }
-		result.gain = GAIN[if result.robot then "bot" else "player"][if result.won then 1 else 2]
+		local bot = against().bot
+		result.gain = if not bot then GAIN[if result.won then 1 else 2] elseif result.won then bot.gain else bot.gain / 3
 		if result.fled then -- кто-то сдался или вышел. Сразу: опыта нет, иначе его копили бы без боя
 			local foe = view.world.foe
 			local fought = event.round >= 2 or (result.won and foe.hp < foe.max * 0.6)

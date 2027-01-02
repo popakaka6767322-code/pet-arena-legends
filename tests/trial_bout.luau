@@ -118,6 +118,27 @@ local function checkRank()
 	end
 end
 
+-- Компьютер трёх сложностей: лёгкого побеждает и новичок, трудный равен сильному игроку. Вместо людей роботы, которые медлят и ошибаются.
+local function checkBots()
+	math.randomseed(SEED)
+	local novice = { skill = 0.05, late = 0.42, burst = { 2, 4 }, rest = { 0.8, 1.6 }, slip = 0.3 }
+	local strong = { skill = 0.5, late = 0.24, burst = { 5, 9 }, rest = { 0.3, 0.6 }, slip = 0.05 }
+	local function share(man, bot): number
+		local won, times = 0, if SHOW then 90 else 36
+		for index = 1, times do
+			local own, other = side(heroes[index % #heroes + 1], 6, 1), side(heroes[math.random(#heroes)], 6, 1)
+			own.bot, other.bot = man, bot
+			won += if fight(own, other) == 1 then 1 else 0
+		end
+		return won / times * 100
+	end
+	local easy, normal, hard = share(novice, Bout.BOTS[1]), share(novice, Bout.BOTS[2]), share(novice, Bout.BOTS[3])
+	local best = share(strong, Bout.BOTS[3])
+	print(string.format("Компьютер: новичок побеждает лёгкого в %.0f%%, обычного в %.0f%%, трудного в %.0f%%; сильный игрок трудного в %.0f%%", easy, normal, hard, best))
+	assert(easy > 65 and easy > normal and normal > hard, "сложности перепутались или лёгкий слишком силён")
+	assert(best > 25 and best < 75, "трудный должен быть равен сильному игроку")
+end
+
 -- Бой через связь: оба игрока видят своего бойца сразу, сервер узнаёт о нажатиях позже. lag: сколько секунд идёт письмо.
 local function checkNet(one: string, two: string, lag: number, shake: number)
 	math.randomseed(SEED)
@@ -285,5 +306,6 @@ checkNet("AshWolf", "RiverDrake", 0.05, 0.02)
 checkNet("StoneGolem", "StormGriffin", 0.12, 0.05)
 checkNet("RiverDrake", "FrostBear", 0.02, 0)
 
+checkBots()
 checkFair()
 checkRank()

@@ -26,6 +26,14 @@ return function(Hunt)
 		FrostBear = 1.04,
 		RuneRhino = 0.85,
 	} :: { [string]: number }
+	-- Компьютер трёх сложностей. Здоровье и раны у него честные, отличается только то, как он играет.
+	-- skill: как точно целится и как часто уходит от ударов. late: на сколько секунд позже видит соперника. burst: сколько секунд подряд
+	-- наседает, rest: сколько потом отдыхает и не бьёт. slip: как часто тратит приём впустую. gain: сколько опыта за победу, доля уровня.
+	Bout.BOTS = {
+		{ name = "Лёгкий", short = "лёгкий", about = "медлит и часто промахивается", skill = 0.1, late = 0.45, burst = { 1.6, 3 }, rest = { 1.4, 2.4 }, slip = 0.3, gain = 0.08 },
+		{ name = "Обычный", short = "обычный", about = "нападает, но устаёт и ошибается", skill = 0.3, late = 0.32, burst = { 2.5, 4.5 }, rest = { 0.9, 1.6 }, slip = 0.15, gain = 0.12 },
+		{ name = "Трудный", short = "трудный", about = "быстрый, почти не отдыхает", skill = 0.5, late = 0.2, burst = { 4, 7 }, rest = { 0.5, 0.9 }, slip = 0.05, gain = 0.18 },
+	}
 	local DRAWS = 2 -- столько раундов можно переиграть при ничьей
 	local LATE = 0.35 -- насколько старое место соперника сервер примет от игрока
 	Bout.BACK = 0.1 -- на столько секунд игрок видит соперника в прошлом, чтобы тот шёл ровно
@@ -76,7 +84,7 @@ return function(Hunt)
 	-- Сервер
 
 	-- place: { dry, rocks, starts = { { x, z, куда смотрит: fx, fz }, ... } }
-	-- sides: двое { species, level, rank, name, bot = насколько хорош компьютер, от 0 до 1 }
+	-- sides: двое { species, level, rank, name, bot = строка из Bout.BOTS, если это компьютер }
 	function Bout.new(place, sides)
 		local world = Hunt.ring(place)
 		Bout.match(sides)
@@ -251,13 +259,28 @@ return function(Hunt)
 		return early
 	end
 
-	-- Соперник-компьютер: возвращает, что он нажал бы сейчас. skill от 0 до 1: как быстро замечает удары и как точно целится.
-	function Bout.brain(bout, index: number, skill: number): (number) -> any
+	-- Соперник-компьютер: возвращает, что он нажал бы сейчас. style: строка из Bout.BOTS или просто skill от 0 до 1, тогда
+	-- он не отдыхает и видит всё сразу (так бьются роботы в проверках).
+	function Bout.brain(bout, index: number, style: any): (number) -> any
+		local skill = if type(style) == "number" then style else style.skill
+		local human = type(style) == "table"
+		local function roll(pair: { number }): number
+			return pair[1] + math.random() * (pair[2] - pair[1])
+		end
+		local time, trail, press, tired = 0, {}, if human then roll(style.burst) else 0, 0
 		local side, turn, wait, seen, react, off, back = 1, 0, 0, nil, 0, 0, 0
 		local held = {} -- кнопка нажимается и отпускается, как у человека
 		return function(dt: number)
 			local me, foe = bout.heroes[index], bout.heroes[3 - index]
 			local hero, size = Hunt.heroes[me.species], sizeOf(me)
+			if human then -- видит соперника таким, каким тот был чуть раньше
+				time += dt
+				table.insert(trail, setmetatable({ at = time, x = foe.x, z = foe.z, act = foe.act or false }, { __index = foe }) :: any)
+				while trail[2] and trail[2].at <= time - style.late do
+					table.remove(trail, 1)
+				end
+				foe = trail[1]
+			end
 			local dx, dz, away = flat(foe.x - me.x, foe.z - me.z)
 			local input = { mx = 0, mz = 0, ax = if away == 0 then me.fx else dx, az = if away == 0 then me.fz else dz } :: any
 			if bout.phase ~= "fight" or me.dead or foe.dead then
@@ -270,7 +293,7 @@ return function(Hunt)
 			back -= dt
 			if turn <= 0 then
 				turn, side, off = 0.7 + math.random() * 1.1, if math.random() < 0.5 then 1 else -1, (math.random() - 0.5) * (1.1 - skill) * 0.7
-				if math.random() < (if far then 0.05 else 0.22) then
+				if math.random() < 0.22 then
 					back = 0.5 + math.random() * 0.5 -- иногда отходит: так бой не превращается в толкотню
 				end
 			end
@@ -280,7 +303,18 @@ return function(Hunt)
 			local shoots, far = hero.bite[1].way == "shot", Hunt.heroes[foe.species].bite[1].way == "shot"
 			local near = if shoots then of(hero.bite[1].far, size) * 0.55 else of(hero.bite[1].reach or hero.bite[1].radius, size) * 0.8
 			-- куда идти
-			local ahead = if back > 0 then -0.7 elseif gap > near * 1.25 then 1 elseif gap < near * (if shoots then 0.55 else 0.3) then -0.8 else 0.1
+			if human and tired > 0 then
+				tired -= dt
+				if tired <= 0 then
+					press = roll(style.burst)
+				end
+			elseif human and gap < near * 1.8 then
+				press -= dt
+				if press <= 0 then -- выдохся
+					tired = roll(style.rest)
+				end
+			end
+			local ahead = if tired > 0 then (if gap < near * 1.6 then -0.5 else 0) elseif back > 0 then -0.7 elseif gap > near * 1.25 then 1 elseif gap < near * (if shoots then 0.55 else 0.3) then -0.8 else 0.1
 			local across = if gap > near * 2.5 then 0.25 else 0.8
 			input.mx, input.mz = flat(dx * ahead - dz * side * across, dz * ahead + dx * side * across)
 			local mx, mz = input.mx, input.mz
@@ -293,12 +327,16 @@ return function(Hunt)
 			local act = foe.act
 			if act and act ~= seen and act.skill and act.wave == 0 then
 				seen = act
-				react = if math.random() < 0.25 + 0.6 * skill and (act.skill.heavy or act.skill.way == "breath") then 0.3 - 0.16 * skill else -1
+				react = if tired <= 0 and math.random() < 0.25 + 0.6 * skill and (act.skill.heavy or act.skill.way == "breath") then 0.3 - 0.16 * skill else -1
 			end
 			local scare = act and act == seen and act.skill and of(act.skill.reach or act.skill.ahead or act.skill.radius or { 5, 4 }, sizeOf(foe)) + 4 or 0
 			if react > 0 and react <= dt and act == seen and me.cools.dash <= 0 and (gap < scare or act.skill.far) then
 				input.mx, input.mz = -dz * side, dx * side
 				input.dash = true
+				return input
+			elseif tired > 0 then -- стоит открытым: бейте
+				table.clear(held)
+				input.mx, input.mz = input.mx * 0.7, input.mz * 0.7
 				return input
 			elseif gap > near * (if far then 1.5 else 3.2) and me.cools.dash <= 0 and not shoots and math.random() < dt * (if far then 5 else 1.5) then
 				input.mx, input.mz = dx, dz
@@ -310,6 +348,9 @@ return function(Hunt)
 				local move = hero[name]
 				if me.cools[name] > 0 or me.level < (Hunt.UNLOCK[name] or 1) or (name == "best" and me.rage < 1) then
 					return false
+				end
+				if human and name ~= "best" and gap < near * 3 and math.random() < style.slip * 0.3 then -- поторопился: не достанет
+					return true
 				end
 				local way = move.way
 				if way == "leap" then

@@ -1,5 +1,5 @@
 -- Бои питомцев на сервере: кто ждёт соперника, кто с кем бьётся. Сам бой считает Bout.luau, здесь только люди и письма.
--- Игрок шлёт в Duel: find ищу соперника, cancel передумал, bot бой с компьютером, ready я на арене, keys что нажато, quit сдаюсь.
+-- Игрок шлёт в Duel: find ищу соперника, cancel передумал, bot бой с компьютером (номер сложности), ready я на арене, keys что нажато, quit сдаюсь.
 -- Сервер шлёт в Duel: open бой найден, news что случилось, а в DuelSnap: где бойцы (такое письмо может потеряться).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,8 +45,8 @@ local function sideOf(player: Player): any
 	}
 end
 
--- Компьютер выходит с другим видом, такого же уровня и редкости. С ростом питомца он играет лучше.
-local function robot(own): any
+-- Компьютер выходит с другим видом, такого же уровня и редкости. how: строка из Bout.BOTS, насколько хорошо он играет.
+local function robot(own, how): any
 	local kinds = {}
 	for species in Hunt.heroes do
 		if species ~= own.species then
@@ -54,7 +54,7 @@ local function robot(own): any
 		end
 	end
 	local species = kinds[math.random(#kinds)]
-	return { species = species, level = own.level, rank = own.rank, name = Hunt.heroes[species].name, owner = "Компьютер", bot = math.min(0.35 + 0.025 * own.level, 0.75) }
+	return { species = species, level = own.level, rank = own.rank, name = Hunt.heroes[species].name, owner = `Компьютер: {how.short}`, bot = how }
 end
 
 local function open(players: { Player }, sides: { any })
@@ -135,10 +135,11 @@ end
 function asks.cancel(player)
 	Duels.cancel(player)
 end
-function asks.bot(player)
+function asks.bot(player, level)
 	local own = sideOf(player)
-	if own and not matches[player] then
-		open({ player }, { own, robot(own) })
+	local how = Bout.BOTS[level]
+	if own and how and not matches[player] then
+		open({ player }, { own, robot(own, how) })
 	end
 end
 function asks.ready(player)

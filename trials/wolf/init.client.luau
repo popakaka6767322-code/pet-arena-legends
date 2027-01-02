@@ -293,7 +293,7 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 local faded = {} -- деревья между камерой и волком становятся прозрачными
-local CROWN = { Spruce = 6, ValleyTree = 5 } -- насколько ветки шире ствола
+local CROWN = { Spruce = { 6, 5 }, ValleyTree = { 9, 12 }, AncientTree = { 22, 24 } } -- насколько ветки шире ствола и с какой высоты начинаются
 local function clearView(from: Vector3, to: Vector3)
 	local along = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	local long = math.max(along.Magnitude, 0.1)
@@ -303,7 +303,9 @@ local function clearView(from: Vector3, to: Vector3)
 		local x, z = rock.x - from.X, rock.z - from.Z
 		local ahead, side = x * along.X + z * along.Z, math.abs(x * along.Z - z * along.X)
 		local prop = Layout.props[rock.prop]
-		if ahead > -3 and ahead < long and side < rock.r + 3 + (CROWN[prop.kind] or 0) * prop.scale then
+		local crown = CROWN[prop.kind]
+		local wide = if crown and from.Y > prop.y + crown[2] * prop.scale then crown[1] * prop.scale else 0 -- под ветками мешает только ствол
+		if ahead > -3 - wide and ahead < long and side < rock.r + 3 + wide then
 			local model = Scenery.models[prop]
 			if model then
 				now[model] = true
@@ -747,7 +749,7 @@ local function award(result)
 	}, buttons)
 	if result.robot and answer == 1 then
 		yield.Visible = true
-		ReplicatedStorage.Duel:FireServer("bot")
+		Duel.computer(true)
 	else
 		fromArena()
 	end

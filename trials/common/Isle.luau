@@ -370,7 +370,8 @@ end
 -- сколько места ещё нужно вокруг
 local ROOM = { AncientTree = 9, GoblinTent = 7, Palisade = 6, Arch = 16, Cliff = 15, Pillar = 4, OldWall = 13, ValleyTree = 3 }
 -- Размер в россыпи: у каждой модели свой, и насколько утопить.
-local SIZES = { ValleyTree = { 0.72, 1.12, 0.3 }, Spruce = { 0.72, 1.15, 0.3 }, BoulderLow = { 0.55, 1.15, 0.5 }, BoulderTall = { 0.55, 1.1, 0.6 }, BoulderSlate = { 0.6, 1.5, 0.6 }, Pillar = { 0.6, 0.95, 3 } }
+-- Деревья высокие: зверь и в прыжке не достаёт до листьев, ветки начинаются выше камеры.
+local SIZES = { ValleyTree = { 1.7, 2.4, 0.5 }, Spruce = { 1.7, 2.5, 0.5 }, DeadTree = { 1.7, 2.5, 0.2 }, BoulderLow = { 0.55, 1.15, 0.5 }, BoulderTall = { 0.55, 1.1, 0.6 }, BoulderSlate = { 0.6, 1.5, 0.6 }, Pillar = { 0.6, 0.95, 3 } }
 
 local function dress(): { any }
 	local props, random = {}, randomizer(41)
@@ -523,7 +524,7 @@ local function dress(): { any }
 				placed += 1
 				local kind = kinds[1 + math.floor(random(0, #kinds - 0.001))]
 				if kind == "AncientTree" then
-					great(x, z, random(0.85, 1.2))
+					great(x, z, random(1.2, 1.55))
 				else
 					local size = SIZES[kind] or { 0.85, 1.35, 0.1 }
 					add(kind, x, z, random(0, 6.28), random(size[1], size[2]), size[3])
@@ -531,17 +532,17 @@ local function dress(): { any }
 			end
 		end
 	end
-	scatter(34, 34, { "AncientTree" }, -118, 150, function(x, z, at)
+	scatter(30, 38, { "AncientTree" }, -118, 150, function(x, z, at)
 		return roads[at] > 16 and rivers[at] > 28 and not inSpot(x, z, 9) and tilt(x, z, 8) < 5.5 and rocky(x, z) < 0.1
 	end)
-	scatter(66, 13, { "ValleyTree", "Spruce", "Spruce", "Spruce", "DeadTree" }, -125, 160, function(x, z, at)
-		return roads[at] > 10 and rivers[at] > 22 and not inSpot(x, z, 3) and tilt(x, z, 4) < 3
+	scatter(56, 16, { "ValleyTree", "Spruce", "Spruce", "Spruce", "DeadTree" }, -125, 160, function(x, z, at)
+		return roads[at] > 13 and rivers[at] > 22 and not inSpot(x, z, 3) and tilt(x, z, 4) < 3
 	end)
-	scatter(56, 16, { "ValleyTree", "ValleyTree", "ValleyTree", "Spruce" }, 190, 430, function(x, z, at)
-		return roads[at] > 11 and rivers[at] > 24 and not inSpot(x, z, 3) and tilt(x, z, 4) < 3 and noise(x / 46, z / 46, 30) > -0.12 -- рощами, между ними луга
+	scatter(46, 21, { "ValleyTree", "ValleyTree", "ValleyTree", "Spruce" }, 190, 430, function(x, z, at)
+		return roads[at] > 14 and rivers[at] > 24 and not inSpot(x, z, 3) and tilt(x, z, 4) < 3 and noise(x / 46, z / 46, 30) > -0.12 -- рощами, между ними луга
 	end)
-	scatter(40, 12, { "Spruce", "Spruce", "DeadTree" }, -440, -140, function(x, z, at)
-		return roads[at] > 9 and not inSpot(x, z, 2) and tilt(x, z, 4) < 3 and streams[at] > 14
+	scatter(36, 15, { "Spruce", "Spruce", "DeadTree" }, -440, -140, function(x, z, at)
+		return roads[at] > 12 and not inSpot(x, z, 2) and tilt(x, z, 4) < 3 and streams[at] > 14
 	end)
 	scatter(22, 16, { "BoulderLow", "BoulderLow", "Rocks" }, 165, 430, function(x, z, at)
 		return roads[at] > 9 and not inSpot(x, z, 2)

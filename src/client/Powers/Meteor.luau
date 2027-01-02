@@ -16,7 +16,7 @@ local CORE = Color3.fromRGB(255, 226, 158)
 local HOT = Color3.fromRGB(255, 126, 30)
 local RED = Color3.fromRGB(255, 56, 10)
 local DEEP = Color3.fromRGB(120, 14, 4)
-local LAMP = Color3.fromRGB(255, 104, 34)
+local LAMP = Color3.fromRGB(255, 200, 146) -- рыжее нельзя: стволы рядом становятся чисто красными
 local CRUST, STONE = Color3.fromRGB(74, 50, 44), Color3.fromRGB(62, 54, 54) -- корка камня в огне и остывшая
 local COOL = { CORE, HOT, RED, DEEP }
 local DUST = Color3.fromRGB(128, 104, 86)
@@ -563,7 +563,7 @@ function Meteor.gloom(seconds: number, going: () -> boolean)
 		end
 		local deep = math.min(1, spent / 0.45) * left
 		shade.Brightness, shade.Contrast, shade.Saturation = -0.17 * deep, 0.16 * deep, 0.08 * deep
-		shade.TintColor = WHITE:Lerp(Color3.fromRGB(255, 168, 138), deep)
+		shade.TintColor = WHITE:Lerp(Color3.fromRGB(255, 190, 164), deep)
 	end)
 end
 
