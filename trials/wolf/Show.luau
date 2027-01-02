@@ -357,7 +357,7 @@ function on.ring(world, event)
 	if stone(event.beast) then
 		local fists = fistsOf(bodies[event.beast].creature)
 		if event.use == "bite" then
-			Golem.slam(at, fists, radius, soil)
+			Golem.slam(at, bodies[event.beast].creature.cframe.LookVector, fists, radius, soil)
 			kit.shake(if event.touched > 0 then 1 else 0.7)
 		elseif event.use == "best" then
 			Golem.quake(at, fists, radius, event.wave, soil)

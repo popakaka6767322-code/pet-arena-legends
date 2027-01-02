@@ -345,15 +345,16 @@ local function film(scene, dt: number)
 		pitch += (-0.32 - pitch) * math.min(1, dt * 3)
 	end
 	local size = Hunt.sizeOf(you)
-	local target = body.creature.cframe.Position + Vector3.yAxis * (1.2 + 4.4 * size - you.y * 0.4)
+	local bulk = math.max(0, body.creature:height() - 5.5 * size) -- голем вдвое выше волка: над ним и сбоку от него нужно больше места, иначе он закроет свои удары
+	local target = body.creature.cframe.Position + Vector3.yAxis * (1.2 + 4.4 * size + 0.75 * bulk - you.y * 0.4)
 	focus = if focus then focus:Lerp(target, math.min(1, dt * 16)) else target
 	local speed = math.sqrt(you.vx ^ 2 + you.vz ^ 2)
 	local wide = 70 + 10 * math.clamp(speed / Hunt.speed(you.level) - 0.4, 0, 1.2)
 	field += (wide - field) * math.min(1, dt * 7)
 	local camera = Workspace.CurrentCamera
 	local look = CFrame.new(focus :: Vector3) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
-	local side = 0.6 + 2.2 * size -- из-за плеча: чудовище не закрывает собой цель
-	local back = look * CFrame.new(side, 0, (5.5 + 10 * size) * zoom)
+	local side = 0.6 + 2.2 * size + 0.75 * bulk -- из-за плеча: чудовище не закрывает собой цель
+	local back = look * CFrame.new(side, 0, (5.5 + 10 * size + 1.3 * bulk) * zoom)
 	-- у отвесной скалы камера подъезжает ближе, на пологом склоне приподнимается
 	local free, steps = 1, 12
 	for step = 1, steps do

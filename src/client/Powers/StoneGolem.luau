@@ -11,7 +11,7 @@ local AQUA = Color3.fromRGB(13, 216, 172)
 local DEEP = Color3.fromRGB(4, 58, 50)
 local DARK = Color3.fromRGB(10, 18, 18)
 local DUST = Color3.fromRGB(134, 129, 114)
-local LAMP = Color3.fromRGB(150, 255, 224)
+local LAMP = Color3.fromRGB(226, 240, 240) -- бирюзовый нельзя: трава под ним кислотная
 
 local NAME, LIGHTS = "FxSlabs", 9 -- куски с 1 по 9, за ними свет к кускам с 1 по 6
 local TALL, LOW, CHIPS = { 1, 2, 3, 4, 5 }, 6, { 7, 8, 9 }
@@ -248,16 +248,18 @@ local function floorOf(ground: Ground, x: number, z: number): CFrame
 	return CFrame.fromMatrix(at, side.Unit, side:Cross(ahead).Unit)
 end
 
--- Глыбы встают кругом и клонятся наружу. high: какой высоты, share: на какой доле радиуса.
-local function crown(at: Vector3, radius: number, count: number, high: number, hold: number, ground: Ground, wait: number?)
+-- Глыбы встают кругом и клонятся наружу. high: какой высоты, way: куда смотрит голем, там они выше, а за спиной ниже: оттуда глядит камера.
+local function crown(at: Vector3, radius: number, count: number, high: number, hold: number, ground: Ground, wait: number?, way: Vector3?)
 	local first = random() * 6
 	for index = 1, count do
 		local angle = first + index * 2 * math.pi / count + (random() - 0.5) * 0.35
 		local out = around(angle, 1)
 		local far = radius * (0.86 + random() * 0.24)
 		local spot = ground(at.X + out.X * far, at.Z + out.Z * far)
-		local place = CFrame.lookAt(spot, spot + out) * CFrame.Angles(-0.38 - random() * 0.3, 0, (random() - 0.5) * 0.3)
-		thrust(if index % 3 == 0 then LOW else pick(TALL), place, high * (0.7 + random() * 0.6) * (if index % 3 == 0 then 0.75 else 1), hold + random() * 0.25, (wait or 0) + random() * 0.05)
+		local place = CFrame.lookAt(spot, spot + out) * CFrame.Angles(-0.24 - random() * 0.24, 0, (random() - 0.5) * 0.3)
+		local low = index % 3 == 0 or (way ~= nil and out:Dot(way) < -0.2)
+		local tall = high * (if way then 1 + 0.55 * out:Dot(way) else 1)
+		thrust(if low then LOW else pick(TALL), place, tall * (0.7 + random() * 0.6) * (if low then 0.75 else 1), hold + random() * 0.25, (wait or 0) + random() * 0.05)
 	end
 end
 
@@ -318,11 +320,11 @@ function Golem.punch(at: Vector3, way: Vector3, side: number, size: number, stru
 	end, ground)
 	grit(Glow.along(at, way + up * 0.25), 16, size, 26 * size, 42)
 	dust(Glow.along(at, way + up * 0.1), 5, 2 * size, 17 * size, 30)
-	Glow.lamp(at, LAMP, 16 * size, 6, 0.3, 0.04)
+	Glow.lamp(at, LAMP, 16 * size, 3, 0.3, 0.04)
 end
 
 -- Оба кулака в землю: два ядра света, низкий вал и короткая корона глыб. hands: где кулаки, radius: докуда достаёт.
-function Golem.slam(at: Vector3, hands: { Vector3 }, radius: number, ground: Ground)
+function Golem.slam(at: Vector3, way: Vector3, hands: { Vector3 }, radius: number, ground: Ground)
 	local size = radius / 7
 	local flat = floorOf(ground, at.X, at.Z)
 	for _, hand in hands do
@@ -336,12 +338,12 @@ function Golem.slam(at: Vector3, hands: { Vector3 }, radius: number, ground: Gro
 		local wide = radius * 2.25 * Glow.out(t)
 		return flat + up * 0.5, wide, wide, (1 - t) ^ 1.2
 	end, nil, { bright = 1.4, near = 1, thick = 0.3 })
-	crown(at, radius * 0.78, 9, 2.5 * size, 0.45, ground, 0.05)
+	crown(at, radius * 0.8, 11, 3.2 * size, 0.5, ground, 0.04, way)
 	chips(at + up * 0.8, 7, 0.45 * size, 50, function(index)
 		return around(index * 0.9 + random() * 0.5, (7 + random() * 9) * size, 12 + random() * 9)
 	end, ground)
 	skirt(at, radius, 14, 2.5 * size)
-	Glow.lamp(at + up * 2 * size, LAMP, 24 * size, 7, 0.45, 0.05)
+	Glow.lamp(at + up * 2 * size, LAMP, 24 * size, 3.5, 0.45, 0.05)
 end
 
 -- Голем собирает силу: свет стекает по рукам к кулакам, у ног дрожит крошка. spot(кость) отвечает, где она.
@@ -406,7 +408,7 @@ function Golem.charge(spot: (string) -> Vector3, place: () -> Vector3, size: num
 	})
 	Glow.lamp(function()
 		return if going() then (spot("FingL") + spot("FingR")) / 2 else nil
-	end, LAMP, 15 * size, 4, seconds, 0.7)
+	end, LAMP, 15 * size, 2.5, seconds, 0.7)
 end
 
 -- Разлом: земля раскалывается вперёд, и по обе стороны трещины одна за другой встают плиты. way: куда, long и wide: сколько задевает.
@@ -430,10 +432,10 @@ function Golem.fissure(at: Vector3, way: Vector3, long: number, wide: number, ha
 		local share, late = index / ROWS, index * PACE
 		local middle = points[index + 1]
 		for side = -1, 1, 2 do
-			local spot = middle + right * side * wide * (0.32 + random() * 0.22)
+			local spot = middle + right * side * wide * (0.42 + random() * 0.26)
 			local place = CFrame.lookAt(ground(spot.X, spot.Z), spot + way * 9) * CFrame.Angles(-0.28 - random() * 0.2, 0, -side * (0.34 + random() * 0.22)) * CFrame.Angles(0, (random() - 0.5) * 0.9, 0)
 			local low = (index + side) % 4 == 0
-			thrust(if low then LOW else pick(TALL), place, wide * (0.5 + 1.15 * share ^ 1.4) * (0.8 + random() * 0.45) * (if low then 0.7 else 1), 0.95 - 0.25 * share, late + random() * 0.02)
+			thrust(if low then LOW else pick(TALL), place, wide * (0.75 + 1.6 * share ^ 1.3) * (0.8 + random() * 0.45) * (if low then 0.7 else 1), 0.95 - 0.25 * share, late + random() * 0.02)
 			dust(Glow.along(spot + up * 0.4, right * side + way * 0.7 + up * 0.5), 2, 2.1 * size, 11 * size, 24, late)
 		end
 		if index % 2 == 0 then
@@ -442,9 +444,9 @@ function Golem.fissure(at: Vector3, way: Vector3, long: number, wide: number, ha
 	end
 	local last = points[ROWS + 1]
 	for index = -1, 1 do -- в конце разлома встают самые высокие: видно, докуда достал удар
-		local spot = last + right * index * wide * 0.45 + way * (0.6 - math.abs(index)) * size
+		local spot = last + right * index * wide * 0.6 + way * (0.6 - math.abs(index)) * size
 		local place = CFrame.lookAt(ground(spot.X, spot.Z), spot + way * 9) * CFrame.Angles(-0.3, 0, -index * 0.32)
-		thrust(pick(TALL), place, wide * (if index == 0 then 2.3 else 1.7), 0.8, (ROWS + 1) * PACE)
+		thrust(pick(TALL), place, wide * (if index == 0 then 3.3 else 2.5), 0.85, (ROWS + 1) * PACE)
 	end
 	task.delay((ROWS + 1) * PACE, function()
 		chips(last + up, 6, 0.5 * size, 52, function()
@@ -455,7 +457,7 @@ function Golem.fissure(at: Vector3, way: Vector3, long: number, wide: number, ha
 	end)
 	Glow.lamp(function(t)
 		return at + way * long * math.min(1, t * 2.4) + up * 2 * size
-	end, LAMP, 22 * size, 7, 0.8, 0.04)
+	end, LAMP, 22 * size, 3.5, 0.8, 0.04)
 end
 
 -- Дрожь земли: один топот, и по земле кругом бежит вал низких плит.
@@ -473,7 +475,7 @@ function Golem.tremor(at: Vector3, radius: number, ground: Ground)
 	end, nil, { bright = 1.3, near = 1, thick = 0.3 })
 	skirt(at, radius, 18, radius * 0.24)
 	grit(CFrame.new(at + up * 0.4), 24, radius / 9, radius * 2.6, 70)
-	Glow.lamp(at + up * 2, LAMP, radius * 2.4, 6, 0.5, 0.05)
+	Glow.lamp(at + up * 2, LAMP, radius * 2.4, 3, 0.5, 0.05)
 end
 
 -- Землетрясение: три толчка, каждый шире и выше прежнего. wave: который.
@@ -496,7 +498,7 @@ function Golem.quake(at: Vector3, hands: { Vector3 }, radius: number, wave: numb
 		return flat + up * 0.5, wide, wide, (1 - t) ^ 1.2
 	end, nil, { bright = 1.5, near = 1, thick = 0.3 })
 	skirt(at, radius, 12 + 4 * wave, 3.2 * size)
-	Glow.lamp(at + up * 3, LAMP, radius * 2.6, 5 + 2 * wave, 0.6, 0.05)
+	Glow.lamp(at + up * 3, LAMP, radius * 2.6, 2.5 + wave, 0.6, 0.05)
 end
 
 -- Валун в полёте. look каждый кадр отвечает, где он и как повёрнут. Нет места: разбился.
@@ -544,7 +546,7 @@ function Golem.crash(at: Vector3, radius: number, ground: Ground)
 	grit(CFrame.new(at + up * 0.5), 22, size, 30 * size, 65)
 	skirt(at, radius, 11, 2.4 * size)
 	dust(CFrame.new(at + up * 0.5), 6, 3 * size, 14 * size, 50)
-	Glow.lamp(at + up * 2, LAMP, 20 * size, 6, 0.4, 0.05)
+	Glow.lamp(at + up * 2, LAMP, 20 * size, 3, 0.4, 0.05)
 end
 
 -- Следы удара на том, кого задел голем: сколы и пыль.

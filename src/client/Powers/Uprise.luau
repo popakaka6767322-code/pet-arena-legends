@@ -8,7 +8,7 @@ local random = math.random
 local WHITE = Color3.new(1, 1, 1)
 local PEAK = Color3.fromRGB(190, 255, 240)
 local DUST = Color3.fromRGB(134, 129, 114)
-local LAMP = Color3.fromRGB(150, 255, 224)
+local LAMP = Color3.fromRGB(226, 240, 240) -- бирюзовый нельзя: трава под ним кислотная
 local AQUA, TALL, LOW = Golem.AQUA, Golem.TALL, Golem.LOW
 
 type Ground = (number, number) -> Vector3
@@ -53,8 +53,8 @@ local function shaft(at: Vector3, wide: number, tall: number, seconds: number, w
 	end
 end
 
--- Первый удар: по бокам голема встают столбы, не выше его самого. hold: сколько стоят.
-function Uprise.pillars(at: Vector3, fist: Vector3, way: Vector3, tall: number, hold: number, ground: Ground)
+-- Первый удар: по бокам голема встают столбы, не выше его самого. hold: сколько стоят, hand: с какой стороны потом камера, там они ниже.
+function Uprise.pillars(at: Vector3, fist: Vector3, way: Vector3, tall: number, hold: number, hand: number, ground: Ground)
 	local right, size = way:Cross(up).Unit, tall / 7.4
 	local spot = ground(fist.X, fist.Z)
 	Golem.cracks(CFrame.new(spot), 17 * size, 2.4)
@@ -63,16 +63,16 @@ function Uprise.pillars(at: Vector3, fist: Vector3, way: Vector3, tall: number, 
 	Golem.dust(CFrame.new(spot + up * 0.5), 8, 3.4 * size, 18 * size, 75)
 	for side = -1, 1, 2 do
 		for index = 1, 4 do
-			local off = at + right * side * (6.6 + index * 0.9 + random() * 0.6) * size + way * (index * 2.6 - 5.5) * size
+			local off = at + right * side * (6.6 + index * 0.9 + random() * 0.6) * size + way * (index * 2.6 - (if side == hand then 1.5 else 5.5)) * size
 			local foot = ground(off.X, off.Z)
 			local late = 0.03 + index * 0.05 + (if side > 0 then 0 else 0.06)
 			local place = CFrame.lookAt(foot, foot + way) * CFrame.Angles((random() - 0.5) * 0.2, (random() - 0.5) * 1.2, -side * (0.1 + random() * 0.18))
-			Golem.thrust(TALL[(index + (if side > 0 then 0 else 2)) % #TALL + 1], place, tall * (0.5 + 0.13 * index), hold - late + random() * 0.3, late)
+			Golem.thrust(TALL[(index + (if side > 0 then 0 else 2)) % #TALL + 1], place, tall * (0.5 + 0.13 * index) * (if side == hand then 0.55 else 1.1), hold - late + random() * 0.3, late)
 			Golem.dust(CFrame.new(foot + up * 0.4), 2, 2.8 * size, 12 * size, 50, late)
 			shaft(foot, 2.4 * size, tall * 0.9, 0.32, late)
 		end
 	end
-	Glow.lamp(at + up * 4 * size, LAMP, 34 * size, 7, 0.7, 0.05)
+	Glow.lamp(at + up * 4 * size, LAMP, 34 * size, 3.5, 0.7, 0.05)
 end
 
 -- Второй удар: от кулака к врагам бежит неровный каменный гребень. to: докуда.
@@ -109,13 +109,13 @@ function Uprise.ridge(fist: Vector3, to: Vector3, tall: number, seconds: number,
 	end
 	Glow.lamp(function(t)
 		return fist + way * long * math.min(1, t * 1.5) + up * 3 * size
-	end, LAMP, 30 * size, 7, seconds * 1.5, 0.04)
+	end, LAMP, 30 * size, 3.5, seconds * 1.5, 0.04)
 end
 
 -- Одна скала стены: вырастает, стоит, потом оседает или валится вперёд, прочь от голема. high: высота, topple: валится.
 local function cliff(index: number, foot: CFrame, high: number, late: number, topple: boolean, ground: Ground)
 	local size = high / Golem.tall(index)
-	local stands = (if topple then 0.62 else 0.95) + random() * 0.22
+	local stands = (if topple then 1.05 else 1.3) + random() * 0.25
 	local falls, rests = 0.62 + random() * 0.14, if topple then 1.5 else 2.2
 	local all = stands + falls + rests + 0.6
 	local thud = false
@@ -124,7 +124,7 @@ local function cliff(index: number, foot: CFrame, high: number, late: number, to
 		local grow = 1 - math.exp(-now * 12) * math.cos(now * 9)
 		local after = math.clamp((now - stands) / falls, 0, 1)
 		local sink = math.max(0, now - stands - falls - rests) / 0.6
-		local heat = math.exp(-now * 1.5)
+		local heat = math.exp(-now * 0.55)
 		if topple then
 			if after >= 1 and not thud then -- грохнулась
 				thud = true
@@ -161,11 +161,11 @@ function Uprise.wall(fists: { Vector3 }, at: Vector3, normal: Vector3, way: Vect
 		Golem.rift(points, 2 * big, 2.4, 0.016)
 	end
 
-	-- ряды: ближний ниже всех, дальний выше голема больше чем вдвое. Края подковой загнуты к голему
+	-- ряды: ближний ниже всех, дальний выше голема втрое. Края подковой загнуты к голему
 	local half = radius * 1.3
-	for row, share in { 0.62, 1.05, 1.6, 2.25 } do
+	for row, share in { 0.75, 1.4, 2.2, 3.1 } do
 		local high = tall * share
-		local count = math.clamp(math.ceil(2 * half / (high * 0.46)), 4, 9)
+		local count = math.clamp(math.ceil(2 * half / (high * 0.44)), 5, 9)
 		local deep = radius * (-0.55 + 0.4 * (row - 1))
 		for index = 1, count do
 			local along = (index - 0.5 + (if row % 2 == 0 then 0.25 else -0.25) + (random() - 0.5) * 0.4) / count * 2 - 1
@@ -247,7 +247,7 @@ function Uprise.wall(fists: { Vector3 }, at: Vector3, normal: Vector3, way: Vect
 		shape = Enum.ParticleEmitterShape.Disc,
 		wait = 0.3,
 	})
-	Glow.lamp(at - way * radius * 0.7 + up * 5 * size, LAMP, 60, 9, 1.3, 0.02)
+	Glow.lamp(at - way * radius * 0.7 + up * 5 * size, LAMP, 60, 5, 1.3, 0.02)
 	Glow.lamp(at + up * 2 * size, LAMP, 30 * size, 2.4, 4.5, 0.05)
 end
 
