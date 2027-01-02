@@ -20,23 +20,11 @@ local function key(prompt: ProximityPrompt, input: Enum.ProximityPromptInputType
 	return nil
 end
 
-local function show(prompt: ProximityPrompt, input: Enum.ProximityPromptInputType)
-	local times = Ui.scale.Scale
-	local gui = Ui.make("BillboardGui", {
-		Name = "Prompt",
-		Adornee = prompt.Parent,
-		Active = true, -- иначе плашка не нажимается
-		AlwaysOnTop = true,
-		ResetOnSpawn = false,
-		Size = UDim2.fromOffset(WIDTH * times, HEIGHT * times),
-		SizeOffset = Vector2.new(prompt.UIOffset.X / WIDTH, prompt.UIOffset.Y / HEIGHT),
-	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
-	local plate = Ui.make("TextButton", { Size = UDim2.fromOffset(WIDTH, HEIGHT), AutoButtonColor = false, Text = "" }, gui)
-	Ui.make("UIScale", { Scale = times }, plate)
+-- Вид плашки. Проба может поставить свой. Возвращает, что сделать, когда нажали и когда отпустили.
+function Prompts.draw(plate: TextButton, prompt: ProximityPrompt, words: string?): (boolean) -> ()
 	Ui.skin(plate, "card")
 	local edge = Ui.border(plate)
 	local well = Ui.make("Frame", { Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(40, 40) }, plate)
-	local words = key(prompt, input)
 	if words then
 		Ui.skin(well, "slot")
 		Ui.text({ Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10), Text = words, TextColor3 = Ui.gold }, 22, well)
@@ -58,6 +46,25 @@ local function show(prompt: ProximityPrompt, input: Enum.ProximityPromptInputTyp
 		TextColor3 = Ui.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, 13, plate)
+	return function(pressed)
+		edge.Visible = not pressed
+	end
+end
+
+local function show(prompt: ProximityPrompt, input: Enum.ProximityPromptInputType)
+	local times = Ui.scale.Scale
+	local gui = Ui.make("BillboardGui", {
+		Name = "Prompt",
+		Adornee = prompt.Parent,
+		Active = true, -- иначе плашка не нажимается
+		AlwaysOnTop = true,
+		ResetOnSpawn = false,
+		Size = UDim2.fromOffset(WIDTH * times, HEIGHT * times),
+		SizeOffset = Vector2.new(prompt.UIOffset.X / WIDTH, prompt.UIOffset.Y / HEIGHT),
+	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local plate = Ui.make("TextButton", { Size = UDim2.fromOffset(WIDTH, HEIGHT), AutoButtonColor = false, Text = "" }, gui)
+	Ui.make("UIScale", { Scale = times }, plate)
+	local mark = Prompts.draw(plate, prompt, key(prompt, input))
 
 	-- если нужно подержать, снизу бежит золотая полоска
 	local hold = Ui.make("Frame", {
@@ -91,10 +98,10 @@ local function show(prompt: ProximityPrompt, input: Enum.ProximityPromptInputTyp
 			run(UDim2.fromOffset(0, 3), 0.1)
 		end),
 		prompt.Triggered:Connect(function()
-			edge.Visible = false
+			mark(true)
 		end),
 		prompt.TriggerEnded:Connect(function()
-			edge.Visible = true
+			mark(false)
 		end),
 	}
 	prompt.PromptHidden:Wait()

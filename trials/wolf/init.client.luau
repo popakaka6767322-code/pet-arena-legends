@@ -504,17 +504,19 @@ end
 
 -- Спутник идёт рядом, остальные пойманные стоят на постаментах, сколько поместится.
 local function gather()
+	Hud.dye(world.you.species)
 	Square.follow(world.you.species, world.you.level, world.ranks[world.you.species] or 1)
 end
 
 -- Знакомство с одним из трёх стартовых.
 local function meet(hero: string)
 	local info, about = Hunt.heroes[hero], ABOUT[hero]
+	Hud.dye(hero)
 	local answer = Screen.ask(info.name, {
 		`{about[1]} {about[2]}`,
 		about[3],
 		`Способности: {info.first.name}, {info.second.name}`,
-		`Ультимейт: {info.best.name}`,
+		`Ультимейт: {Hunt.best(world, hero).name}`,
 	}, { { "Выбрать" }, { "Назад", Ui.button } })
 	if answer == 1 and not chosen then
 		chosen = true

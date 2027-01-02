@@ -1,6 +1,8 @@
 -- Экран охоты и боя питомцев: кнопки ударов, своё здоровье, подсказка, редкий зверь, список диких. Вид в Gem.luau.
 -- Размеры в точках Ui.gui: на телефоне это точки экрана, на компьютере всё крупнее в Ui.scale раз.
 local Gem = require(script.Parent.Gem)
+local Hunt = require(script.Parent.Hunt)
+local Prompts = require(script.Parent.Prompts)
 local Screen = require(script.Parent.Screen)
 local Stage = require(script.Parent.Stage)
 local Ui = require(script.Parent.Ui)
@@ -277,6 +279,32 @@ function Hud.rest(hero: string): (Frame, TextLabel)
 	return row, Gem.text({ Position = UDim2.fromOffset(44, 10), Size = UDim2.new(1, -52, 0, 16), TextXAlignment = Enum.TextXAlignment.Left }, 13, row, Gem.pets[hero][4])
 end
 Hud.restTop = if touch then 124 else 54
+
+-- Табличка «что можно сделать» у питомца на площади: в его цвете, клавиша на золоте.
+function Prompts.draw(plate: TextButton, prompt: ProximityPrompt, words: string?): (boolean) -> ()
+	local color = Gem.gold
+	for hero, info in Hunt.heroes do
+		if info.name == prompt.ObjectText then
+			color = Gem.pets[hero]
+		end
+	end
+	plate.BackgroundTransparency = 1
+	local dress = Gem.dress(plate, Vector2.new(plate.Size.X.Offset, plate.Size.Y.Offset), 11, 2.8)
+	dress.paint(color)
+	local ink = if color == Gem.gold then nil else color[4]
+	if words then
+		local well = Gem.plate({ Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(40, 40) }, Vector2.new(40, 40), plate, if ink then Gem.gold else Gem.green, 8, 2.2)
+		Gem.text({ Position = UDim2.fromOffset(4, 8), Size = UDim2.new(1, -8, 1, -16), Text = words, TextColor3 = if ink then Gem.ink else Gem.white }, 21, well)
+	else -- на телефоне нажимают саму табличку
+		Gem.icon("tracks", { Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(40, 40) }, plate)
+	end
+	local paint = if ink then Gem.white else Gem.ink
+	Gem.text({ Position = UDim2.fromOffset(57, 8), Size = UDim2.new(1, -68, 0, 21), Text = prompt.ActionText, TextColor3 = paint, TextXAlignment = Enum.TextXAlignment.Left }, 17, plate, ink)
+	Gem.text({ Position = UDim2.fromOffset(57, 31), Size = UDim2.new(1, -68, 0, 17), Text = prompt.ObjectText, TextColor3 = paint, TextXAlignment = Enum.TextXAlignment.Left }, 13, plate, ink)
+	return function(pressed)
+		dress.paint(color, if pressed then "push" else nil)
+	end
+end
 
 -- Окно с вопросом вместо общего из Screen: те же слова и ответы, вид гранёный.
 local function tint(color: Color3?): Gem.Tone
