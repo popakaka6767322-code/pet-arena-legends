@@ -148,6 +148,30 @@
         "Cliff": {
           "$path": "../src/skins/Cliff"
         },
+        "BoarDen": {
+          "$path": "../src/skins/BoarDen"
+        },
+        "TuskLeft": {
+          "$path": "../src/skins/TuskLeft"
+        },
+        "TuskSmall": {
+          "$path": "../src/skins/TuskSmall"
+        },
+        "RidgeTall": {
+          "$path": "../src/skins/RidgeTall"
+        },
+        "RidgeTwin": {
+          "$path": "../src/skins/RidgeTwin"
+        },
+        "RidgeLow": {
+          "$path": "../src/skins/RidgeLow"
+        },
+        "Talus": {
+          "$path": "../src/skins/Talus"
+        },
+        "GorgeEdge": {
+          "$path": "../src/skins/GorgeEdge"
+        },
         "Pillar": {
           "$path": "../src/skins/Pillar"
         },

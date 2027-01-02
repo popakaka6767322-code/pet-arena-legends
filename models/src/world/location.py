@@ -1,10 +1,14 @@
 # Модель локации из Blender (их делает ChatGPT) -> предмет карты в том же виде, в каком hq/prop_skin.py делает остальные.
-# blender -b --factory-startup Модель.blend -P location.py -- Имя папка_src папка_с_картинками Начало [сторона [яркость насыщенность]]
+# blender -b --factory-startup Модель.blend -P location.py -- Имя папка_src папка_с_картинками Начало [сторона [яркость насыщенность [объект [зерно]]]]
+# Если в файле несколько моделей, словом «объект» назовите нужную: возьмём только её и поставим в середину.
+# Зерно: крупная модель вблизи мыльная, крапинки камня это прячут. Скалам вепря дано 0.035.
 # Свет в игре делает красное и оранжевое ярче, чем в Blender: для таких моделей яркость 0.6, насыщенность 0.8.
 # Картинки: Начало-Color.png, Начало-Normal.png, Начало-Roughness.png. Файл Blender только читаем. Нужны лишь numpy и zstandard: они есть в самом Blender.
 # Объекты, в имени которых есть Glow или Flame, становятся отдельной светящейся сеткой: её цвет меняет игра. Piece…: у каждого своя сетка, картинка общая (так сделаны FxSlabs).
 import bpy,sys,os,base64,numpy as np,zstandard
 N,SRC,PICS,PRE,*more=sys.argv[sys.argv.index('--')+1:]; Z=int(more[0]) if more else 1024; SHADE,RICH=[float(v) for v in more[1:3]] if len(more)>2 else (1,1)
+if len(more)>3:
+    one=bpy.data.objects[more[3]]; one.location.x=one.location.y=0; [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o is not one]; bpy.context.view_layer.update()
 C=np.array([[-1,0,0],[0,0,1],[0,1,0.]])   # Blender: верх Z, Roblox: верх Y
 LINE='-- Собрано models/src/world/location.py, руками не менять.'; rng=np.random.default_rng(1)
 b64=lambda b: base64.b64encode(b).decode(); zst=lambda b: zstandard.ZstdCompressor(level=22).compress(b)
@@ -20,6 +24,12 @@ def enc(x,q):
     k=np.sign(k)*np.floor(np.abs(k)+np.where(np.arange(64).reshape(8,8)>0,.356,.5)); k=np.clip(k,-127,127).reshape(-1,64)[:,ZZ]; n=np.where(k.any(1),64-np.argmax(k[:,::-1]!=0,1),0)
     return n.astype('u1').tobytes()+b''.join(k[:,i].astype('i1').tobytes() for i in range(n.max()))
 color=small(image('Color'),Z); grey=(color@[.299,.587,.114])[...,None]; color=np.clip((grey+(color-grey)*RICH)*SHADE,0,255); normal=small(image('Normal'),Z//2); rough=small(image('Roughness'),Z//4)[...,0]
+if len(more)>4:
+    def speck(k):   # пятнышки размером около k точек, разброс 1
+        a=rng.normal(size=(Z,Z))
+        for ax in (0,1,0,1): a=sum(np.roll(a,i,ax) for i in range(k))
+        return (a/a.std())[...,None]
+    color=np.clip(color*(1+float(more[4])*(.55*speck(2)+.6*speck(4)+.5*speck(9))),0,255)
 y=color@[.299,.587,.114]; raw=enc(np.zeros_like(rough),2.5)+enc(rough,2.5)+enc(normal[...,0],2.6)+enc(normal[...,1],2.6)+enc(y,2)+enc(128+(color[...,2]-y)*.564,4.5)+enc(128+(color[...,0]-y)*.713,4.5)
 def read(o):    # сперва гладкие треугольники, потом гранёные
     m=o.data; m.calc_loop_triangles(); M=np.array(o.matrix_world); V=np.array([v.co for v in m.vertices]); V=(V@M[:3,:3].T+M[:3,3])@C.T; t=sorted(m.loop_triangles,key=lambda t: not t.use_smooth); F=np.array([t_.vertices for t_ in t]); L=np.array([t_.loops for t_ in t])

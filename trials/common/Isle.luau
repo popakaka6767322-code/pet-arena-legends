@@ -32,13 +32,44 @@ local COAST = {
 }
 local HOME = { -8, 398 } -- здесь игрок появляется
 local LAIR = { 98, -362, 56, 46 } -- арена вепря: x, z, радиус, высота
--- Кольцо скал вокруг арены: двенадцать мест через 30 градусов, одно занимает дорога, другое арка на следующий остров.
-local RING, GAP, GATE = 70, math.atan2(-60, 4), 9
-local function around(index: number, radius: number): (number, number, number) -- место в кольце и куда смотреть, чтобы видеть середину
-	local angle = GAP + index * math.pi / 6
-	return LAIR[1] + math.sin(angle) * radius, LAIR[2] + math.cos(angle) * radius, angle
+-- Вокруг арены «Корона спящей горы» (автор выбрал по рисунку). Углы в градусах: 0 юг, 90 восток, 180 север, -90 запад, оттуда приходит дорога.
+local RING = 70
+local function around(angle: number, radius: number): (number, number, number) -- место в кольце и куда смотреть, чтобы видеть середину
+	local yaw = math.rad(angle)
+	return LAIR[1] + math.sin(yaw) * radius, LAIR[2] + math.cos(yaw) * radius, yaw
 end
-Isle.ARCHES = { { -8, 425, 0 }, { around(GATE, 64) } } -- откуда пришли и куда дальше: x, z, поворот
+Isle.ARCHES = { { -8, 425, 0 }, { around(184, 64) } } -- откуда пришли и куда дальше: x, z, поворот
+local DEN = { around(90, 74) } -- логово напротив входа
+local GORGE = { 8, 30, 50 } -- вместо стены обрыв: середина, до какого угла в обе стороны он полный и где кончается
+local CROWN = { -- угол, расстояние, предмет, размер, высота низа над ареной, доворот
+	{ 62, 79, "RidgeTall", 1.1, -3, -6 },
+	{ 118, 78, "RidgeTwin", 1.25, -3, 8 },
+	{ 46, 73, "RidgeTwin", 1, -3, 10 },
+	{ 140, 75, "RidgeTall", 1, -3, -8 },
+	{ 161, 74, "RidgeTwin", 0.95, -3, 6 },
+	{ 206, 74, "RidgeTwin", 1.05, -3, -8 },
+	{ 226, 77, "RidgeTall", 0.95, -3, 8 },
+	{ 247, 75, "RidgeTwin", 0.85, -3, -14 }, -- по сторонам от дороги
+	{ -68, 66, "Talus", 1.15, -1.2, 190 },
+	{ -46, 73, "RidgeLow", 1.15, -3, -8 },
+	{ 74, 104, "RidgeTall", 1.35, 14, 4 }, -- второй ряд, над логовом
+	{ 98, 108, "RidgeTwin", 1.6, 16, -6 },
+	{ 124, 104, "RidgeTall", 1.2, 14, 10 },
+	{ -26, 68, "RidgeLow", 0.8, -4, 6 }, -- низкая кромка над обрывом
+	{ 5, 69, "RidgeLow", 0.72, -4, -7 },
+	{ 31, 68, "RidgeLow", 0.95, -3.5, 5 },
+	{ 52, 60, "Talus", 1.1, -1.2, 20 },
+	{ 131, 60, "Talus", 1.2, -1.2, -30 },
+	{ 218, 61, "Talus", 1, -1.2, 40 },
+	{ 243, 60, "Talus", 0.8, -1, -15 },
+	{ -56, 60, "Talus", 1, -1.2, 10 },
+	{ 18, 61, "Talus", 0.7, -1, 70 },
+	{ -12, 61, "Talus", 0.6, -0.9, -60 },
+	{ -34, 75, "GorgeEdge", 1.1, -33.6, 184 }, -- стены обрыва, лицом наружу
+	{ -10, 75, "GorgeEdge", 1.15, -35, 176 },
+	{ 15, 75, "GorgeEdge", 1.1, -33.4, 185 },
+	{ 40, 75, "GorgeEdge", 1.15, -35, 178 },
+}
 -- Дороги: x, z, высота. Первая ведёт от входа до арены.
 local ROADS = {
 	{
@@ -173,11 +204,15 @@ local function shape(x: number, z: number, at: number, coast: number): number
 		tier += 16 * smooth(-418, -446, z)
 		height = mix(height, tier, rock)
 	end
-	-- арена: ровный круг в кольце скал
+	-- арена: ровный круг, вокруг стена, с юга обрыв, под логовом выемка
 	local ring = math.sqrt((x - LAIR[1]) ^ 2 + (z - LAIR[2]) ^ 2)
-	if ring < 98 then
-		height = mix(LAIR[4] + 23 + 9 * noise(x / 13, z / 13, 7), height, smooth(82, 98, ring))
+	if ring < 104 then
+		local turn = math.abs(math.deg(math.atan2(x - LAIR[1], z - LAIR[2])) - GORGE[1])
+		local drop, door = smooth(GORGE[3], GORGE[2], turn), smooth(0.3, 0.75, (LAIR[1] - x) / math.max(1, ring)) -- у входа стена низкая: логово видно с дороги
+		local wall = mix(LAIR[4] + mix(23, 9, door) + mix(9, 3, door) * noise(x / 13, z / 13, 7), 13 + 4 * noise(x / 9, z / 9, 9), drop)
+		height = mix(wall, height, smooth(82 + 6 * drop, 98 + 6 * drop, ring))
 		height = mix(LAIR[4], height, smooth(RING - 3, RING + 3, ring))
+		height = mix(LAIR[4], height, smooth(20, 27, math.sqrt((x - DEN[1] + 4) ^ 2 + (z - DEN[2]) ^ 2)))
 	end
 	-- водопад: наверху полка с ручьём, внизу озерцо
 	if z < EDGE then
@@ -249,10 +284,13 @@ local function build()
 		for j = 1, ROWS - 2 do
 			local at = i * ROWS + j + 1
 			local here = heights[at]
+			local x, z = middle(i, j)
+			local ring = math.sqrt((x - LAIR[1]) ^ 2 + (z - LAIR[2]) ^ 2)
 			open[at] = onBridge((i + 0.5) * CELL - WIDE, (j + 0.5) * CELL - LONG, -2)
 				or (
 					here > DEEP
 					and shores[at] > 0.8
+					and (ring < RING - 7 or ring > RING + 16 or roads[at] < 14) -- за скалами вокруг арены есть ямы, откуда не выйти
 					and math.max(math.abs(heights[at - 1] - here), math.abs(heights[at + 1] - here), math.abs(heights[at - ROWS] - here), math.abs(heights[at + ROWS] - here)) < STEEP
 				)
 		end
@@ -368,13 +406,13 @@ local function tilt(x: number, z: number, reach: number): number
 end
 
 -- сколько места ещё нужно вокруг
-local ROOM = { AncientTree = 9, GoblinTent = 7, Palisade = 6, Arch = 16, Cliff = 15, Pillar = 4, OldWall = 13, ValleyTree = 3 }
+local ROOM = { AncientTree = 9, GoblinTent = 7, Palisade = 6, Arch = 16, Cliff = 15, Pillar = 4, OldWall = 13, ValleyTree = 3, BoarDen = 30, RidgeTall = 18, RidgeTwin = 15, RidgeLow = 13, GorgeEdge = 14 }
 -- Размер в россыпи: у каждой модели свой, и насколько утопить.
 -- Деревья высокие: зверь и в прыжке не достаёт до листьев, ветки начинаются выше камеры.
 local SIZES = { ValleyTree = { 1.7, 2.4, 0.5 }, Spruce = { 1.7, 2.5, 0.5 }, DeadTree = { 1.7, 2.5, 0.2 }, BoulderLow = { 0.55, 1.15, 0.5 }, BoulderTall = { 0.55, 1.1, 0.6 }, BoulderSlate = { 0.6, 1.5, 0.6 }, Pillar = { 0.6, 0.95, 3 } }
 
 local function dress(): { any }
-	local props, random = {}, randomizer(41)
+	local props, random = {}, randomizer(338617813)
 	local function add(kind: string, x: number, z: number, yaw: number?, scale: number?, sink: number?)
 		table.insert(props, { island = Isle.id, kind = kind, x = x, y = ground(x, z) - (sink or 0), z = z, yaw = yaw or 0, scale = scale or 1 })
 	end
@@ -395,19 +433,16 @@ local function dress(): { any }
 	for _, arch in Isle.ARCHES do
 		add("Arch", arch[1], arch[2], arch[3], 1, 0.3)
 	end
-	for index = 1, 11 do
-		if index ~= GATE then
-			local x, z, yaw = around(index, RING)
-			add("Cliff", x, z, yaw, random(1.04, 1.16), ground(x, z) - LAIR[4] + 1.2)
-		end
-		if index % 2 == 0 then -- столбы прячут стыки
-			local x, z = around(index + 0.5, RING - 4)
-			add("Pillar", x, z, random(0, 6), random(0.9, 1.15), ground(x, z) - LAIR[4] + 2)
-		end
+	local function lair(kind: string, x: number, z: number, yaw: number, scale: number, lift: number) -- высота от пола арены: земля под скалами неровная
+		add(kind, x, z, yaw, scale)
+		props[#props].y = LAIR[4] + lift
 	end
-	for _, side in { -0.62, 0.62 } do -- ворота на арену
-		local x, z = around(side, RING - 3)
-		add("Pillar", x, z, random(0, 6), 1.1, ground(x, z) - LAIR[4] + 2)
+	lair("BoarDen", DEN[1], DEN[2], DEN[3], 1.25, -0.6)
+	lair("TuskLeft", DEN[1] - 23, DEN[2] - 43, DEN[3], 1.15, -0.8) -- клыки слева от входа в логово
+	lair("TuskSmall", DEN[1] - 17, DEN[2] - 25, DEN[3], 1.2, -0.8)
+	for _, rock in CROWN do
+		local x, z, yaw = around(rock[1], rock[2])
+		lair(rock[3], x, z, yaw + math.rad(rock[6]), rock[4], rock[5])
 	end
 	for _, side in { -1, 1 } do -- водопад падает между двух скал
 		add("Pillar", Isle.FALLS.x + side * 13, EDGE + 3, random(0, 6), 1.2, ground(Isle.FALLS.x + side * 13, EDGE + 3) + 4)
@@ -557,7 +592,7 @@ local function dress(): { any }
 		return roads[at] > 16 and not inSpot(x, z, 5) and streams[at] > 20 and tilt(x, z, 5) < 9
 	end)
 	scatter(54, 12, { "BoulderSlate" }, -450, -135, function(x, z, at)
-		return roads[at] > 9 and not inSpot(x, z, 0) and streams[at] > 13
+		return roads[at] > 12 and not inSpot(x, z, 0) and streams[at] > 13
 	end)
 	return props
 end
@@ -641,6 +676,12 @@ function Isle.raise(Land, Layout)
 		for index = -1.5, 1.5 do
 			table.insert(Layout.solid.Cliff, { 17, 28, 17, index * 9.5, 13, 1.5, true })
 		end
+		Layout.solid.BoarDen = { { 20, 34, 20, 20, 17, 0, true }, { 24, 34, 24, 0, 17, -2, true }, { 20, 34, 20, -20, 17, 0, true } } -- внутрь не пускаем: камере там тесно
+		Layout.solid.TuskLeft = { { 10, 30, 10, -4, 14, 0, true }, { 9, 30, 9, 5, 14, 0, true } }
+		Layout.solid.TuskSmall = { { 8, 20, 8, 0, 9, 0, true } }
+		Layout.solid.RidgeTall = { { 21, 40, 21, -9, 19, 0, true }, { 21, 24, 21, 9, 11, 0, true } }
+		Layout.solid.RidgeTwin = { { 18, 30, 18, -7, 14, 0, true }, { 18, 18, 18, 7, 8, 0, true } }
+		Layout.solid.RidgeLow = { { 15, 12, 15, -7.5, 5, 0, true }, { 15, 9, 15, 7.5, 4, 0, true } }
 		table.clear(Layout.spawns)
 		table.clear(Layout.props)
 		table.clear(Layout.portals)

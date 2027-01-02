@@ -288,6 +288,34 @@ local function checkIsle()
 	for _, arch in Isle.ARCHES do
 		check("арка", arch[1], arch[2], 3)
 	end
+	-- за скалами арены нет ям: куда бы в бою ни занесло, оттуда можно выйти к вепрю
+	local lair, spots = place.lair, {}
+	for x = -96, 96, 2 do
+		for z = -96, 96, 2 do
+			local px, pz = lair[1] + x, lair[2] + z
+			local free = place.dry(px, pz)
+			for _, rock in if free then place.rocks else {} do
+				free = free and (rock.x - px) ^ 2 + (rock.z - pz) ^ 2 > (rock.r + 2) ^ 2
+			end
+			spots[x * 1000 + z] = free or nil
+		end
+	end
+	local walk, at = { 0 }, 1
+	spots[0] = nil
+	while walk[at] do
+		for _, side in { 2000, -2000, 2, -2 } do
+			if spots[walk[at] + side] then
+				spots[walk[at] + side] = nil
+				table.insert(walk, walk[at] + side)
+			end
+		end
+		at += 1
+	end
+	for spot in spots do
+		local x = math.round(spot / 1000)
+		local z = spot - x * 1000
+		assert(x * x + z * z > 86 ^ 2, `яма за скалами арены: ({lair[1] + x}, {lair[2] + z})`)
+	end
 	local levels = {}
 	for _, camp in place.camps do
 		levels[camp.level] = true

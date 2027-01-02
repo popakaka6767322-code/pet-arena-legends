@@ -276,7 +276,7 @@ end
 -- Зелень: кусками по 48 стадов, стоит только то, что рядом с камерой. Мелкие предметы вдалеке тоже прячем: телефону они ни к чему.
 
 local PATCH, NEAR, AWAY = 48, 130, 165
-local FAR = { AncientTree = math.huge, Cliff = math.huge, Pillar = math.huge, Arch = math.huge, Column = 420, ValleyTree = 380, Spruce = 380, BoulderSlate = 340, OldWall = 420 }
+local FAR = { AncientTree = math.huge, Cliff = math.huge, Pillar = math.huge, Arch = math.huge, BoarDen = math.huge, TuskLeft = math.huge, RidgeTall = math.huge, RidgeTwin = math.huge, RidgeLow = 420, GorgeEdge = 420, Column = 420, ValleyTree = 380, Spruce = 380, BoulderSlate = 340, OldWall = 420 }
 local SMALL = 260 -- остальные видно отсюда
 local patches = {}
 local function sortFlora()
