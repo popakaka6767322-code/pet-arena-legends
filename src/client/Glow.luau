@@ -445,4 +445,36 @@ function Glow.dusk(seconds: number, deep: number, tint: Color3?)
 	task.delay(seconds, go, 0.55, { Brightness = 0, Contrast = 0, TintColor = Color3.new(1, 1, 1) })
 end
 
+-- Белая вспышка на весь экран. tint: чем отливает, soft: игрок просил меньше мельканий.
+function Glow.blink(soft: boolean, tint: Color3)
+	local flash = Instance.new("ColorCorrectionEffect")
+	flash.Brightness, flash.Contrast = if soft then 0.08 else 0.42, if soft then 0 else 0.25
+	flash.TintColor = tint
+	flash.Parent = Lighting
+	TweenService:Create(flash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0, Contrast = 0, TintColor = Color3.new(1, 1, 1) }):Play()
+	task.delay(0.35, flash.Destroy, flash)
+end
+
+-- Небо темнеет на всю сценку. going: идёт ли она ещё, tint: чем отливает мир.
+function Glow.gloom(seconds: number, going: () -> boolean, tint: Color3)
+	local shade = Instance.new("ColorCorrectionEffect")
+	shade.Parent = Lighting
+	local spent, left = 0, 1
+	local step
+	step = RunService.PreRender:Connect(function(dt)
+		spent += dt
+		if spent > seconds or not going() then
+			left -= dt / 0.9
+		end
+		if left <= 0 then
+			step:Disconnect()
+			shade:Destroy()
+			return
+		end
+		local deep = math.min(1, spent / 0.45) * left
+		shade.Brightness, shade.Contrast, shade.Saturation = -0.17 * deep, 0.16 * deep, 0.08 * deep
+		shade.TintColor = Color3.new(1, 1, 1):Lerp(tint, deep)
+	end)
+end
+
 return Glow

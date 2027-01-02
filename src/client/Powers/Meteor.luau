@@ -1,10 +1,6 @@
 -- Падение метеорита: ультимейт лавового волка на охоте. Только картинка: камень в небе, огненный хвост, взрыв, воронка.
 -- Огонь тут не нарисован формулами, а посчитан в объёме (models/src/fx/fire_sim.py): blast это клуб огня в воздухе, lick вспышка от земли.
 -- Когда что происходит, решает trials/wolf/Scene.luau.
-local Lighting = game:GetService("Lighting")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-
 local Creature = require(script.Parent.Parent.Creature)
 local Glow = require(script.Parent.Parent.Glow)
 local Skin = require(script.Parent.Parent.Skin)
@@ -320,16 +316,6 @@ function Meteor.fall(where: (number) -> Vector3, radius: number, seconds: number
 	end, nil, { bright = 1.2, near = 0.5, thick = 0.2 })
 end
 
--- Белая вспышка на весь экран. soft: игрок просил меньше мельканий.
-local function blink(soft: boolean)
-	local flash = Instance.new("ColorCorrectionEffect")
-	flash.Brightness, flash.Contrast = if soft then 0.08 else 0.42, if soft then 0 else 0.25
-	flash.TintColor = Color3.fromRGB(255, 232, 196)
-	flash.Parent = Lighting
-	TweenService:Create(flash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0, Contrast = 0, TintColor = WHITE }):Play()
-	task.delay(0.35, flash.Destroy, flash)
-end
-
 -- Горящие камни разлетаются, падают, дымятся и остывают.
 local function shrapnel(at: Vector3, size: number, ground: (number, number) -> Vector3)
 	for index = 1, 15 do
@@ -386,7 +372,7 @@ function Meteor.impact(at: Vector3, normal: Vector3, radius: number, ground: (nu
 	local side = if math.abs(normal.X) > 0.9 then Vector3.zAxis else Vector3.xAxis
 	local flat = CFrame.fromMatrix(at, side:Cross(normal):Cross(normal).Unit * -1, normal) * CFrame.Angles(0, random() * 6, 0)
 	local turn = random() * 6
-	blink(soft)
+	Glow.blink(soft, Color3.fromRGB(255, 232, 196))
 	-- мгновенная вспышка
 	Glow.quad("burst", WHITE, 0.3, function(t)
 		local wide = 62 * size * (0.35 + 0.65 * Glow.out(t))
@@ -543,28 +529,6 @@ function Meteor.impact(at: Vector3, normal: Vector3, radius: number, ground: (nu
 	})
 	Glow.lamp(at + up * 7 * size, LAMP, 60, 9, 1.3, 0.02)
 	Glow.lamp(at + up * 3 * size, LAMP, 30 * size, 2.4, 7, 0.02)
-end
-
--- Небо темнеет и наливается жаром, пока камень летит. going: идёт ли ещё сценка.
-function Meteor.gloom(seconds: number, going: () -> boolean)
-	local shade = Instance.new("ColorCorrectionEffect")
-	shade.Parent = Lighting
-	local spent, left = 0, 1
-	local step
-	step = RunService.PreRender:Connect(function(dt)
-		spent += dt
-		if spent > seconds or not going() then
-			left -= dt / 0.9
-		end
-		if left <= 0 then
-			step:Disconnect()
-			shade:Destroy()
-			return
-		end
-		local deep = math.min(1, spent / 0.45) * left
-		shade.Brightness, shade.Contrast, shade.Saturation = -0.17 * deep, 0.16 * deep, 0.08 * deep
-		shade.TintColor = WHITE:Lerp(Color3.fromRGB(255, 190, 164), deep)
-	end)
 end
 
 return Meteor

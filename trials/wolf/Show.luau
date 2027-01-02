@@ -220,7 +220,7 @@ end
 
 -- Игрок начал приём
 function on.skill(world, event)
-	if event.skill.way == "meteor" then -- его показывает Scene.luau
+	if event.skill.way == "scene" then -- его показывает Scene.luau
 		return
 	end
 	local body, skill = bodies[event.beast], event.skill
@@ -571,7 +571,7 @@ end
 
 -- Приём игрока ударил: клыки сомкнулись, кулак дошёл, снаряд вылетел.
 function on.hit(world, event)
-	if event.skill.way == "meteor" then
+	if event.skill.way == "scene" then
 		return
 	end
 	local body, skill = bodies[event.beast], event.skill

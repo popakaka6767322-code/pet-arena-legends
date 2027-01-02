@@ -294,7 +294,7 @@ end)
 
 local faded = {} -- деревья между камерой и волком становятся прозрачными
 local CROWN = { Spruce = { 6, 5 }, ValleyTree = { 9, 12 }, AncientTree = { 22, 24 } } -- насколько ветки шире ствола и с какой высоты начинаются
-local function clearView(from: Vector3, to: Vector3)
+local function clearView(from: Vector3, to: Vector3, more: number?)
 	local along = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	local long = math.max(along.Magnitude, 0.1)
 	along /= long
@@ -305,7 +305,7 @@ local function clearView(from: Vector3, to: Vector3)
 		local prop = Layout.props[rock.prop]
 		local crown = CROWN[prop.kind]
 		local wide = if crown and from.Y > prop.y + crown[2] * prop.scale then crown[1] * prop.scale else 0 -- под ветками мешает только ствол
-		if ahead > -3 - wide and ahead < long and side < rock.r + 3 + wide then
+		if ahead > -3 - wide - (more or 0) and ahead < long and side < rock.r + 3 + wide + (more or 0) * (1 - math.max(0, ahead) / long) then
 			local model = Scenery.models[prop]
 			if model then
 				now[model] = true

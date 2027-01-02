@@ -90,6 +90,8 @@ python ../hq/hq_export.py xowl Owlbear ../../../src/shared  # всё вмест�
 
 Метеорит лавового волка. Пламя посчитано в объёме: `src/fx/fire_sim.py` пишет кадры, `src/fx/fireart.py` сжимает их в `src/skins/FxFire`, красит их по жару игра (`Skin.fire`). Менять числа `Q` в `fireart.py` и `FIRE` в `Skin.luau` только вместе, иначе фон огня станет красным. Камень и воронку делает `src/fx/meteor.py`. Длинное движение для сценки из файла `.motion.json` переносит `src/ai/motion.py`, оно ложится отдельно, в `Moves/СуществоScene.luau`.
 
+Большая волна речного дрейка. Брызги, пена и кожа воды посчитаны так же: `src/fx/water_sim.py` (виды `splash`, `surf`, `skin`, второе число меняет рисунок) пишет кадры, `src/fx/fireart.py` сжимает их в `src/skins/FxWater`, красит игра (`Skin.WATER`). Тело волны игра гнёт сама, в `src/client/Powers/Flood.luau`. Лёд после удара делает `src/fx/frost.py`.
+
 Скрипты прямо в `src` и `src/hq` остались от прежних моделей. Из них новый конвейер берёт `rig.py`, `show.py`, `hq/bake.py`, `hq/hq_export.py` и `hq/tears.py`.
 
 `asm.luau` собирает существо настоящим кодом игры на поддельных службах Roblox (нужен [Lune](https://github.com/lune-org/lune)), `asm.py` рисует результат: `lune run asm.luau место.rbxl папка AshWolf Frost`, потом `python asm.py папка wolf.png 34 900`. С `PHONE=1` картинки собираются как на телефоне.

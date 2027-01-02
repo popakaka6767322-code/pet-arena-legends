@@ -105,7 +105,10 @@ local FIRE = { -- { каналы } для Picture.decode: красный, зел
 }
 local HEAT = { { 0, 0, 0, 0 }, { 0.1, 48, 10, 4 }, { 0.26, 146, 48, 14 }, { 0.44, 232, 112, 30 }, { 0.64, 255, 178, 66 }, { 0.88, 255, 240, 192 }, { 1, 255, 252, 232 } }
 local SMOKE = { 0.30, 0.265, 0.25 }
-function Skin.fire(packed: buffer, side: number): Content
+-- У воды вместо жара белизна: от синей глубины до пены.
+Skin.WATER = { { 0, 4, 34, 56 }, { 0.22, 10, 84, 116 }, { 0.42, 28, 146, 176 }, { 0.62, 112, 212, 224 }, { 0.82, 212, 244, 248 }, { 1, 255, 255, 255 } }
+function Skin.fire(packed: buffer, side: number, tones: { { number } }?): Content
+	local HEAT = tones or HEAT
 	local data = EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
 	local pixels = Picture.decode(data, 0, side, POINTS, FIRE, rest)
 	local red, green, blue, at = table.create(256), table.create(256), table.create(256), 1

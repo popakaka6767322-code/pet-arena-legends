@@ -1,4 +1,4 @@
-# blender -b --factory-startup -P src/fx/fireart.py -- куда_папка картинка:файл.npz:вид ... [-- снимок.png] : кадры огня из fire_sim.py -> src/skins/FxFire (сетка 4 на 4, сторона 1024).
+# blender -b --factory-startup -P src/fx/fireart.py -- куда_папка картинка:файл.npz:вид ... [-- снимок.png] : кадры огня из fire_sim.py -> src/skins/FxFire (сетка 4 на 4, сторона 1024), вода из water_sim.py -> src/skins/FxWater.
 # Три канала: насколько видно, жар, свет на дыме. Цвет по ним красит Skin.fire в игре. Нужны numpy и zstandard: они есть в самом Blender.
 import sys,os,base64,numpy as np,zstandard
 args=sys.argv[sys.argv.index('--')+1:]; shot=args[args.index('--')+1] if '--' in args else None; OUT,*L=args[:args.index('--')] if shot else args
@@ -15,7 +15,9 @@ def soft(f,times):
     return f
 parts=[]; sheets=[]
 for item in L:
-    name,path=item.split(':',1); path,view=path.rsplit(':',1); F=np.load(path)['f'][:,3*int(view):3*int(view)+3]; n=SIDE//4; W=np.zeros((3,SIDE,SIDE)); edge=np.minimum.reduce(np.meshgrid(*[np.minimum(np.arange(n),n-1-np.arange(n))]*2)); rim=np.clip((edge-2)/9,0,1)
+    name,path=item.split(':',1); path,view=path.rsplit(':',1); F=np.load(path)['f']; n=SIDE//4
+    if F.ndim==3: W=F*255; text=base64.b64encode(zstandard.ZstdCompressor(level=22).compress(b''.join(enc(W[c],Q[c]) for c in range(3)))).decode(); parts.append(text); sheets.append(W); print('WHOLE',name,len(text)//1000,'КБ'); continue   # не кадры, а один лист
+    F=F[:,3*int(view):3*int(view)+3]; W=np.zeros((3,SIDE,SIDE)); edge=np.minimum.reduce(np.meshgrid(*[np.minimum(np.arange(n),n-1-np.arange(n))]*2)); rim=np.clip((edge-2)/9,0,1)
     for k,(a,h,s) in enumerate(F[:16]):
         m=np.maximum(a,1e-3); wide=soft(a,24)+1e-4; hh,ss=(np.where(a>.02,c/m,soft(c,24)/wide) for c in (h,s))   # под прозрачным продолжаем цвет края, чтобы не было каймы
         a=np.clip((a-.02)/.96,0,1)*(1 if k<11 else 1-(k-10)/6.5); r,c=k//4*n,k%4*n; A=grow(a,n)*rim

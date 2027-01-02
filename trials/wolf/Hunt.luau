@@ -59,8 +59,8 @@ Hunt.heroes = {
 		second = { name = "Прыжок вулкана", icon = "star", way = "leap", long = 0.7, cool = 12, power = 2.4, radius = { 5, 3 }, far = { 11, 16 }, high = { 5, 5 }, push = 34, heavy = true, burn = 3, stun = 0.9 },
 		best = { name = "Пепельная буря", way = "pool", follow = true, hit = 0.45, long = 0.8, lasts = 5, tick = 0.4, power = 0.85, radius = { 5.5, 6 }, push = 3, burn = 3, walk = 0.3 },
 		-- Ультимейт на охоте. Пока он начинается, клиент держит мир на месте и показывает сценку (Scene.luau), а удар приходится на первый же шаг после неё.
-		-- long: сколько ещё волк приходит в себя. near: ближе к себе камень не бросает.
-		scene = { name = "Падение метеорита", way = "meteor", hit = 0.001, long = 1.5, power = 10, far = { 12, 20 }, near = { 5, 6 }, radius = { 7, 8 }, push = 34, heavy = true, burn = 4, stun = 1.6, walk = 0 },
+		-- long: сколько ещё питомец приходит в себя. near: ближе к себе не бьёт. path: по дороге накрывает полосу такой ширины в каждую сторону.
+		scene = { name = "Падение метеорита", way = "scene", hit = 0.001, long = 1.5, power = 10, far = { 12, 20 }, near = { 5, 6 }, radius = { 7, 8 }, push = 34, heavy = true, burn = 4, stun = 1.6, walk = 0 },
 	},
 	StoneGolem = {
 		name = "Каменный голем",
@@ -85,6 +85,7 @@ Hunt.heroes = {
 		first = { name = "Ледяная струя", icon = "Water", way = "breath", long = 1.1, cool = 8, power = 0.4, reach = { 9, 9 }, push = 9, slow = 3, walk = 0.55 },
 		second = { name = "Водоворот", icon = "star", way = "pool", hit = 0.3, long = 0.55, cool = 12, far = { 9, 18 }, lasts = 3.2, tick = 0.35, power = 0.5, radius = { 4.5, 4 }, pull = 24, slow = 1, walk = 0.5 },
 		best = { name = "Большое половодье", way = "shot", hit = 0.5, long = 1, power = 6, speed = 36, far = { 12, 46 }, radius = { 4, 4 }, pierce = true, push = 60, heavy = true, stun = 1.4, slow = 4, walk = 0.2 },
+		scene = { name = "Большое половодье", way = "scene", hit = 0.001, long = 1.5, power = 9.5, far = { 12, 20 }, near = { 6, 8 }, radius = { 7, 8 }, path = { 5, 5 }, push = 46, heavy = true, stun = 2, slow = 5, walk = 0 },
 	},
 	-- Те, кого ловят сеткой. Удары пока простые, у каждого будут свои.
 	ShadowPanther = {
@@ -170,7 +171,7 @@ Hunt.kinds = {
 	StoneGolem = { body = 1.12, stands = true, ways = { "slam", "lunge" }, special = "quake" }, -- на двух ногах: на склоне не наклоняется
 	RiverDrake = { body = 1.1, ways = { "lunge", "slam" }, special = "fan" },
 	GoblinRaider = { body = 0.78, run = 8.78 },
-	KoboldMiner = { body = 0.76, run = 8.12, coward = true }, -- не дерётся, зато опыта в нём вдвое больше
+	KoboldMiner = { body = 0.76, run = 8.12, peace = true }, -- рудокоп: первым не нападает, а тронешь, ответит весь лагерь. Опыта в нём вдвое больше
 	ShadowPanther = { body = 1.05, ways = { "lunge", "lunge", "pounce" }, special = "fan" },
 	Sabertooth = { body = 0.88, ways = { "lunge", "pounce" }, special = "rush" },
 	FrostBear = { body = 0.82, ways = { "slam", "lunge" }, special = "quake" },
@@ -241,6 +242,7 @@ local EARLY = 60 -- раньше вепрь не просыпается, даж�
 local STAY = { 220, 60 } -- сколько питомец гостит на острове: всегда и ещё за каждую редкость
 local SIGHT = { 3, 17 } -- с какого расстояния гоблины бросаются на игрока: на его размер и запас
 local LEASH = 50 -- дальше от своего лагеря гоблины не гонятся
+local STUNG = 5 -- но столько секунд после раны дерутся где угодно: спину под удары никто не подставляет
 local ASLEEP = 120 -- мелочь дальше этого от игрока замирает: её всё равно не видно
 local JAB = { hit = 0.45, long = 0.85, cool = { 1.3, 1.1 }, reach = 1.6, power = 0.055, crowd = 3 } -- удар гоблина, crowd: бьют сразу не больше
 Hunt.prey = { "GoblinRaider", "KoboldMiner" }
@@ -403,7 +405,7 @@ local function arm(beast)
 end
 
 -- place: остров, см. Isle.place. dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, rocks: преграды
--- из common/Rocks, level(x, z): какого уровня тут звери, camps: { x, z, level, calm = без трусов } лагеря мелочи.
+-- из common/Rocks, level(x, z): какого уровня тут звери, camps: { x, z, level, calm = без рудокопов } лагеря мелочи.
 -- hero: за кого играет, из Hunt.heroes, pack, ranks и grown: кого уже поймал раньше, какой они редкости и как выросли
 function Hunt.new(place, hero: string, pack: { string }?, ranks: { [string]: number }?, grown: { [string]: { number } }?)
 	local world = {
@@ -599,7 +601,7 @@ local function die(world, beast, by)
 		end)
 		return
 	end
-	local many = if beast.kind == "prey" then (if Hunt.kinds[beast.species].coward then 2 else 1) elseif beast.kind == "rival" then 6 + 3 * beast.rarity else 60
+	local many = if beast.kind == "prey" then (if Hunt.kinds[beast.species].peace then 2 else 1) elseif beast.kind == "rival" then 6 + 3 * beast.rarity else 60
 	if by == you then
 		world.kills += 1
 		drop(world, beast.x, beast.z, Hunt.worth(beast.level) * many, if beast.kind == "prey" then 3 elseif beast.kind == "rival" then 12 else 24)
@@ -631,7 +633,7 @@ local function hurt(world, by, to, amount: number, dx: number, dz: number, push:
 		return false
 	end
 	local act, you = to.act, world.you
-	if to.safe > 0 or (act and (act.name == "dash" or act.name == "leap" or act.name == "meteor")) then
+	if to.safe > 0 or (act and (act.name == "dash" or act.name == "leap" or act.name == "scene")) then
 		return false
 	end
 	if world.mute then -- только показываем: раны считает сервер
@@ -715,7 +717,7 @@ local function land(world, you, other, skill, dx: number, dz: number): boolean
 	if world.mute then
 		return true
 	end
-	if skill ~= Hunt.heroes[you.species].best and skill.way ~= "meteor" then -- сам себя ультимейт не заряжает
+	if skill ~= Hunt.heroes[you.species].best and skill.way ~= "scene" then -- сам себя ультимейт не заряжает
 		you.rage = math.min(1, you.rage + skill.power / 70)
 	end
 	if skill.burn then
@@ -851,7 +853,7 @@ local function begin(world, you, name: string, skill, input, running: boolean)
 		act.far = act.far or of({ 7, 12 }, size)
 		act.speed, act.high = act.far / skill.long, of(skill.high, size)
 	end
-	if way == "meteor" then
+	if way == "scene" then
 		local x, z = thick(world, you, skill, dx, dz)
 		act.x, act.z = x, z
 		act.dx, act.dz = flat(x - you.x, z - you.z)
@@ -1216,12 +1218,18 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 			event.x, event.z = you.x, you.z
 			event.radius = of(skill.radius, size) * (skill.wider or 1) ^ (act.wave - 1)
 			event.touched = burst(world, you, skill, you.x, you.z, event.radius)
-		elseif act.name == "meteor" then
+		elseif act.name == "scene" then
 			event.x, event.z, event.radius = act.x, act.z, of(skill.radius, size)
-			for _, other in foes(world, you) do -- от такого не увернуться
-				other.safe = 0
+			local along = (act.x - you.x) * act.dx + (act.z - you.z) * act.dz
+			local road = skill.path and { shape = "line", x = you.x, z = you.z, dx = act.dx, dz = act.dz, long = along, wide = of(skill.path, size) }
+			for _, other in foes(world, you) do
+				other.safe = 0 -- от такого не увернуться
+				local _, _, away = flat(other.x - act.x, other.z - act.z)
+				if road and away >= event.radius + girth(other) and inside(road, other) then -- остальных накроет сам удар
+					event.touched += if land(world, you, other, skill, act.dx, act.dz) then 1 else 0
+				end
 			end
-			event.touched = burst(world, you, skill, act.x, act.z, event.radius)
+			event.touched += burst(world, you, skill, act.x, act.z, event.radius)
 		elseif act.name == "shot" then
 			local far = of(skill.far, size)
 			world.count += 1
@@ -1354,7 +1362,7 @@ local function busy(world): number
 	return count
 end
 
--- Мелочь: гоблины бросаются на игрока всем лагерем, трусы убегают. Бегут так быстро, как умеют их лапы.
+-- Мелочь: гоблины бросаются на игрока всем лагерем, рудокопы только в ответ. Бегут так быстро, как умеют их лапы.
 local function stepPrey(world, beast, dt: number): (number, number, number)
 	local you, herd, kind = world.you, beast.herd, Hunt.kinds[beast.species]
 	local size = sizeOf(beast)
@@ -1377,24 +1385,15 @@ local function stepPrey(world, beast, dt: number): (number, number, number)
 	end
 	local far = math.sqrt((beast.x - herd.camp.x) ^ 2 + (beast.z - herd.camp.z) ^ 2)
 	local sees = SIGHT[1] * sizeOf(you) + SIGHT[2]
-	local wild = not you.dead and far < LEASH and (away < sees or (herd.angry > world.time and away < 60)) and not (world.net and world.net.on)
+	local upset = herd.angry > world.time and away < 60
+	local wild = if beast.calm < STUNG then away < 40 else far < LEASH and (upset or (away < sees and not kind.peace))
+	wild = wild and not you.dead and not (world.net and world.net.on)
 	if wild and not beast.scared then
 		say(world, "scare", { beast = beast })
-		if not kind.coward then
-			herd.angry = math.max(herd.angry, world.time + 2) -- увидел один, зовёт остальных
-		end
+		herd.angry = math.max(herd.angry, world.time + 2) -- увидел один, зовёт остальных
 	end
 	beast.scared = wild
-	if wild and kind.coward then
-		local x, z = -dx, -dz
-		if not world.dry(beast.x + x * 7, beast.z + z * 7) then -- впереди вода: вдоль берега
-			x, z = -z, x
-			if not world.dry(beast.x + x * 7, beast.z + z * 7) then
-				x, z = -x, -z
-			end
-		end
-		return x, z, pace * 1.15
-	elseif wild then
+	if wild then
 		local gap = away - girth(beast) - girth(you)
 		if gap < JAB.reach * size * 0.7 then
 			if beast.cool <= 0 and busy(world) < JAB.crowd then

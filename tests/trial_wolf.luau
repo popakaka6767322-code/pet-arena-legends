@@ -603,8 +603,53 @@ local function checkCrowd()
 end
 
 -- Метеорит волка: на охоте вместо бури, бьёт толпу, а не одиночку, волка в это время не ранить. В бою двоих его нет.
-local function checkMeteor()
-	local world = Hunt.new(fresh(), "AshWolf")
+-- Кого ударили, тот отвечает, даже далеко от лагеря. Рудокопы первыми не нападают.
+local function checkTemper()
+	for _, species in Hunt.prey do
+		for _, far in { 5, 70 } do
+			local world = Hunt.new(fresh(true), "AshWolf")
+			local you, beast = world.you, nil
+			for index = #world.beasts, 1, -1 do
+				local one = world.beasts[index]
+				if one ~= you then
+					if not beast and one.kind == "prey" then
+						beast = one
+					else
+						table.remove(world.beasts, index)
+					end
+				end
+			end
+			world.wait = math.huge
+			beast.species, beast.level, beast.max, beast.hp = species, 1, 1e5, 1e5
+			beast.x, beast.z = you.x, you.z - 12
+			beast.herd.camp = { x = beast.x, z = beast.z - far }
+			local function wait(seconds: number, hit: boolean): number
+				local hurts = 0
+				for step = 1, seconds / DT do
+					for _, event in Hunt.step(world, DT, { mx = 0, mz = 0, ax = 0, az = -1, bite = hit and step % 20 == 1 }) do
+						hurts += if event.kind == "hurt" and event.beast == you then 1 else 0
+					end
+				end
+				return hurts
+			end
+			local first = wait(5, false)
+			if Hunt.kinds[species].peace then
+				assert(first == 0, `{species} напал первым`)
+			elseif far < 50 then
+				assert(first > 0, `{species} не заметил игрока`)
+			end
+			beast.x, beast.z = you.x, you.z - 5
+			beast.hp = beast.max
+			assert(wait(6, true) > 0, `{species} в {far} шагах от лагеря не ответил на удары`)
+			assert(beast.hp < beast.max, `{species}: робот не попал`)
+		end
+	end
+	print("Характер в порядке: кого ударили, тот дерётся, рудокопы первыми не нападают")
+end
+
+-- Ультимейт со сценкой: бьёт толпу, а не одиночку, и сразу. У дрейка волна накрывает и тех, кто стоит по дороге.
+local function checkScene(hero: string)
+	local world = Hunt.new(fresh(), hero)
 	local you = world.you
 	you.level, you.rage = 7, 1
 	local crowd, lone, near = {}, nil, nil
@@ -630,23 +675,23 @@ local function checkMeteor()
 		for _, event in Hunt.step(world, DT, { mx = 0, mz = 0, ax = 0, az = -1, best = step == 1 }) do
 			if event.kind == "skill" and event.use == "best" then
 				skilled = event.skill
-				assert(step == 1, "метеорит начался не сразу")
+				assert(step == 1, `{hero}: сценка началась не сразу`)
 				assert(event.act.wave == 0, "удар раньше сценки")
 			elseif event.kind == "hit" and event.skill == skilled then
 				assert(step == 2, `удар на шаге {step}: после сценки он должен быть сразу`)
 				struck += event.touched
 			end
 		end
-		if you.act and you.act.name == "meteor" then
-			assert(you.hp == you.max, "волка ранили посреди сценки")
+		if you.act and you.act.name == "scene" then
+			assert(you.hp == you.max, `{hero}: ранили посреди сценки`)
 		end
 	end
-	assert(skilled and skilled.way == "meteor", "на охоте вместо метеорита буря")
-	assert(struck == #crowd, `метеорит задел {struck} из {#crowd}`)
-	assert(lone.hp == alive, "метеорит выбрал одиночку")
-	assert(you.act == nil and you.rage < 1, "метеорит не кончился")
-	assert(Hunt.best(Hunt.ring(fresh()), "AshWolf") == Hunt.heroes.AshWolf.best, "в бою двоих не должно быть сценки")
-	print("Метеорит в порядке: бьёт толпу сразу после сценки, в бою двоих его нет")
+	assert(skilled and skilled.way == "scene", `{hero}: на охоте нет сценки`)
+	assert(struck == #crowd, `{hero}: сценка задела {struck} из {#crowd}`)
+	assert(lone.hp == alive, `{hero}: сценка выбрала одиночку`)
+	assert(you.act == nil and you.rage < 1, `{hero}: сценка не кончилась`)
+	assert(Hunt.best(Hunt.ring(fresh()), hero) == Hunt.heroes[hero].best, "в бою двоих не должно быть сценки")
+	print(`{hero}: ультимейт со сценкой в порядке, бьёт толпу сразу после неё, в бою двоих его нет`)
 end
 
 -- Короткое нажатие посреди любого приёма должно сработать, как только приём закончится.
@@ -785,7 +830,12 @@ checkInside()
 checkDeath()
 checkSpecials()
 checkCrowd()
-checkMeteor()
+checkTemper()
+for hero, kit in Hunt.heroes do
+	if kit.scene then
+		checkScene(hero)
+	end
+end
 checkPress()
 local total, victories = 0, 0
 for _, hero in HEROES do

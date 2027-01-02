@@ -40,6 +40,9 @@
         "FxFire": {
           "$path": "../src/skins/FxFire"
         },
+        "FxWater": {
+          "$path": "../src/skins/FxWater"
+        },
         "StoneGolem": {
           "$path": "../src/skins/StoneGolem"
         },
