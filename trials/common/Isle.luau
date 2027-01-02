@@ -1,6 +1,6 @@
 --!native
 --!optimize 2
--- Большой остров охоты по карте ChatGPT: светлая долина (уровни 1–3), древний лес (4–6), скалы с ареной вепря (7–9).
+-- Большой остров охоты по карте ChatGPT: светлая долина (уровни 1–3), древний лес (4–6), скалы с горой вепря (7–9).
 -- Форма земли, дороги, река, поляны и что где стоит. Без Roblox API: на этом же острове играет робот из tests/.
 -- Север (к арене) это -z, вход на юге. Всё считается один раз по клеткам в 4 стада: такие же клетки у земли Roblox.
 local Isle = {}
@@ -40,6 +40,8 @@ local function around(angle: number, radius: number): (number, number, number) -
 end
 Isle.ARCHES = { { -8, 425, 0 }, { around(184, 64) } } -- откуда пришли и куда дальше: x, z, поворот
 local DEN = { around(90, 74) } -- логово напротив входа
+Isle.DOOR = { x = LAIR[1] - 74, y = LAIR[4], z = LAIR[2], turn = math.pi / 2 } -- скала поперёк входа: стоит, пока вепрь спит
+local SHUT = 88 -- ближе этого к середине арены тогда не подойти
 local GORGE = { 8, 30, 50 } -- вместо стены обрыв: середина, до какого угла в обе стороны он полный и где кончается
 local CROWN = { -- угол, расстояние, предмет, размер, высота низа над ареной, доворот
 	{ 62, 79, "RidgeTall", 1.1, -3, -6 },
@@ -74,9 +76,9 @@ local CROWN = { -- угол, расстояние, предмет, размер,
 local ROADS = {
 	{
 		{ -8, 417, 5 }, { -7, 378, 6 }, { 2, 333, 6.5 }, { -12, 302, 8 }, { 10, 271, 7.5 }, { 33, 243, 6 }, { 26, 217, 5 }, { 7, 185, 5 }, { -4, 150, 5.4 },
-		{ 10, 115, 9 }, { -12, 84, 10.5 }, { -1, 53, 11 }, { -4, 25, 11 }, { -1, -3, 11 }, { -10, -31, 11 }, { 2, -59, 12 }, { 16, -98, 13 }, { 7, -126, 14 },
-		{ 27, -160, 17 }, { 4, -188, 20 }, { -66, -206, 25 }, { -98, -234, 28 }, { -62, -258, 30 }, { 14, -260, 34 }, { 34, -284, 37 }, { -12, -306, 41 },
-		{ -32, -330, 43 }, { -4, -352, 45 }, { 38, -358, 46 }, { 98, -362, 46 },
+		{ 10, 115, 9 }, { -12, 84, 10.5 }, { -1, 53, 11 }, { -4, 25, 11 }, { -1, -3, 11 }, { -10, -31, 11 }, { 2, -59, 12 }, { 16, -98, 13 }, { 9, -130, 14 },
+		{ 2, -168, 14 }, { -12, -206, 14 }, { -30, -246, 14 }, { -54, -286, 14 }, { -82, -322, 14 }, { -78, -348, 16 }, { -54, -361, 23 }, { -24, -362, 34 }, { 4, -362, 45 },
+		{ 30, -362, 46 }, { 98, -362, 46 },
 	},
 	{ { -12, 302, 8 }, { -55, 292, 8.5 }, { -84, 318, 8 }, { -116, 336, 8 } },
 	{ { -55, 292, 8.5 }, { -84, 276, 5 }, { -98, 256, -2.3 }, { -110, 236, 5 }, { -127, 213, 7 } },
@@ -85,8 +87,9 @@ local ROADS = {
 	{ { -2, -40, 11 }, { -40, -78, 12.5 }, { -62, -98, 13 }, { -104, -66, 12.5 }, { -126, -38, 12 }, { -175, -31, 12 }, { -190, 30, 12 }, { -165, 84, 11 }, { -135, 120, 10 }, { -92, 100, 10.5 }, { -62, 66, 11 }, { -12, 84, 10.5 } },
 	{ { 2, -59, 12 }, { 44, -82, 13 }, { 85, -88, 13 }, { 126, -56, 12 }, { 156, -14, 11 }, { 166, 40, 10.5 }, { 128, 112, 9.5 }, { 92, 92, 10 }, { 70, 62, 10.5 }, { -1, 40, 11 } },
 	{ { 10, 115, 9 }, { 45, 138, 8 } },
-	{ { 27, -160, 17 }, { 56, -168, 20 }, { 85, -174, 23 }, { 120, -196, 31 }, { 146, -228, 38 } },
-	{ { -98, -234, 28 }, { -136, -256, 34 }, { -150, -290, 40 }, { -138, -334, 44 }, { -100, -365, 46 }, { -50, -360, 46 }, { -4, -352, 45 } },
+	{ { 2, -168, 14 }, { 42, -172, 14 }, { 80, -178, 14 }, { 108, -196, 14 }, { 122, -224, 14 }, { 76, -246, 14 }, { 26, -254, 14 }, { -30, -246, 14 } },
+	{ { -12, -206, 14 }, { -52, -204, 14 }, { -94, -212, 14 }, { -122, -246, 14 }, { -130, -288, 14 }, { -112, -318, 14 }, { -82, -322, 14 } },
+	{ { -78, -348, 16 }, { -84, -386, 14 } },
 }
 local RIVER = {
 	{ 212, -158 }, { 218, -122 }, { 232, -76 }, { 236, -25 }, { 234, 25 }, { 222, 64 }, { 206, 103 }, { 194, 137 }, { 156, 165 }, { 100, 182 }, { 49, 181 }, { 7, 185 },
@@ -104,7 +107,21 @@ local SPOTS = {
 	{ -4, 343, 11, 6.3, calm = true }, { -116, 336, 24, 8, look = "camp" }, { 72, 352, 17, 6 }, { 119, 283, 24, 9, look = "camp" }, { -55, 292, 14, 8.5 }, { 95, 222, 15, 6 }, { -127, 213, 20, 7, look = "camp" },
 	{ 45, 138, 18, 8, look = "fire" }, { -135, 120, 25, 10, look = "camp" }, { 128, 112, 20, 9.5, look = "stones" }, { -62, 66, 16, 11 }, { 70, 62, 17, 10.5, look = "caps" }, { -1, -3, 37, 11, look = "ruins" },
 	{ -175, -31, 31, 12, look = "giants" }, { 156, -14, 27, 11, look = "camp" }, { 85, -88, 19, 13, look = "stones" }, { -62, -98, 18, 13, look = "fire" },
-	{ 85, -174, 17, 23 }, { -98, -234, 21, 28, look = "fire" }, { 14, -260, 18, 34 }, { 146, -228, 22, 38, look = "fire" }, { -150, -290, 23, 40, look = "camp" }, { -100, -365, 21, 46, look = "stones" },
+	{ 80, -178, 17, 14 }, { -94, -212, 21, 14, look = "fire" }, { 26, -254, 18, 14 }, { 122, -224, 22, 14, look = "fire" }, { -130, -288, 23, 14, look = "camp" }, { -84, -386, 20, 14, look = "stones" },
+}
+-- Скалы, которые стоят посреди ровной земли: x, z, предмет, размер, поворот в градусах. Между ними широкие проходы.
+local ROCKS = {
+	{ 46, -140, "RidgeTwin", 0.8, 200 },
+	{ -38, -158, "RidgeTwin", 0.9, 150 },
+	{ -96, -166, "RidgeTall", 0.8, 160 },
+	{ 46, -212, "RidgeTall", 0.85, 20 },
+	{ 80, -212, "RidgeLow", 1, 100 },
+	{ -58, -244, "RidgeTwin", 1, 60 },
+	{ -88, -268, "RidgeTall", 0.9, 230 },
+	{ -160, -214, "RidgeTwin", 1, 110 },
+	{ -12, -296, "RidgeTall", 0.9, 40 },
+	{ -130, -352, "RidgeTwin", 1, 90 },
+	{ 150, -176, "RidgeLow", 1.1, 0 },
 }
 
 Isle.SPOTS = SPOTS
@@ -138,6 +155,7 @@ local COUNT = COLUMNS * ROWS
 local heights = table.create(COUNT, -20) -- высота земли
 local roads = table.create(COUNT, 99) -- расстояние до дороги
 local levels = table.create(COUNT, 0) -- высота ближайшей дороги
+local mains = table.create(COUNT, 99) -- расстояние до главной дороги: в скалах она шире остальных
 local rivers = table.create(COUNT, 99)
 local streams = table.create(COUNT, 99)
 local shores = table.create(COUNT, 99) -- сначала расстояние до берега, потом доля: 1 суша, 0 море
@@ -194,15 +212,14 @@ local function shape(x: number, z: number, at: number, coast: number): number
 	local wood = smooth(200, 130, z)
 	local height = 6.5 + 5 * smooth(225, 60, z) + (9 - 3 * wood) * noise(x / 72, z / 72, 1) + 3.5 * noise(x / 27, z / 27, 2)
 	height = math.max(height, 3 + 0.25 * height) -- без луж посреди луга
-	-- скалы: уступы с отвесными боками, чем севернее, тем выше
+	-- скалы: ровная земля, по краям отвесные хребты. Уступы с петляющей дорогой автору не понравились: непонятно, куда идти
 	local rock = rocky(x, z)
 	if rock > 0 then
-		local raw = 15 + 33 * smooth(-125, -330, z) + 14 * noise(x / 52, z / 52, 4) + 9 * smooth(110, 210, math.abs(x - 20))
-		local step = raw // 11
-		local tier = 11 * (step + smooth(0.44, 0.56, raw / 11 - step)) + 1.6 * noise(x / 15, z / 15, 5)
-		tier += smooth(84, 40, coast) * smooth(-170, -290, z) * math.max(0, 15 + 34 * noise(x / 31, z / 31, 6)) -- пики вдоль берега
-		tier += 16 * smooth(-418, -446, z)
-		height = mix(height, tier, rock)
+		local flat = 13.5 + 1.6 * noise(x / 40, z / 40, 4) + 0.7 * noise(x / 15, z / 15, 5)
+		local rim = smooth(66, 50, coast) * smooth(-165, -215, z) -- вдоль берега
+		local east = smooth(154, 172, x + 14 * noise(x / 30, z / 30, 8)) * smooth(-186, -198, z) -- отсюда падает водопад
+		flat = math.max(flat + rim * math.max(14, 27 + 34 * noise(x / 31, z / 31, 6)), mix(flat, 43 + 7 * noise(x / 24, z / 24, 6), east))
+		height = mix(height, flat, rock)
 	end
 	-- арена: ровный круг, вокруг стена, с юга обрыв, под логовом выемка
 	local ring = math.sqrt((x - LAIR[1]) ^ 2 + (z - LAIR[2]) ^ 2)
@@ -228,8 +245,8 @@ local function shape(x: number, z: number, at: number, coast: number): number
 			height = mix(spot[4], height, smooth(spot[3] * 0.85, spot[3] * (1.35 - 0.2 * rock), away))
 		end
 	end
-	local road, carve = roads[at], smooth(7.5 + 2.5 * rock, 20 - 4 * rock, roads[at])
-	if road < 20 then
+	local road, carve = roads[at], smooth(7.5 + 3.5 * rock, 20 + 4 * rock, roads[at])
+	if road < 24 then
 		height = mix(levels[at], height, carve)
 	end
 	if z > EDGE then
@@ -252,6 +269,7 @@ local function build()
 	for _, road in ROADS do
 		trace(roads, road, 26, levels)
 	end
+	trace(mains, ROADS[1], 26)
 	trace(rivers, RIVER, 40)
 	trace(streams, STREAM, 16)
 	for i = 0, COLUMNS - 1 do
@@ -333,6 +351,19 @@ function Isle.free(x: number, z: number): boolean
 	return onBridge(x, z, -1.5) or reached[cellOf(x, z)]
 end
 
+-- Куда бежать отсюда, чтобы по главной дороге прийти к логову: место на ней чуть впереди.
+function Isle.ahead(x: number, z: number): (number, number)
+	local road, best, near = ROADS[1], 1, math.huge
+	for index, point in road do
+		local away = (point[1] - x) ^ 2 + (point[2] - z) ^ 2
+		if away < near then
+			best, near = index, away
+		end
+	end
+	local point = road[math.min(#road, best + (if near < 40 ^ 2 then 5 else 1))]
+	return point[1], point[2]
+end
+
 -- До какой высоты здесь налита вода.
 function Isle.water(x: number, z: number): number
 	return if z < EDGE and streams[cellOf(x, z)] < 9 then Isle.FALLS.top else SEA
@@ -364,8 +395,10 @@ function Isle.material(x: number, z: number): string
 		return if rock > 0.3 then "Slate" else "Rock"
 	elseif (x - LAIR[1]) ^ 2 + (z - LAIR[2]) ^ 2 < (LAIR[3] + 3) ^ 2 then
 		return "Limestone"
+	elseif rock > 0.5 and mains[at] < 9 + 2 * patch then
+		return "Cobblestone"
 	elseif roads[at] < 5.5 + 2.5 * patch then
-		return if rock > 0.5 then "Limestone" else "Ground"
+		return "Ground"
 	end
 	for _, spot in SPOTS do -- вытоптанная земля посреди поляны
 		if (x - spot[1]) ^ 2 + (z - spot[2]) ^ 2 < (spot[3] * 0.5 * (1 + 0.7 * patch)) ^ 2 then
@@ -374,7 +407,7 @@ function Isle.material(x: number, z: number): string
 	end
 	local broad = noise(x / 36, z / 36, 21)
 	if rock > 0.5 then
-		return if broad + 0.5 * patch > 0 then "Sandstone" else "Slate"
+		return if broad + 0.5 * patch > 0.1 and roads[at] > 15 then "Sandstone" else "Slate" -- у дорог земля одного цвета: дорогу видно издалека
 	elseif z + 14 * broad + 8 * patch < 165 then
 		return if broad + 0.6 * patch > 0.3 then "Mud" else "LeafyGrass"
 	end
@@ -448,7 +481,20 @@ local function dress(): { any }
 		add("Pillar", Isle.FALLS.x + side * 13, EDGE + 3, random(0, 6), 1.2, ground(Isle.FALLS.x + side * 13, EDGE + 3) + 4)
 		add("Cliff", Isle.FALLS.x + side * 34, EDGE + 2, math.pi, 1.3, ground(Isle.FALLS.x + side * 34, EDGE + 2) + 3)
 	end
-	-- скалы по краям уступов: сначала самые высокие места
+	local pebble = randomizer(4242) -- свой счёт случая, чтобы лес и долина остались прежними
+	for _, rock in ROCKS do
+		local x, z, kind, scale, yaw = rock[1], rock[2], rock[3], rock[4], math.rad(rock[5])
+		add(kind, x, z, yaw, scale, 2)
+		for index = 1, 3 do -- у подножия осыпь
+			local angle = yaw + index * 2.1 + pebble(-0.4, 0.4)
+			local away = (ROOM[kind] - 1) * scale
+			local px, pz = x + math.sin(angle) * away, z + math.cos(angle) * away
+			if roads[cellOf(px, pz)] > 11 and not inSpot(px, pz, -2) then
+				add("Talus", px, pz, angle, pebble(0.6, 1), 1)
+			end
+		end
+	end
+	-- скалы у подножия хребтов и горы: сначала самые высокие места
 	local ledges = {}
 	for i = 2, COLUMNS - 3 do
 		for j = 2, row(-128) do
@@ -523,7 +569,27 @@ local function dress(): { any }
 			ring("GlowCap", spot, spot[3] * 0.8, 6, 0.5, 0.9)
 		end
 	end
-	for _, road in { ROADS[1] } do -- фонари вдоль главной дороги, пока идёт долина и лес
+	for _, road in { ROADS[1] } do -- фонари вдоль главной дороги, в скалах по обе стороны чаши с огнём: они ведут к логову вепря
+		local last = { 0, 1e4 }
+		for _, point in road do
+			if point[2] < -138 and (point[1] - last[1]) ^ 2 + (point[2] - last[2]) ^ 2 > 27 ^ 2 and point[1] < LAIR[1] - RING then
+				local away, dx, dz = 1e4, 0, 0
+				for _, other in road do -- куда здесь идёт дорога
+					local gap = math.abs(math.sqrt((other[1] - point[1]) ^ 2 + (other[2] - point[2]) ^ 2) - 6)
+					if gap < away then
+						away, dx, dz = gap, other[1] - point[1], other[2] - point[2]
+					end
+				end
+				local long = math.sqrt(dx * dx + dz * dz)
+				last = point
+				for _, side in { -11.5, 11.5 } do
+					local x, z = point[1] - dz / long * side, point[2] + dx / long * side
+					if roads[cellOf(x, z)] > 8 then -- не посреди развилки
+						add("Brazier", x, z, 0, 1.35, 0.2)
+					end
+				end
+			end
+		end
 		for index = 10, #road, 9 do
 			local a, b = road[index], road[math.min(index + 1, #road)]
 			local long = math.max(1e-3, math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2))
@@ -637,7 +703,7 @@ Isle.colors = {
 	Slate = "7B62A0",
 	Sandstone = "B8703A",
 	Limestone = "BE9068",
-	Cobblestone = "9A968E",
+	Cobblestone = "8C7A68", -- темнее: низкое солнце в скалах выжигает светлую дорогу добела
 }
 
 -- Ставит остров вместо остальных: Land и Layout из src/shared после этого знают только его.
@@ -695,7 +761,7 @@ function Isle.place(rocks)
 	for index, spot in SPOTS do
 		camps[index] = { x = spot[1], z = spot[2], level = Isle.level(spot[1], spot[2]), calm = spot.calm }
 	end
-	return { dry = Isle.free, rocks = rocks, home = HOME, lair = { LAIR[1], LAIR[2] }, level = Isle.level, camps = camps }
+	return { dry = Isle.free, rocks = rocks, home = HOME, lair = { LAIR[1], LAIR[2] }, shut = SHUT, level = Isle.level, camps = camps }
 end
 
 return Isle

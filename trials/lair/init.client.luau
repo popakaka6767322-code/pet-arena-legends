@@ -71,7 +71,7 @@ local function point(at: { x: number, z: number }?, color: Color3?)
 		local x, z = at.x - you.x, at.z - you.z
 		local angle = math.atan2(x * math.cos(yaw) - z * math.sin(yaw), -(x * math.sin(yaw) + z * math.cos(yaw)))
 		pointer.Position = UDim2.new(0.5, math.sin(angle) * 128, 0.5, -math.cos(angle) * 128)
-		pointer.Rotation = math.deg(angle)
+		pointer.Rotation = math.deg(angle) - 90 -- на картинке стрелка смотрит вправо
 		pointer.ImageColor3 = color or Color3.fromRGB(255, 190, 90)
 	end
 end

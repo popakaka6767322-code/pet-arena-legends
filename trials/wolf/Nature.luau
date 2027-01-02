@@ -9,6 +9,7 @@ local Creature = require(script.Parent.Creature)
 local Glow = require(script.Parent.Glow)
 local Music = require(script.Parent.Music)
 local Scenery = require(script.Parent.Scenery)
+local Sfx = require(script.Parent.Sfx)
 local Stage = require(script.Parent.Stage)
 local Ui = require(script.Parent.Ui)
 local Isle = require(ReplicatedStorage.Isle)
@@ -44,9 +45,9 @@ local ZONES = {
 	},
 	{
 		name = "Закатные скалы",
-		note = "Здесь звери 7–9 уровня. В конце дороги арена вепря",
+		note = "Здесь звери 7–9 уровня. Дорога с огнями ведёт к логову вепря",
 		music = "FireMountains",
-		light = { ClockTime = 17.62, Brightness = 2.9, Ambient = Color3.fromRGB(122, 96, 126), OutdoorAmbient = Color3.fromRGB(162, 126, 144) },
+		light = { ClockTime = 17.62, Brightness = 2.45, Ambient = Color3.fromRGB(122, 96, 126), OutdoorAmbient = Color3.fromRGB(162, 126, 144) },
 		air = { Density = 0.4, Haze = 3.4, Glare = 0.8, Color = Color3.fromRGB(250, 178, 164), Decay = Color3.fromRGB(160, 104, 160) },
 		mote = Color3.fromRGB(255, 160, 80),
 		dusk = 1,
@@ -273,21 +274,72 @@ function Nature.gate(index: number, open: boolean)
 	gates[index].open = open
 end
 
+-- Вход в логово вепря: поперёк дороги стоит скала. Когда вепрь просыпается, она уходит под землю.
+
+local DOOR = { size = 0.95, deep = 36, seconds = 3.6 }
+local door = { open = false, down = 0, model = nil :: Model?, note = nil :: TextLabel? }
+local function buildDoor()
+	local spot = Isle.DOOR
+	local base = CFrame.new(spot.x, spot.y - 3, spot.z) * CFrame.Angles(0, spot.turn, 0)
+	local front = CFrame.new(spot.x - 12, spot.y, spot.z) -- отсюда приходит игрок
+	local top = part(Vector3.one, front * CFrame.new(0, 10, 0), Enum.Material.Air, Color3.new())
+	top.Transparency = 1
+	local sign = Ui.make("BillboardGui", { Size = UDim2.fromScale(24, 6), LightInfluence = 0, MaxDistance = 300 }, top)
+	local gold = Color3.fromRGB(255, 206, 120)
+	Ui.outline(Ui.text({ Size = UDim2.fromScale(1, 0.58), Text = "Логово Древнего вепря", TextColor3 = gold }, 100, sign), 2.5)
+	local note = Ui.text({ Position = UDim2.fromScale(0, 0.6), Size = UDim2.fromScale(1, 0.36), Text = "" }, 70, sign)
+	Ui.outline(note, 2)
+	door.note = note
+	task.spawn(function()
+		local model = Creature.still("RidgeTwin", base)
+		model.WorldPivot = base
+		model:ScaleTo(DOOR.size)
+		model:PivotTo(base)
+		model.Parent = folder
+		door.model = model
+	end)
+	local last = os.clock()
+	Glow.each(FOREVER, function()
+		local now = os.clock()
+		local step = math.min(0.1, now - last) / DOOR.seconds
+		last = now
+		sign.Enabled = not door.open and (Workspace.CurrentCamera.CFrame.Position - top.Position).Magnitude > 27 -- вплотную закрыла бы полэкрана, там говорит подсказка
+		local goal = if door.open then 1 else 0
+		if door.down == goal or not door.model then
+			return
+		end
+		door.down = if goal == 0 then 0 else math.min(1, door.down + step) -- закрывается сразу: игрок в это время на площади
+		local shiver = if door.down > 0 and door.down < 1 then math.sin(os.clock() * 70) * 0.12 else 0
+		door.model:PivotTo(base * CFrame.new(shiver, -DOOR.deep * door.down * door.down, 0))
+	end)
+end
+-- level: с какого уровня пускают
+function Nature.door(open: boolean, level: number)
+	local spot = Isle.DOOR
+	local foot = CFrame.new(spot.x, spot.y, spot.z)
+	local note = door.note :: TextLabel
+	note.Text = `Откроется, когда питомец дорастёт до {level} уровня`
+	if open and not door.open and Stage.near(foot.Position, 400) > 0 then
+		Sfx.play("thunder", 0.6)
+		Glow.spray("smoke", foot, { rate = 40, seconds = DOOR.seconds, life = { 1.2, 2.4 }, speed = { 4, 11 }, size = { 5, 10, 14 }, seen = { 0, 0.55, 0 }, color = Color3.fromRGB(226, 178, 150), spread = 60, drag = 1.4, thick = 0.9, area = Vector3.new(12, 1, 32), spin = 30 })
+	end
+	door.open = open
+end
+
 -- Зелень: кусками по 48 стадов, стоит только то, что рядом с камерой. Мелкие предметы вдалеке тоже прячем: телефону они ни к чему.
 
 local PATCH, NEAR, AWAY = 48, 130, 165
 local FAR = { AncientTree = math.huge, Cliff = math.huge, Pillar = math.huge, Arch = math.huge, BoarDen = math.huge, TuskLeft = math.huge, RidgeTall = math.huge, RidgeTwin = math.huge, RidgeLow = 420, GorgeEdge = 420, Column = 420, ValleyTree = 380, Spruce = 380, BoulderSlate = 340, OldWall = 420 }
 local SMALL = 260 -- остальные видно отсюда
-local patches = {}
+local patches, found = {}, {}
 local function sortFlora()
-	local found = {}
 	local plants = Isle.flora()
 	table.move(Plaza.flora(Layout.props), 1, 1e4, #plants + 1, plants)
 	for _, plant in plants do
 		local i, j = plant.x // PATCH, plant.z // PATCH
 		local key = i * 1000 + j
 		if not found[key] then
-			found[key] = { x = (i + 0.5) * PATCH, z = (j + 0.5) * PATCH, plants = {}, folder = nil :: Folder? }
+			found[key] = { x = (i + 0.5) * PATCH, z = (j + 0.5) * PATCH, plants = {}, folder = nil :: Folder?, models = {} }
 			table.insert(patches, found[key])
 		end
 		table.insert(found[key].plants, plant)
@@ -308,11 +360,41 @@ local function grow(patch)
 			end
 		end
 		model.Parent = home
+		patch.models[index] = model
 		if index % 8 == 0 then
 			task.wait()
 		end
 	end
 end
+-- Трава и кусты вплотную к камере прячутся: иначе у самой земли смотришь сквозь листья.
+local hidden = {}
+function Nature.part(eye: Vector3)
+	local now = {}
+	for i = (eye.X - 5) // PATCH, (eye.X + 5) // PATCH do
+		for j = (eye.Z - 5) // PATCH, (eye.Z + 5) // PATCH do
+			local patch = found[i * 1000 + j]
+			for index, model in if patch then patch.models else {} do
+				local plant = patch.plants[index]
+				if (plant.x - eye.X) ^ 2 + (plant.z - eye.Z) ^ 2 < (2 + 1.8 * plant.scale) ^ 2 and eye.Y < plant.y + 1 + 3 * plant.scale then
+					now[model] = true
+				end
+			end
+		end
+	end
+	for _, list in { hidden, now } do
+		for model in list do
+			if hidden[model] ~= now[model] then
+				for _, piece in model:GetChildren() do
+					if piece:IsA("BasePart") then
+						piece.LocalTransparencyModifier = if now[model] then 1 else 0
+					end
+				end
+			end
+		end
+	end
+	hidden = now
+end
+
 local homes = {} -- [предмет] = папка, куда его поставила Scenery: у площади и острова они разные
 local function tend(eye: Vector3)
 	for _, patch in patches do
@@ -471,6 +553,7 @@ function Nature.start()
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.34), NumberSequenceKeypoint.new(1, 0) }),
 	}, cloud)
 	buildBridge()
+	buildDoor()
 	sortFlora()
 	task.spawn(function()
 		Glow.prepare()

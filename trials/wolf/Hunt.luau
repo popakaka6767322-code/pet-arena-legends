@@ -240,7 +240,7 @@ local CROWD = { 4, 6 } -- сколько мелочи в каждом лагер
 local RETURN = 25 -- через столько секунд лагерь снова полон
 local WILDS, FIRST, EVERY = 2, 90, { 130, 200 } -- диких питомцев сразу, когда приходит первый и через сколько следующие
 local REST = 120 -- столько секунд питомец отдыхает после поражения, если его есть кем заменить
-local EARLY = 60 -- раньше вепрь не просыпается, даже если игрок пришёл уже взрослым
+local EARLY = 8 -- раньше вепрь не просыпается, даже если игрок пришёл уже взрослым
 local STAY = { 220, 60 } -- сколько питомец гостит на острове: всегда и ещё за каждую редкость
 local SIGHT = { 3, 17 } -- с какого расстояния гоблины бросаются на игрока: на его размер и запас
 local LEASH = 50 -- дальше от своего лагеря гоблины не гонятся
@@ -406,7 +406,7 @@ local function arm(beast)
 	beast.acts = 0 -- сколько приёмов уже начал
 end
 
--- place: остров, см. Isle.place. dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, rocks: преграды
+-- place: остров, см. Isle.place. dry(x, z): можно ли тут стоять, home: где появляется игрок, lair: поляна вепря, shut: насколько близко к ней можно подойти, пока он спит, rocks: преграды
 -- из common/Rocks, level(x, z): какого уровня тут звери, camps: { x, z, level, calm = без рудокопов } лагеря мелочи.
 -- hero: за кого играет, из Hunt.heroes, pack, ranks и grown: кого уже поймал раньше, какой они редкости и как выросли
 function Hunt.new(place, hero: string, pack: { string }?, ranks: { [string]: number }?, grown: { [string]: { number } }?)
@@ -440,6 +440,12 @@ function Hunt.new(place, hero: string, pack: { string }?, ranks: { [string]: num
 		boss = nil :: any,
 		won = nil :: number?,
 	} :: any
+	if place.shut then -- вход в логово закрыт, пока вепрь не проснулся
+		local x0, z0, near = place.lair[1], place.lair[2], place.shut ^ 2
+		world.dry = function(x: number, z: number): boolean
+			return place.dry(x, z) and (world.boss ~= nil or (x - x0) ^ 2 + (z - z0) ^ 2 > near)
+		end
+	end
 	local own = world.grown[hero] or { 1, 0 }
 	world.you = spawn(world, "you", hero, own[1], place.home[1], place.home[2], {
 		fz = -1,

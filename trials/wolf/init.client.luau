@@ -148,8 +148,9 @@ local ABOUT = {
 	RuneRhino = { "Самый крепкий.", "Таранит насквозь", "Медленно бьёт" },
 }
 
--- Стрелка вокруг середины экрана показывает, где ближайшая добыча, когда рядом никого.
-local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, hud)
+-- Стрелка вокруг середины экрана показывает, где ближайшая добыча, когда рядом никого, а когда проснулся вепрь, где его логово.
+local HUNGER = Color3.fromRGB(255, 190, 90)
+local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = HUNGER, Visible = false }, hud)
 
 local function nameOf(beast): string
 	return beast.name or (if beast.species == "GoblinRaider" then "гоблин" else "кобольд")
@@ -167,6 +168,11 @@ local function rival()
 	return best
 end
 
+-- Игрок стоит у закрытого логова.
+local function byDoor(): boolean
+	return not world.boss and (world.you.x - Isle.DOOR.x) ^ 2 + (world.you.z - Isle.DOOR.z) ^ 2 < 26 ^ 2
+end
+
 local function goal(): string
 	local you, wild = world.you, nil
 	if not hunting then
@@ -175,6 +181,8 @@ local function goal(): string
 	local foe = rival()
 	if foe then
 		return Catch.advice(world, foe)
+	elseif byDoor() then
+		return `Логово закрыто: нужен питомец {Hunt.BOSS_AT} уровня`
 	end
 	for _, beast in world.beasts do
 		if Hunt.wanted(world, beast) and (not wild or beast.rarity > wild.rarity) then
@@ -184,7 +192,7 @@ local function goal(): string
 	if world.won then
 		return "Остров ваш, арка за ареной зажглась. Можно охотиться дальше"
 	elseif world.boss then
-		return "Древний вепрь проснулся! Он на арене в скалах, в конце дороги"
+		return "Древний вепрь проснулся! Идите по красной стрелке, в скалах по дороге с огнями"
 	elseif wild and you.level >= wild.level - 1 then
 		return `На острове {wild.name}: идите на столб света и поймайте`
 	elseif you.level == 1 then
@@ -192,7 +200,7 @@ local function goal(): string
 	elseif you.level < Hunt.UNLOCK.second then
 		return `На уровне {Hunt.UNLOCK.second} откроется {Hunt.heroes[you.species].second.name}`
 	end
-	return `Дальше от входа гоблины сильнее. На уровне {Hunt.BOSS_AT} проснётся Древний вепрь`
+	return `Дальше от входа гоблины сильнее. На уровне {Hunt.BOSS_AT} откроется логово Древнего вепря`
 end
 
 -- Дикие питомцы справа сверху и подсказка.
@@ -288,6 +296,18 @@ local function clearView(from: Vector3, to: Vector3, more: number?)
 end
 
 local near = 1 -- доля обычного расстояния до камеры
+local soil = RaycastParams.new()
+soil.FilterType = Enum.RaycastFilterType.Include
+soil.FilterDescendantsInstances = { Workspace.Terrain }
+-- На сколько поднять камеру, чтобы она не легла в траву.
+local function sunk(at: Vector3): number
+	local floor = math.max(0, Land.height(at.X, at.Z)) -- не ниже моря
+	for _, side in { Vector3.zero, Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do -- земля в Roblox лежит не точно по расчёту
+		local hit = Workspace:Raycast(at + side * 2.5 + Vector3.yAxis * 30, Vector3.yAxis * -60, soil)
+		floor = if hit then math.max(floor, hit.Position.Y) else floor
+	end
+	return math.max(0, floor + 3 - at.Y)
+end
 local RAIL = 50.5 -- на арене камера не выезжает за круг: там чаши, знамёна и статуи
 -- scene: мир охоты или боя питомцев
 local function film(scene, dt: number)
@@ -323,10 +343,7 @@ local function film(scene, dt: number)
 	if dueling then -- у края смотрим сверху, иначе питомец закроет весь экран
 		back += Vector3.yAxis * (1 - near) * 6.5 * size
 	end
-	local floor = Land.height(back.X, back.Z) + 1.6
-	if back.Y < floor then
-		back += Vector3.yAxis * (floor - back.Y)
-	end
+	back += Vector3.yAxis * sunk(back.Position)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = field
 	local shaken = Effects.shakeOffset(dt)
@@ -341,6 +358,7 @@ local function film(scene, dt: number)
 		return
 	end
 	clearView(back.Position, target)
+	Nature.part(back.Position)
 	Show.veil(you, back.Position, dt)
 end
 
@@ -496,7 +514,8 @@ local function tell(event)
 	elseif event.kind == "free" then
 		Screen.say("Сетка порвана", "Он отдышался. Ослабьте его снова и жмите точнее", RED)
 	elseif event.kind == "boss" then
-		Screen.say("Древний вепрь проснулся", "Он на арене в скалах, в конце дороги. Победите его, и остров ваш", RED)
+		Screen.say("Древний вепрь проснулся", "Логово открыто, стрелка покажет дорогу. Победите его, и остров ваш", RED)
+		Nature.door(true, Hunt.BOSS_AT)
 	end
 end
 
@@ -583,6 +602,7 @@ local function travel(out: boolean)
 	hunting, hud.Visible, only.Visible, scent.Visible = out, out, true, false
 	yaw, pitch, focus = 0, -0.3, nil
 	Nature.gate(2, false)
+	Nature.door(false, Hunt.BOSS_AT)
 	if not out then
 		land()
 	end
@@ -851,7 +871,7 @@ local function point(you, x: number, z: number)
 	x, z = x - you.x, z - you.z
 	local angle = math.atan2(x * math.cos(yaw) - z * math.sin(yaw), -(x * math.sin(yaw) + z * math.cos(yaw)))
 	scent.Position = UDim2.new(0.5, math.sin(angle) * 128, 0.5, -math.cos(angle) * 128)
-	scent.Rotation = math.deg(angle)
+	scent.Rotation = math.deg(angle) - 90 -- на картинке стрелка смотрит вправо
 end
 
 -- Мышь крутит камеру, пока не открыто окно.
@@ -895,7 +915,7 @@ local function brawl(dt: number)
 	drawYou(you)
 	local foe = scene.foe
 	local _, seen = Workspace.CurrentCamera:WorldToViewportPoint(Vector3.new(foe.x, Land.height(foe.x, foe.z) + 2, foe.z))
-	scent.Visible = not seen and not foe.dead -- соперник за спиной: стрелка покажет, где он
+	scent.Visible, scent.ImageColor3 = not seen and not foe.dead, HUNGER -- соперник за спиной: стрелка покажет, где он
 	if scent.Visible then
 		point(you, foe.x, foe.z)
 	end
@@ -966,11 +986,20 @@ local function frame(dt: number)
 				end
 			end
 		end
-		scent.Visible = playing and close ~= nil and far > 45
-		scent:SetAttribute("X", close and close.x)
-		scent:SetAttribute("Z", close and close.z)
+		local lair = world.boss and not world.boss.dead and (you.x - world.lair[1]) ^ 2 + (you.z - world.lair[2]) ^ 2 > 80 ^ 2
+		scent.Visible = playing and (lair or (close ~= nil and far > 45))
+		scent.ImageColor3 = if lair then RED else HUNGER
+		local x, z = close and close.x, close and close.z
+		if lair then
+			x, z = Isle.ahead(you.x, you.z) -- ведёт по дороге, а не сквозь гору
+		end
+		scent:SetAttribute("X", x)
+		scent:SetAttribute("Z", z)
 		if playing then
 			home()
+			if byDoor() then
+				once("door", "Логово закрыто", `Вепрь проснётся, когда питомец дорастёт до {Hunt.BOSS_AT} уровня`, RED)
+			end
 			drawBoard()
 			drawRest()
 			Music.battle(if world.boss and not world.boss.dead and world.boss.target == you then "Guardian" else nil)
@@ -995,6 +1024,7 @@ task.spawn(function()
 	Scenery.dress(Isle.id, Vector3.new(place.home[1], 0, place.home[2])) -- остров собирается, пока игрок выбирает питомца
 end)
 Nature.start()
+Nature.door(false, Hunt.BOSS_AT)
 Prompts.start()
 Square.start(enter)
 Square.seat(Hunt.order, function(hero)
@@ -1019,6 +1049,17 @@ Duel.start({
 	heard = invite,
 })
 RunService:BindToRenderStep("Hunt", Enum.RenderPriority.Camera.Value - 1, frame)
+RunService:BindToRenderStep("Lift", Enum.RenderPriority.Camera.Value + 1, function() -- на площади камеру ведёт сам Roblox и опускает её в траву
+	local camera = Workspace.CurrentCamera
+	local at, head = camera.CFrame.Position, camera.Focus.Position
+	if camera.CameraType == Enum.CameraType.Custom and (at - head).Magnitude > 2 then
+		local up = sunk(at)
+		if up > 0 then
+			camera.CFrame = CFrame.lookAt(at + Vector3.yAxis * up, head)
+		end
+		Nature.part(camera.CFrame.Position)
+	end
+end)
 Hud.start()
 Hud.goal(goal())
 Music.set(true)

@@ -290,8 +290,8 @@ local function checkIsle()
 	end
 	-- за скалами арены нет ям: куда бы в бою ни занесло, оттуда можно выйти к вепрю
 	local lair, spots = place.lair, {}
-	for x = -96, 96, 2 do
-		for z = -96, 96, 2 do
+	for x = -190, 96, 2 do -- вместе с подъёмом и землёй у подножия горы
+		for z = -96, 130, 2 do
 			local px, pz = lair[1] + x, lair[2] + z
 			local free = place.dry(px, pz)
 			for _, rock in if free then place.rocks else {} do
@@ -321,6 +321,20 @@ local function checkIsle()
 		levels[camp.level] = true
 	end
 	assert(#levels == 9, "на острове нет лагерей какого-то уровня")
+	-- в логово не войти, пока вепрь спит
+	local world = Hunt.new(fresh(), "AshWolf")
+	local function walk(seconds: number): number -- от чаш у входа идёт прямо к вепрю. Отвечает, сколько не дошёл
+		world.you.x, world.you.z, world.you.hp, world.wait = lair[1] - 110, lair[2], world.you.max, math.huge
+		for _ = 1, seconds / DT do
+			Hunt.step(world, DT, { mx = 1, mz = 0, ax = 1, az = 0, dash = true, jump = true })
+			world.you.hp = world.you.max
+		end
+		return lair[1] - world.you.x
+	end
+	world.time = 100
+	assert(walk(8) > 80, "вошёл в закрытое логово")
+	world.you.level = Hunt.BOSS_AT
+	assert(walk(8) < 60 and world.boss, "логово не открылось")
 	print(`Остров в порядке: до всех {#place.camps} лагерей, вепря и арок можно дойти, предметов {#Layout.props}`)
 end
 
