@@ -92,7 +92,9 @@ python ../hq/hq_export.py xowl Owlbear ../../../src/shared  # всё вмест�
 
 Большая волна речного дрейка. Брызги, пена и кожа воды посчитаны так же: `src/fx/water_sim.py` (виды `splash`, `surf`, `skin`, второе число меняет рисунок) пишет кадры, `src/fx/fireart.py` сжимает их в `src/skins/FxWater`, красит игра (`Skin.WATER`). Тело волны игра гнёт сама, в `src/client/Powers/Flood.luau`. Лёд после удара делает `src/fx/frost.py`.
 
-Скрипты прямо в `src` и `src/hq` остались от прежних моделей. Из них новый конвейер берёт `rig.py`, `show.py`, `hq/bake.py`, `hq/hq_export.py` и `hq/tears.py`.
+Запрещённые знаки. Нейросеть вместе с рисунком поставила на некоторые модели руны, среди них Одал и Совило. Стирает их `src/hq/unrune.py папка_skins RuneRhino Minotaur Portal FloorOldForest FloorSkyLimit`. Выгрузили одну из этих моделей заново: запустите его ещё раз. Появилась новая модель с рунами: посмотрите картинку и допишите места знаков в `WHERE`.
+
+Скрипты прямо в `src` и `src/hq` остались от прежних моделей. Из них новый конвейер берёт `rig.py`, `show.py`, `hq/bake.py`, `hq/hq_export.py`, `hq/unrune.py` и `hq/tears.py`.
 
 `asm.luau` собирает существо настоящим кодом игры на поддельных службах Roblox (нужен [Lune](https://github.com/lune-org/lune)), `asm.py` рисует результат: `lune run asm.luau место.rbxl папка AshWolf Frost`, потом `python asm.py папка wolf.png 34 900`. С `PHONE=1` картинки собираются как на телефоне.
 
