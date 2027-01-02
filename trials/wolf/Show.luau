@@ -15,6 +15,7 @@ local Land = require(ReplicatedStorage.Shared.Land)
 local Layout = require(ReplicatedStorage.Shared.Layout)
 local Wolf = require(script.Parent.Powers.AshWolf)
 local Drake = require(script.Parent.Powers.RiverDrake)
+local Golem = require(script.Parent.Powers.StoneGolem)
 
 local kit = Effects.kit
 local fire = kit.matter.Fire
@@ -33,8 +34,8 @@ local MOVES = {
 		best = { "Buff", 0.2, 0.7, 1.1 },
 	},
 	StoneGolem = {
-		bite = { { "Attack", 0.3, 0.58, 0.9 }, { "Cast", 0.3, 0.6, 0.9 }, { "Ultimate", 0.5, 0.85, 1.3 } },
-		heavy = { "Ultimate", 0.15, 0.85, 1.5 },
+		bite = { { "Punch1", 0, 0.2, 0.46, run = true }, { "Punch2", 0, 0.2, 0.46, run = true }, { "Slam", 0, 0.3, 0.66 } },
+		heavy = { "Fissure", 0, 0.6, 1.1 },
 		first = { "Attack", 0.1, 0.55, 0.95 },
 		second = { "Ultimate", 0.4, 0.85, 1.4 },
 		best = { "Ultimate", 0.3, 0.85, 1.2 },
@@ -203,6 +204,16 @@ end
 local function water(beast): boolean
 	return beast.species == "RiverDrake" and Glow.ready()
 end
+-- Голем бьёт настоящими глыбами.
+local function stone(beast): boolean
+	return beast.species == "StoneGolem" and Golem.ready()
+end
+local function soil(x: number, z: number): Vector3
+	return (Stage.ground(x, z))
+end
+local function fistsOf(creature): { Vector3 }
+	return { creature:spot("FingL"), creature:spot("FingR") }
+end
 local function mouthOf(creature): Vector3
 	return creature:spot("Head", Vector3.new(0, -0.5, -1.62))
 end
@@ -234,6 +245,24 @@ function on.skill(world, event)
 	local function going(): boolean -- приём ещё длится
 		return event.beast.act == act and creature.model ~= nil
 	end
+	if stone(event.beast) then
+		local size = creature.size
+		if event.use == "bite" then
+			for side, bone in { "FingR", "FingL" } do -- третий удар обеими руками
+				if event.beast.combo == side or event.beast.combo == 3 then
+					Golem.swing(function()
+						return creature:spot(bone)
+					end, size, skill.hit, going)
+				end
+			end
+		elseif event.use ~= "first" and skill.hit then
+			Golem.charge(function(bone)
+				return creature:spot(bone)
+			end, function()
+				return creature.cframe.Position
+			end, size, skill.hit, going)
+		end
+	end
 	if event.use == "heavy" then
 		Sfx.play("aura", 1.4)
 		if water(event.beast) then
@@ -263,10 +292,12 @@ function on.skill(world, event)
 			Drake.rise(function()
 				return creature.cframe
 			end, creature:height(), creature.size, skill.hit)
+		elseif stone(event.beast) then
+			Glow.dusk(1.6, 0.6, Color3.fromRGB(190, 226, 214))
 		else
 			kit.seal(CFrame.new(creature.cframe.Position + up * 0.2), matter, 5 + 4 * body.size, 0.9)
 		end
-		if not water(event.beast) then
+		if not water(event.beast) and not stone(event.beast) then
 			kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 6 + 5 * body.size, 0.5)
 		end
 		Sfx.play("thunder", 0.8)
@@ -323,7 +354,20 @@ end
 -- Удар вокруг себя: прыжок вулкана, кулаки голема, дрожь земли, землетрясение.
 function on.ring(world, event)
 	local matter, at, radius = mine(event.beast), Stage.ground(event.x, event.z), event.radius
-	Stage.slam(at, matter, radius)
+	if stone(event.beast) then
+		local fists = fistsOf(bodies[event.beast].creature)
+		if event.use == "bite" then
+			Golem.slam(at, fists, radius, soil)
+			kit.shake(if event.touched > 0 then 1 else 0.7)
+		elseif event.use == "best" then
+			Golem.quake(at, fists, radius, event.wave, soil)
+		else
+			Golem.tremor(at, radius, soil)
+		end
+		Sfx.play("slam", math.clamp(1.25 - radius * 0.035, 0.55, 1.1))
+	else
+		Stage.slam(at, matter, radius)
+	end
 	if event.use == "bite" then
 		Stage.stop(if event.touched > 0 then 0.07 else 0)
 		Stage.buzz(if event.touched > 0 then 0.6 else 0.3, 0.18)
@@ -333,7 +377,9 @@ function on.ring(world, event)
 	Stage.buzz(1, 0.35)
 	Sfx.play("burst", 0.7)
 	kit.shake(1.25)
-	if lava(event.beast) then
+	if stone(event.beast) then
+		Sfx.play("thunder", 0.5)
+	elseif lava(event.beast) then
 		crater(at, matter, radius)
 		Wolf.erupt(at, radius)
 	elseif event.beast.species == "AshWolf" then
@@ -387,6 +433,18 @@ local function fly(world, shot)
 	local kind, matter = FLY[shot.use], if shot.by.species == "RiverDrake" then ice else mine(shot.by)
 	local ahead = Vector3.new(shot.dx, 0, shot.dz)
 	local lift = bodies[shot.by].creature:height() * 0.5
+	if stone(shot.by) then
+		shot.drawn = true
+		Golem.boulder(function(): CFrame?
+			if shot.gone then
+				return nil
+			end
+			local share = shot.way / shot.far
+			local at = Vector3.new(shot.x, Land.height(shot.x, shot.z) + lift * (1 - share) + 4 * share * (1 - share) * (4 + shot.far * 0.16), shot.z)
+			return CFrame.lookAt(at, at + ahead) * CFrame.Angles(-share * 9, 0, 0)
+		end, shot.radius * 0.5, shot.far / shot.skill.speed + 0.4)
+		return
+	end
 	local item
 	item = kit.show(kind, matter, shot.far / shot.skill.speed + 0.4, function()
 		if shot.gone then
@@ -433,7 +491,12 @@ function on.boom(world, event)
 	if event.struck or shot.use == "first" then -- валун бьёт и о землю, остальные снаряды только в цель
 		Stage.buzz(if shot.use == "bite" then 0.3 else 0.8, if shot.use == "bite" then 0.1 else 0.25)
 	end
-	if shot.use == "first" then
+	if shot.use == "first" and stone(shot.by) then
+		Golem.crash(at, shot.radius, soil)
+		Sfx.play("slam", 0.9)
+		kit.shake(Stage.near(at, 150) * 0.9)
+		Stage.stop(0.06)
+	elseif shot.use == "first" then
 		Stage.slam(at, mine(event.shot.by), shot.radius)
 		ringOf(at, mine(event.shot.by), "Rock", 7, shot.radius * 0.6, 0.3 + shot.radius * 0.05, 0.8)
 		Stage.stop(0.06)
@@ -590,7 +653,15 @@ function on.hit(world, event)
 	if skill.way == "ring" then
 		on.ring(world, event)
 	elseif skill.way == "line" then
-		ridge(event.zone, matter)
+		if stone(event.beast) then
+			local zone = event.zone
+			Golem.fissure(Stage.ground(zone.x, zone.z), Vector3.new(zone.dx, 0, zone.dz), zone.long, zone.wide, fistsOf(creature), soil)
+			kit.shake(1.1)
+			Sfx.play("slam", 0.7)
+			task.delay(0.3, Sfx.play, "burst", 0.6)
+		else
+			ridge(event.zone, matter)
+		end
 		Stage.stop(if event.touched > 0 then 0.12 else 0.03)
 		Stage.buzz(1, 0.3)
 	elseif skill.way == "shot" then
@@ -607,7 +678,9 @@ function on.hit(world, event)
 				kit.puff(at, ice, 5, 0.6 * creature.size, 6)
 			end
 		else
-			if not wet then
+			if stone(event.beast) then
+				Golem.dust(CFrame.new(at), 6, 2.2 * creature.size, 12 * creature.size, 60)
+			elseif not wet then
 				kit.flare(at, if event.use == "first" then matter else ice, 2.2 * creature.size)
 			end
 			Sfx.play(if event.use == "best" then "rain" else "slash", 0.6)
@@ -630,6 +703,9 @@ function on.hit(world, event)
 					Wolf.impact(spot, size * 0.7, creature.cframe.LookVector)
 				end
 			end
+		elseif stone(event.beast) then
+			local side = if event.beast.combo == 2 then -1 else 1
+			Golem.punch(creature:spot(if side == 1 then "FingR" else "FingL"), creature.cframe.LookVector, side, creature.size, event.touched > 0, soil)
 		elseif not BLUNT[event.beast.species] then
 			Stage.claws(at + up * 0.4 * creature.size, matter, creature.size * (if strong then 1.6 else 1.1), event.heavy)
 		else
@@ -677,11 +753,13 @@ function on.hurt(world, event)
 	local body, you, by = bodies[event.beast], world.you, event.by
 	local fighter = by ~= nil and (by == you or by == world.foe)
 	if fighter then
-		if lava(by) or water(by) then
+		if lava(by) or water(by) or stone(by) then
 			local creature = body.creature
 			local size = math.clamp(creature.size, 0.6, 2.2) * (if event.heavy then 1.3 else 0.8)
-			Effects.flash(creature, if lava(by) then Wolf.HEAT else Drake.COLD, if event.heavy then 0.75 else 0.5)
-			if lava(by) then
+			Effects.flash(creature, if lava(by) then Wolf.HEAT elseif water(by) then Drake.COLD else Golem.AQUA, if event.heavy then 0.75 else 0.5)
+			if stone(by) then
+				Golem.crumble(creature:middle(), size)
+			elseif lava(by) then
 				Wolf.scorch(creature:middle(), size)
 			else
 				Drake.chill(creature:middle(), size)
@@ -897,6 +975,12 @@ function on.dash(world, event)
 		Drake.dash(function()
 			return creature.cframe
 		end, creature:height(), 1.5 * creature.size, 0.3)
+		return
+	elseif stone(event.beast) then
+		local creature = body.creature
+		Golem.dash(function()
+			return creature.cframe
+		end, creature.size, 0.3, soil)
 		return
 	end
 	for index = 0, 5 do

@@ -1,4 +1,4 @@
--- Сценка ультимейта на охоте: мир замирает, камера отъезжает, волк зовёт с неба метеорит, а дрейк поднимает волну. Потом бой идёт дальше.
+-- Сценка ультимейта на охоте: мир замирает, камера отъезжает, волк зовёт с неба метеорит, дрейк поднимает волну, а голем стену скал. Потом бой идёт дальше.
 -- В бою двоих сценок нет: там важна скорость (так решил автор). Кого задело, считает Hunt.luau, здесь время, камера и экран.
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
@@ -17,6 +17,8 @@ local Wolf = require(script.Parent.Powers.AshWolf)
 local Drake = require(script.Parent.Powers.RiverDrake)
 local Meteor = require(script.Parent.Powers.Meteor)
 local Flood = require(script.Parent.Powers.Flood)
+local Golem = require(script.Parent.Powers.StoneGolem)
+local Uprise = require(script.Parent.Powers.Uprise)
 
 local kit = Effects.kit
 local up = Vector3.yAxis
@@ -313,6 +315,133 @@ do
 
 	function play.aim(scene): Vector3
 		return if scene.time < HIT + 0.12 then (scene.wave(scene.time)) else scene.at
+	end
+end
+
+-- Каменный голем: три удара в землю. От первого по бокам встают столбы, от второго к врагам бежит гребень, от третьего под ними встаёт стена скал.
+do
+	local FIRST, CUT, SECOND, HIT = 1.45, 1.78, 2.35, 3.2 -- CUT: до этого камера перед големом, потом за спиной
+	local play = { power = Uprise, hit = HIT, stay = 1.35, back = 0.8 }
+	plays.StoneGolem = play
+
+	function play.begin(scene)
+		local body, size, going = scene.body, scene.size, scene.going
+		local creature = body.creature
+		local home, tall = creature.cframe.Position, creature:height()
+		scene.tall = tall
+		local least = math.huge
+		for _, hand in { 1, -1 } do -- с какой стороны камере ничего не мешает
+			local cost = if hand == 1 then 0 else 0.1
+			for _, spot in { home + (scene.way * 9 + scene.right * hand * 7) * size, home - scene.way * (12 * size + 4) + scene.right * hand * 5 * size } do
+				for _, rock in scene.world.rocks do
+					cost += math.max(0, 4 - math.sqrt((rock.x - spot.X) ^ 2 + (rock.z - spot.Z) ^ 2) + rock.r)
+				end
+			end
+			if cost < least then
+				least, scene.hand = cost, hand
+			end
+		end
+		local function spot(bone: string): Vector3
+			return creature:spot(bone)
+		end
+		local function place(): Vector3
+			return creature.cframe.Position
+		end
+		local function charge(seconds: number)
+			Golem.charge(spot, place, creature.size, seconds, going)
+		end
+		local function act(clip: string, from: number, to: number, seconds: number)
+			return function()
+				Stage.act(body, clip, from, to, seconds)
+			end
+		end
+		act("Fissure", 0, 0.16, 0.72)()
+		return {
+			{ 0, function()
+				Glow.gloom(HIT + 0.4, scene.lasting, Color3.fromRGB(186, 222, 212))
+				Uprise.lift(place, creature.size, HIT, going)
+				charge(FIRST)
+				Sfx.play("aura", 0.45)
+				Sfx.play("storm", 0.4)
+			end },
+			{ 0.5, function()
+				Sfx.play("slam", 0.35)
+				kit.shake(0.4)
+			end },
+			{ 0.72, act("Slam", 0, 0.25, 0.6) },
+			{ FIRST - 0.13, act("Slam", 0.25, 0.3, 0.13) },
+			{ FIRST, function()
+				act("Slam", 0.3, 0.5, 0.45)()
+				Uprise.pillars(home, creature:spot("FingR"), scene.way, tall, HIT - FIRST + 1.2, ground)
+				Sfx.play("slam", 0.6)
+				Sfx.play("thunder", 0.55)
+				kit.shake(1.1)
+			end },
+			{ FIRST + 0.45, function()
+				act("Slam", 0, 0.25, 0.33)()
+				charge(SECOND - FIRST - 0.45)
+			end },
+			{ SECOND - 0.12, act("Slam", 0.25, 0.3, 0.12) },
+			{ SECOND, function()
+				act("Slam", 0.3, 0.46, 0.25)()
+				Uprise.ridge(creature:spot("FingL"), scene.at - scene.way * scene.radius * 0.5, tall, 0.5, HIT - SECOND + 1.1, ground)
+				Sfx.play("slam", 0.5)
+				Sfx.play("burst", 0.45)
+				Sfx.play("thunder", 0.42)
+				kit.shake(1.3)
+			end },
+			{ SECOND + 0.25, function()
+				act("Fissure", 0, 0.52, HIT - SECOND - 0.38)()
+				charge(HIT - SECOND - 0.25)
+				Sfx.play("storm", 0.6)
+				kit.shake(0.7)
+			end },
+			{ HIT - 0.13, act("Fissure", 0.52, 0.6, 0.13) },
+		}
+	end
+
+	function play.strike(scene)
+		local creature = scene.body.creature
+		Stage.act(scene.body, "Fissure", if scene.skip then 0.5 else 0.6, 1.1, if scene.skip then 0.6 else 1.3)
+		Uprise.wall({ creature:spot("FingL"), creature:spot("FingR") }, scene.at, scene.normal, scene.way, scene.radius, scene.tall, ground, scene.calm)
+		for pitch, name in { [0.4] = "thunder", [0.45] = "slam", [0.36] = "burst" } do
+			Sfx.play(name, pitch)
+		end
+		task.delay(0.25, Sfx.play, "thunder", 0.32)
+		for index = 0, 2 do -- скалы валятся
+			task.delay(1.25 + index * 0.13, function()
+				Sfx.play("slam", 0.5 + index * 0.08)
+				kit.shake(if scene.calm then 0 else 0.8)
+			end)
+		end
+	end
+
+	function play.plain(event)
+		Stage.slam(ground(event.x, event.z), kit.matter.Earth, event.radius)
+	end
+
+	function play.film(scene, dt: number, golem: Vector3): (CFrame, number)
+		local time, size, side = scene.time, scene.body.creature.size, scene.right * scene.hand
+		if time < CUT then -- перед ним, снизу: голем нависает
+			local t = time / CUT
+			local angle = math.rad(56 - 24 * smooth(t))
+			local hit = math.max(0, time - FIRST)
+			local out = (scene.way * math.cos(angle) + side * math.sin(angle)) * (15 - 2 * smooth(time / FIRST) + 9 * hit) * size
+			local look = golem + up * (4.4 - 0.5 * t) * size
+			return CFrame.lookAt(clear(golem + out + up * (1.5 + 0.5 * t) * size, look), look), 56 + 5 * t
+		end
+		-- за спиной: сначала низко, к последнему удару поднимается, волна отбрасывает её назад
+		local lift = smooth((time - SECOND) / (HIT - SECOND))
+		local since = math.max(0, time - HIT)
+		local push = if scene.hit then 1 - math.exp(-since * 4) else 0
+		local from = golem - scene.way * (12.5 * size + 3 + 3 * lift + 9 * push) + side * (6 - 1.5 * push) * size + up * ((2.2 + 3 * lift) * size + 1 + 6 * push)
+		local low = golem:Lerp(scene.at, 0.45) + up * 3 * size
+		local high = scene.at + up * scene.tall * (0.35 + 0.35 * push)
+		return CFrame.lookAt(clear(from, golem + up * 4 * size), scene.gaze(low:Lerp(high, math.max(lift, push)), dt)), 68 + 8 * lift + 4 * push
+	end
+
+	function play.aim(scene): Vector3
+		return if scene.time < CUT then scene.body.creature.cframe.Position else scene.at
 	end
 end
 

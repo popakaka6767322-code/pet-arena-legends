@@ -73,6 +73,7 @@ Hunt.heroes = {
 		first = { name = "Бросок валуна", icon = "Earth", way = "shot", lob = true, hit = 0.35, long = 0.7, cool = 6, power = 3, speed = 48, far = { 12, 28 }, radius = { 3, 2.5 }, push = 26, heavy = true, walk = 0.3 },
 		second = { name = "Дрожь земли", icon = "star", way = "ring", hit = 0.35, long = 0.8, cool = 11, power = 1.6, radius = { 8, 7 }, push = 8, heavy = true, stun = 1.5, slow = 4, walk = 0.1 },
 		best = { name = "Землетрясение", way = "ring", hit = 0.5, long = 2, power = 2.4, radius = { 5, 4 }, waves = 3, gap = 0.55, wider = 1.45, push = 24, heavy = true, stun = 0.7, slow = 3, guard = 7, walk = 0.25 },
+		scene = { name = "Восстание горы", way = "scene", hit = 0.001, long = 1.5, power = 9.5, far = { 12, 20 }, near = { 6, 8 }, radius = { 7, 8 }, path = { 3, 3 }, push = 40, heavy = true, stun = 2.4, slow = 3, walk = 0 },
 	},
 	RiverDrake = {
 		name = "Речной дрейк",
