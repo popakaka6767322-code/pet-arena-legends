@@ -26,10 +26,13 @@ local Catch = require(script.Catch)
 local Creature = require(script.Creature)
 local Duel = require(script.Duel)
 local Effects = require(script.Effects)
+local Gem = require(script.Gem)
 local Hero = require(script.Hero)
+local Hud = require(script.Hud)
 local Hunt = require(script.Hunt)
 local Music = require(script.Music)
 local Nature = require(script.Nature)
+local Pets = require(script.Pets)
 local Prompts = require(script.Prompts)
 local Rocks = require(script.Rocks)
 local Scene = require(script.Scene)
@@ -55,25 +58,34 @@ local moving = false -- игрок переносится через порта�
 
 local hud = Ui.make("Frame", { Name = "Hud", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, Ui.gui) -- нужно только на охоте
 local only = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, hud) -- а это не нужно на арене
-local health, healthText = Screen.bar(1, Color3.fromRGB(206, 58, 44), hud)
-local growth, growthText = Screen.bar(2, Color3.fromRGB(240, 140, 40), only)
-local rage, rageText = Screen.bar(3, Color3.fromRGB(150, 84, 230), hud)
+Hud.build(hud, only)
 local touch = Screen.touch
-local BUTTONS = {
-	{ name = "bite", icon = "claw", key = "ЛКМ", size = 88, x = 62, y = 64, color = Ui.red },
-	{ name = "heavy", icon = "swords", key = "ПКМ", size = 62, x = 144, y = 44, color = Ui.red },
-	{ name = "dash", icon = "arrow", key = "Shift", size = 62, x = 140, y = 114 },
-	{ name = "jump", icon = "up", key = "Пробел", size = 62, x = 66, y = 146 },
-	{ name = "first", icon = "Fire", key = "Q", size = 62, x = 214, y = 44 },
-	{ name = "second", icon = "star", key = "E", size = 62, x = 211, y = 115 },
-	{ name = "best", icon = "skull", key = "R", size = 68, x = 226, y = 190, color = Color3.fromRGB(96, 52, 160) },
-	{ name = "net", icon = "trap", key = "F", size = 62, x = 148, y = 186, color = Ui.green },
-}
+-- w, h: размер, x, y: от правого нижнего угла до середины
+local BUTTONS = if touch
+	then {
+		{ name = "bite", w = 72, h = 72, x = 54, y = 52 },
+		{ name = "heavy", w = 62, h = 62, x = 129, y = 47 },
+		{ name = "first", w = 52, h = 52, x = 166, y = 125 },
+		{ name = "second", w = 52, h = 52, x = 108, y = 128 },
+		{ name = "best", w = 62, h = 62, x = 45, y = 133 },
+		{ name = "dash", w = 50, h = 50, x = 251, y = 42 },
+		{ name = "jump", w = 50, h = 50, x = 223, y = 100, icon = "jump" },
+		{ name = "net", w = 52, h = 52, x = 192, y = 42, icon = "net" },
+	}
+	else {
+		{ name = "bite", key = "ЛКМ", w = 76, h = 60, x = 52, y = 88 },
+		{ name = "heavy", key = "ПКМ", w = 68, h = 60, x = 130, y = 88 },
+		{ name = "first", key = "Q", w = 52, h = 52, x = 168, y = 150 },
+		{ name = "second", key = "E", w = 52, h = 52, x = 110, y = 150 },
+		{ name = "best", key = "R", w = 64, h = 62, x = 46, y = 155 },
+		{ name = "dash", key = "Shift", w = 50, h = 40, x = 151, y = 34 },
+		{ name = "jump", key = "Пробел", w = 50, h = 40, x = 95, y = 34, icon = "jump" },
+		{ name = "net", key = "F", w = 50, h = 40, x = 39, y = 34, icon = "net" },
+	}
 local draw = {}
-local toss = BUTTONS[#BUTTONS] :: any -- кнопка сетки
 for _, info in BUTTONS :: { any } do
 	info.parent = if info.name == "net" then only else hud
-	draw[info.name] = Screen.button(info)
+	draw[info.name] = Hud.button(info)
 end
 Screen.keys({
 	[Enum.UserInputType.MouseButton1] = "bite",
@@ -95,12 +107,8 @@ Screen.keys({
 	[Enum.KeyCode.ButtonR1] = "net",
 	[Enum.KeyCode.ButtonSelect] = "swap",
 })
-local swap = Ui.click({ Position = UDim2.fromOffset(8, 62), Size = UDim2.fromOffset(150, 38), BackgroundColor3 = Ui.button, Text = if touch then "Сменить" else "Tab: сменить", Visible = false }, 15, Ui.gui, function()
-	Screen.press("swap")
-end, { icon = "claw" })
-local yield = Ui.click({ Position = UDim2.fromOffset(8, 62), Size = UDim2.fromOffset(150, 38), BackgroundColor3 = Ui.button, Text = if touch then "Сдаться" else "Tab: сдаться", Visible = false }, 15, Ui.gui, function()
-	Screen.press("swap")
-end, { icon = "trap" })
+local swap = Hud.corner("Сменить", "swap")
+local yield = Hud.corner("Сдаться", "flag", Gem.red)
 
 local function clock(seconds: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
@@ -113,22 +121,21 @@ local function drawRest()
 	for _, hero in world.pack do
 		local left, row = Hunt.tired(world, hero), resting[hero]
 		if left > 0 and not row then
-			row = Ui.make("Frame", { Size = UDim2.fromOffset(150, 38), BackgroundTransparency = 1 }, Ui.gui)
-			Ui.skin(row, "card")
-			Ui.portrait(hero, { Position = UDim2.fromOffset(6, 3), Size = UDim2.fromOffset(40, 32) }, row)
-			Ui.text({ Name = "Left", Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -54, 1, 0), TextXAlignment = Enum.TextXAlignment.Left }, 14, row)
+			local words
+			row, words = Hud.rest(hero)
+			words.Name = "Left"
 			resting[hero] = row
 		end
 		if row then
 			row.Visible = left > 0
-			row.Position = UDim2.fromOffset(8, 104 + 42 * count)
+			row.Position = UDim2.fromOffset(if touch then 10 else 14, Hud.restTop + 40 * count)
 			row.Left.Text = `отдых {clock(math.ceil(left))}`
 			count += if left > 0 then 1 else 0
 		end
 	end
 end
 
--- Окно с чудовищами: list из Hunt.heroes. Возвращает выбранное. Того, кто отдыхает, выбрать нельзя.
+-- О каждом питомце коротко: для знакомства.
 local ABOUT = {
 	AshWolf = { "Быстрый. Бьёт сериями", "и поджигает", "Подходит вплотную" },
 	StoneGolem = { "Медленный и крепкий.", "Бросает валуны", "Тяжело приземляется" },
@@ -140,51 +147,6 @@ local ABOUT = {
 	FrostBear = { "Крепкий. Морозит", "и колет льдом", "Медленный" },
 	RuneRhino = { "Самый крепкий.", "Таранит насквозь", "Медленно бьёт" },
 }
-local WIDE = 5 -- столько карточек в ряду, когда существ больше четырёх
-local function choose(title: string, list: { string }, known: boolean?): string
-	Screen.open = true
-	local page = Ui.window(UDim2.new(0.86, 0, 0, 322), Ui.gui, title)
-	local panel = page.Parent :: Frame
-	panel.ZIndex = 9
-	local answer = Instance.new("BindableEvent")
-	local small = #list > 4 -- карточки в два ряда, только портрет и имя
-	local across = if small then WIDE else math.max(3, #list)
-	for index, hero in list do
-		local col, row = (index - 1) % across, (index - 1) // across
-		local own, left = known and world.grown[hero], Hunt.tired(world, hero)
-		local level = if left > 0 then `, отдых {clock(math.ceil(left))}` elseif own then `, ур. {own[1]}` else ""
-		local card = Ui.tile({
-			Position = UDim2.new(col / across, 4, if small then row / 2 else 0, if small then 3 * row else 0),
-			Size = UDim2.new(1 / across, -8, if small then 0.5 else 1, if small then -3 else 0),
-		}, page, function()
-			if left > 0 then
-				Sfx.play("bad", 1.2)
-			else
-				answer:Fire(hero)
-			end
-		end)
-		if left > 0 then
-			Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(10, 10, 22), BackgroundTransparency = 0.45, ZIndex = 5 }, card)
-		end
-		if small then
-			Ui.portrait(hero, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(1, -12, 1, -34) }, card)
-			Ui.text({ Position = UDim2.new(0, 4, 1, -28), Size = UDim2.new(1, -8, 0, 21), Text = Hunt.heroes[hero].name .. level, TextColor3 = Ui.gold }, 15, card)
-			continue
-		end
-		Ui.portrait(hero, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), Size = UDim2.new(1, -16, 1, -112) }, card)
-		Ui.text({ Position = UDim2.new(0, 6, 1, -104), Size = UDim2.new(1, -12, 0, 24), Text = Hunt.heroes[hero].name .. level, TextColor3 = Ui.gold }, 19, card)
-		for number, line in ABOUT[hero] do
-			Ui.text({ Position = UDim2.new(0, 8, 1, -100 + number * 21), Size = UDim2.new(1, -16, 0, 20), Text = line, TextColor3 = if number == 3 then Color3.fromRGB(176, 182, 214) else Ui.white }, 15, card)
-		end
-	end
-	Screen.cancel = function()
-		answer:Fire(world.you.species)
-	end
-	local chosen = answer.Event:Wait()
-	panel:Destroy()
-	Screen.open, Screen.cancel = false, nil
-	return chosen
-end
 
 -- Стрелка вокруг середины экрана показывает, где ближайшая добыча, когда рядом никого.
 local scent = Ui.icon("arrow", { AnchorPoint = Vector2.one / 2, Size = UDim2.fromOffset(38, 38), ImageColor3 = Color3.fromRGB(255, 190, 90), Visible = false }, hud)
@@ -210,6 +172,10 @@ local function goal(): string
 	if not hunting then
 		return if chosen and Duel.waiting then "Ждём соперника для боя" elseif chosen then "Войдите в портал и станете своим питомцем" else "Выберите питомца: подойдите к любому из трёх"
 	end
+	local foe = rival()
+	if foe then
+		return Catch.advice(world, foe)
+	end
 	for _, beast in world.beasts do
 		if Hunt.wanted(world, beast) and (not wild or beast.rarity > wild.rarity) then
 			wild = beast
@@ -229,29 +195,17 @@ local function goal(): string
 	return `Дальше от входа гоблины сильнее. На уровне {Hunt.BOSS_AT} проснётся Древний вепрь`
 end
 
--- Список диких питомцев справа сверху.
-local wilds = Ui.make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(232, 0), Visible = false }, only)
-Ui.skin(wilds, "card")
-Ui.text({ Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 18), Text = "Дикие питомцы", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Ui.gold }, 14, wilds)
-local names = {}
+-- Дикие питомцы справа сверху и подсказка.
 local function drawBoard()
-	local count, you = 0, world.you
+	local list, you = {}, world.you
 	for _, beast in world.beasts do
 		if beast.kind == "rival" then
-			count += 1
-			names[count] = names[count] or Ui.text({ Position = UDim2.fromOffset(12, 7 + count * 21), Size = UDim2.new(1, -24, 0, 19), TextXAlignment = Enum.TextXAlignment.Left }, 14, wilds)
 			local away = math.round(math.sqrt((beast.x - you.x) ^ 2 + (beast.z - you.z) ^ 2) / 3) -- стадов в метры
-			names[count].Text = `{beast.name}, ур. {beast.level}  {away} м`
-			names[count].TextColor3 = Catch.color(beast.rarity)
-			names[count].Visible = true
+			table.insert(list, { `{beast.name}, ур. {beast.level}`, Catch.color(beast.rarity), away })
 		end
 	end
-	for index = count + 1, #names do
-		names[index].Visible = false
-	end
-	wilds.Visible = count > 0
-	wilds.Size = UDim2.fromOffset(232, 36 + 21 * count)
-	Screen.goal(goal())
+	Hud.wilds(list)
+	Hud.goal(goal())
 end
 
 -- Камера: своя, чтобы крутилась мышью без зажатой кнопки и отъезжала, когда волк растёт
@@ -486,7 +440,7 @@ local function relay(fell: string)
 	end
 	if free > 1 then
 		Hunt.keep(world)
-		local hero = choose(`{name} отдыхает. Кем продолжить?`, world.pack, true)
+		local hero = Pets.choose(world, `{name} отдыхает. Кем продолжить?`, "Превратиться")
 		if hero ~= world.you.species then
 			Hunt.swap(world, hero)
 			Show.swap(world)
@@ -630,7 +584,7 @@ local function travel(out: boolean)
 	if not out then
 		land()
 	end
-	Screen.goal(goal())
+	Hud.goal(goal())
 	task.wait(0.9) -- остров и свет успевают смениться
 	task.spawn(Screen.veil, 0, 0.7)
 	if not out then
@@ -647,7 +601,7 @@ local function travel(out: boolean)
 		Screen.ask(Hunt.heroes[world.you.species].name, if touch
 			then {
 				"Слева на экране: бег. Справа: камера",
-				"Большая кнопка: удар. Мечи: тяжёлый удар",
+				"Большая кнопка: удар. Рядом с ней: тяжёлый удар",
 				"Ослабьте дикого питомца и ловите сеткой: зелёная кнопка",
 				"Красный след: рывок. Оранжевый: прыжок",
 				"Гоблины дают опыт. В бою копится ультимейт",
@@ -675,7 +629,7 @@ local function face()
 end
 
 local BOOKS = { -- как биться, рассказываем только в первый раз
-	touch = { "Слева на экране: бег. Справа: камера", "Большая кнопка: удар. Мечи: тяжёлый удар", "Рывок проносит сквозь чужие удары", "Тяжёлый удар сбивает чужой замах", "Ультимейт копится в бою и остаётся на следующий раунд" },
+	touch = { "Слева на экране: бег. Справа: камера", "Большая кнопка: удар. Рядом с ней: тяжёлый удар", "Рывок проносит сквозь чужие удары", "Тяжёлый удар сбивает чужой замах", "Ультимейт копится в бою и остаётся на следующий раунд" },
 	keys = { "WASD: бег. Мышь: камера. Пробел: прыжок", "Левая кнопка мыши: удар. Правая: тяжёлый, он сбивает чужой замах", "Shift: рывок, он проносит сквозь чужие удары", "Q и E: способности. R: ультимейт", "Ультимейт копится в бою и остаётся на следующий раунд" },
 }
 local schooled = false
@@ -690,11 +644,12 @@ local function toArena()
 	Square.leave()
 	become(true)
 	dueling, hud.Visible, only.Visible = true, true, false
+	Hud.place(true)
 	swap.Visible, yield.Visible = false, true
 	for _, row in resting do
 		row.Visible = false
 	end
-	Screen.start(true)
+	Hud.start(true)
 	face()
 	Show.swap(Duel.view.world)
 	task.wait(1) -- арена и свет успевают смениться
@@ -718,10 +673,11 @@ local function fromArena()
 	Duel.close()
 	become(false)
 	dueling, hud.Visible, only.Visible = false, false, true
+	Hud.place(false)
 	swap.Visible, yield.Visible = true, false
-	Screen.start()
+	Hud.start()
 	land()
-	Screen.goal(goal())
+	Hud.goal(goal())
 	task.wait(0.9)
 	task.spawn(Screen.veil, 0, 0.7)
 	moving = false
@@ -820,7 +776,7 @@ local function change()
 		return
 	end
 	Hunt.keep(world)
-	local hero = choose(if hunting then "В кого превратиться?" else "Кто пойдёт с вами?", world.pack, true)
+	local hero = Pets.choose(world, if hunting then "В кого превратиться?" else "Кто пойдёт с вами?", if hunting then "Превратиться" else "Взять с собой")
 	if hero ~= world.you.species and not world.you.dead then
 		Hunt.swap(world, hero)
 		if hunting then
@@ -853,23 +809,28 @@ local function stroll(dt: number)
 	drawn += dt
 	if drawn > 0.4 then
 		drawn = 0
-		Screen.goal(goal())
+		Hud.goal(goal())
 		drawRest()
 	end
 end
 
 -- Полосы внизу и кнопки приёмов.
 local function drawYou(you)
-	health.Size = UDim2.fromScale(if you.dead then 0 else you.hp / you.max, 1)
-	healthText.Text = `{math.ceil(if you.dead then 0 else you.hp)} / {math.ceil(you.max)}`
+	Hud.dye(you.species)
+	Hud.status(
+		Hunt.heroes[you.species].name,
+		you.level,
+		if you.dead then 0 else you.hp,
+		you.max,
+		if you.level < Hunt.LAST then you.food / Hunt.need(you.level) else nil,
+		you.rage
+	)
 	local full = you.rage >= 1 and not you.dead -- иначе надпись закроет ту, что о поражении
-	rage.Size = UDim2.fromScale(you.rage, 1)
-	rageText.Text = if not full then "Ультимейт" elseif touch then "Ультимейт готов!" else "Ультимейт готов: R"
 	if full and not ready then
 		Sfx.play("good", 1.2)
 		if not taught then
 			taught = true
-			Screen.say(Hunt.best(if dueling then Duel.view.world else world, you.species).name, if touch then "Ультимейт готов: кнопка с черепом" else "Ультимейт готов: клавиша R")
+			Screen.say(Hunt.best(if dueling then Duel.view.world else world, you.species).name, if touch then "Ультимейт готов: кнопка горит золотом" else "Ультимейт готов: клавиша R")
 		end
 	end
 	ready = full
@@ -877,7 +838,8 @@ local function drawYou(you)
 		if info.name ~= "net" then
 			local need, move = Hunt.UNLOCK[info.name] or 1, Hunt.heroes[you.species][info.name]
 			local wait = if info.name == "best" then 1 - you.rage elseif info.name == "bite" or info.name == "jump" then 0 else you.cools[info.name] / move.cool
-			draw[info.name](wait, if you.level < need then `ур. {need}` else nil, move and move.icon)
+			local glow = info.name == "best" and full
+			draw[info.name](wait, if you.level < need then `ур. {need}` else nil, you.cools[info.name], glow, if glow then "ГОТОВ" else nil)
 		end
 	end
 end
@@ -983,14 +945,13 @@ local function frame(dt: number)
 		at = Vector2.new(point.X, point.Y) / Ui.gui.AbsoluteSize
 	end
 	Catch.draw(world.net, at)
+	Hud.hush(held ~= nil)
 	Catch.duel(world, if playing then rival() else nil)
 
 	local you = world.you
 	drawYou(you)
-	growth.Size = UDim2.fromScale(math.clamp(you.food / Hunt.need(you.level), 0, 1), 1)
-	growthText.Text = if you.level == Hunt.LAST then `Уровень {you.level}` else `Уровень {you.level}   {math.floor(you.food / Hunt.need(you.level) * 100)}%`
-	toss.label = if prize and Hunt.ripe(world, prize) then (if touch then "Бросай!" else "F  бросай!") else nil
-	draw.net(you.cools.net / Hunt.NET.cool)
+	local hot = prize ~= nil and Hunt.ripe(world, prize) == true
+	draw.net(you.cools.net / Hunt.NET.cool, nil, you.cools.net, hot, if hot then "Бросай!" else nil)
 	drawn += dt
 	if drawn > 0.4 then
 		drawn = 0
@@ -1056,6 +1017,6 @@ Duel.start({
 	heard = invite,
 })
 RunService:BindToRenderStep("Hunt", Enum.RenderPriority.Camera.Value - 1, frame)
-Screen.start()
-Screen.goal(goal())
+Hud.start()
+Hud.goal(goal())
 Music.set(true)

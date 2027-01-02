@@ -4,6 +4,8 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Gem = require(script.Parent.Gem)
+local Hud = require(script.Parent.Hud)
 local Hunt = require(script.Parent.Hunt)
 local Screen = require(script.Parent.Screen)
 local Sfx = require(script.Parent.Sfx)
@@ -109,44 +111,43 @@ function Catch.draw(net, at: Vector2?)
 	ropes.TextColor3 = if more > 1 then Ui.white else RED
 end
 
--- Полоса того, с кем бой: дикий питомец или вепрь
+-- Тот, с кем бой: дикий питомец или вепрь
 
-local bar = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 48), Size = UDim2.new(0.4, 0, 0, 44), BackgroundTransparency = 1, Visible = false }, Ui.gui)
-local who = Ui.text({ Size = UDim2.new(1, 0, 0, 20), Text = "" }, 17, bar)
-Ui.outline(who, 2)
-local life, lifeText = Ui.bar({ Position = UDim2.fromOffset(0, 21), Size = UDim2.new(1, 0, 0, 21) }, 14, bar, Color3.fromRGB(206, 58, 44))
-local notch = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(Hunt.NET.weak, 0), Size = UDim2.new(0, 3, 1, 0), BackgroundColor3 = Color3.fromRGB(108, 255, 220), ZIndex = 3 }, life.Parent) -- отсюда держит сетка
 function Catch.duel(world, beast)
-	bar.Visible = beast ~= nil
 	if not beast then
+		Hud.foe(nil)
 		return
 	end
+	local boss = beast.kind == "boss"
 	local ripe = Hunt.ripe(world, beast)
-	who.Text = if beast.kind == "boss" then `{beast.name}, уровень {beast.level}` else `{beast.name}, уровень {beast.level}. {Catch.word(beast)}`
-	who.TextColor3 = if beast.kind == "boss" then RED else Catch.color(beast.rarity)
-	life.Size = UDim2.fromScale(math.clamp(beast.hp / beast.max, 0, 1), 1)
-	life.BackgroundColor3 = if ripe then Color3.fromRGB(60, 190, 160) elseif beast.fury then Color3.fromRGB(236, 84, 30) else Color3.fromRGB(206, 58, 44)
-	notch.Visible = ripe ~= nil
-	lifeText.Text = if beast.net then "Держите сетку!"
-		elseif beast.down then "Без сил! Бросайте сетку"
-		elseif ripe then (if Screen.touch then "Бросайте сетку!" else "Бросайте сетку: F")
-		elseif beast.fury then "В ярости"
-		else ""
+	Hud.foe(if boss or Screen.touch then beast.name else `{Catch.word(beast)}: {beast.name}`, if boss then nil else beast.species, beast.level, math.max(beast.hp, 0), beast.max, if ripe ~= nil then Hunt.NET.weak else nil, ripe)
+end
+-- Что делать в этом бою: для подсказки сверху.
+function Catch.advice(world, beast): string
+	local key = if Screen.touch then "зелёная кнопка" else "F"
+	local ripe = Hunt.ripe(world, beast)
+	return if beast.net then "Держите сетку!"
+		elseif beast.down then `Без сил! Бросайте сетку: {key}`
+		elseif ripe then `Можно ловить! Бросайте сетку: {key}`
+		elseif beast.kind == "boss" then "Победите Древнего вепря"
+		elseif beast.fury then "Он в ярости, берегитесь!"
+		elseif ripe == false then "Ослабьте дикого питомца и бросьте сетку"
+		else "Этот питомец у вас уже есть, и не хуже"
 end
 
 -- Карточка пойманного. level: каким он будет у игрока, lines: что умеет. Ждёт кнопки, отвечает true: превратиться в него.
 function Catch.card(beast, level: number, fresh: boolean, lines: { string }, same: boolean): boolean
 	Screen.open = true
 	local color, hero = Catch.color(beast.rarity), Hunt.heroes[beast.species]
-	local dim = Ui.make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 6, 16), BackgroundTransparency = 1, ZIndex = 7 }, Ui.gui)
+	local dim = Ui.make("Frame", { Position = UDim2.fromOffset(-100, -100), Size = UDim2.new(1, 200, 1, 200), BackgroundColor3 = Color3.fromRGB(6, 6, 16), BackgroundTransparency = 1, ZIndex = 7 }, Ui.gui)
 	TweenService:Create(dim, TweenInfo.new(0.3), { BackgroundTransparency = 0.35 }):Play()
-	local page = Ui.window(UDim2.new(0.74, 0, 0, 340), Ui.gui, if fresh then "Новый питомец!" else "Питомец стал лучше!")
-	local panel = page.Parent :: Frame
-	panel.ZIndex = 9
+	local tone = Gem.ranks[beast.rarity]
+	local page, panel = Hud.window(Vector2.new(620, 318), if fresh then "Новый питомец!" else "Питомец стал лучше!", tone)
 	local grow = Ui.make("UIScale", { Scale = 0.6 }, panel)
 	TweenService:Create(grow, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 
-	local left = Ui.make("Frame", { Size = UDim2.new(0.44, 0, 1, 0), BackgroundTransparency = 1, ClipsDescendants = true }, page)
+	local left = Ui.make("Frame", { Size = UDim2.new(0.42, 0, 1, 0), BackgroundColor3 = tone[1], ClipsDescendants = true }, page)
+	Ui.corner(left, 5)
 	local wheel = Ui.make("Frame", { AnchorPoint = Vector2.one / 2, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(10, 10), BackgroundTransparency = 1 }, left)
 	for index = 1, 9 do -- прямые лучи света за питомцем
 		local ray = Ui.make("Frame", { AnchorPoint = Vector2.one / 2, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if index % 2 == 0 then 22 else 38, 460), Rotation = index * 20, BackgroundColor3 = color }, wheel)
@@ -157,28 +158,28 @@ function Catch.card(beast, level: number, fresh: boolean, lines: { string }, sam
 	end)
 	Ui.portrait(beast.species, { Size = UDim2.fromScale(1, 1), ZIndex = 2 }, left)
 
-	local right = Ui.make("Frame", { Position = UDim2.fromScale(0.46, 0), Size = UDim2.fromScale(0.54, 1), BackgroundTransparency = 1 }, page)
+	local right = Ui.make("Frame", { Position = UDim2.new(0.42, 14, 0, 8), Size = UDim2.new(0.58, -24, 1, -16), BackgroundTransparency = 1 }, page)
 	local function write(y: number, high: number, text: string, size: number, paint: Color3?)
-		return Ui.text({ Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, high), Text = text, TextColor3 = paint or Ui.white, TextXAlignment = Enum.TextXAlignment.Left }, size, right)
+		return Gem.text({ Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, high), Text = text, TextColor3 = paint or Hud.paperInk, TextXAlignment = Enum.TextXAlignment.Left }, size, right)
 	end
-	write(0, 32, `{hero.name}, уровень {level}`, 27, Ui.gold)
-	write(34, 24, `{Catch.word(beast)}  {string.rep("★", beast.rarity)}{string.rep("☆", #Hunt.RARITY - beast.rarity)}`, 20, color)
+	write(0, 32, `{hero.name}, уровень {level}`, 24, tone[4])
+	write(34, 24, `{Catch.word(beast)}  {string.rep("★", beast.rarity)}{string.rep("☆", #Hunt.RARITY - beast.rarity)}`, 18, tone[1])
 	local more = math.round((Hunt.RARITY[beast.rarity].gift - 1) * 100)
-	write(62, 20, if more > 0 then `Сильнее и крепче обычного на {more}%` else "Поймайте такого же, но реже: он сильнее", 15, Color3.fromRGB(176, 182, 214))
+	write(62, 20, if more > 0 then `Сильнее и крепче обычного на {more}%` else "Поймайте такого же, но реже: он сильнее", 14)
 	for index, text in lines do
-		write(68 + index * 24, 22, text, 15)
+		write(64 + index * 24, 21, text, 14)
 	end
 	local answer = Instance.new("BindableEvent")
-	local function button(index: number, text: string, paint: Color3, value: boolean)
-		Ui.click({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new((index - 1) * 0.5, if index == 1 then 0 else 6, 1, 0), Size = UDim2.new(0.5, -6, 0, 46), BackgroundColor3 = paint, Text = text }, 17, right, function()
+	local function button(index: number, text: string, paint: Gem.Tone, value: boolean)
+		Gem.click({ AnchorPoint = Vector2.new(0, 1), Position = UDim2.new((index - 1) * 0.5, if index == 1 then 0 else 5, 1, 0), Size = UDim2.new(0.5, -5, 0, 44), Text = text }, Vector2.new(155, 44), 16, right, paint, function()
 			answer:Fire(value)
 		end)
 	end
 	if same then
-		button(1, "Дальше", Ui.green, false)
+		button(1, "Дальше", Gem.green, false)
 	else
-		button(1, "Превратиться", Ui.green, true)
-		button(2, "Не сейчас", Ui.button, false)
+		button(1, "Превратиться", Gem.gold, true)
+		button(2, "Не сейчас", Gem.grey, false)
 	end
 	task.spawn(function()
 		for index = 1, beast.rarity do

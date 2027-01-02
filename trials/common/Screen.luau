@@ -9,8 +9,8 @@ local Ui = require(script.Parent.Ui)
 
 local Screen = {}
 
--- Палец или клавиатура. Телефон может сказать, что клавиатура у него есть, поэтому смотрим и на мышь.
-Screen.touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+-- Палец или клавиатура: чем игрок пользуется, говорит сам Roblox.
+Screen.touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 
 task.spawn(function() -- своё меню игроков закрывало бы нашу таблицу. Сразу после входа Roblox может ответить ошибкой
 	for _ = 1, 20 do
@@ -105,6 +105,20 @@ Screen.pressed = {} :: { [string]: number } -- когда нажали посл�
 function Screen.press(name: string)
 	Screen.pressed[name] = Stage.clock()
 end
+-- Палец или мышь на кнопке это то же, что клавиша умения.
+function Screen.finger(button: GuiObject, name: string)
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			Screen.held[name] = true
+			Screen.press(name)
+		end
+	end)
+	button.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			Screen.held[name] = false
+		end
+	end)
+end
 function Screen.button(info): (number, string?, string?) -> ()
 	local button = Ui.click({
 		AnchorPoint = Vector2.one / 2,
@@ -124,17 +138,7 @@ function Screen.button(info): (number, string?, string?) -> ()
 	local lock = Ui.icon("lock", { AnchorPoint = Vector2.one / 2, Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.44, 0.44), Visible = false, ZIndex = 4 }, button)
 	local words = Ui.text({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.new(1, 34, 0, 18), Text = "", ZIndex = 5 }, 13, button)
 	Ui.outline(words, 2)
-	button.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			Screen.held[info.name] = true
-			Screen.press(info.name)
-		end
-	end)
-	button.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			Screen.held[info.name] = false
-		end
-	end)
+	Screen.finger(button, info.name)
 	local icon, face = info.icon, button:FindFirstChild(info.icon)
 	return function(wait: number, locked: string?, other: string?)
 		if other and other ~= icon then

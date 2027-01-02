@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Arena = require(script.Parent.Arena)
 local Catch = require(script.Parent.Catch)
+local Gem = require(script.Parent.Gem)
 local Hunt = require(script.Parent.Hunt)
 local Screen = require(script.Parent.Screen)
 local Sfx = require(script.Parent.Sfx)
@@ -24,13 +25,13 @@ local RED, GREEN, GREY = Color3.fromRGB(255, 104, 84), Color3.fromRGB(140, 226, 
 local GAIN = { 0.25, 0.08 } -- опыт за бой с игроком: победа и поражение. За бой с компьютером записан в Bout.BOTS
 
 -- Сверху: слева своё здоровье, справа соперника, посередине время. Под ними выигранные раунды.
-local head = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0.66, 0, 0, 62), BackgroundTransparency = 1, Visible = false }, Ui.gui)
-local clock, clockText = Ui.plate({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(74, 44) }, 24, head)
+local head = Ui.make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = if Screen.touch then UDim2.new(1, -292, 0, 62) else UDim2.new(0.66, 0, 0, 62), BackgroundTransparency = 1, Visible = false }, Ui.gui) -- на телефоне слева кнопка «Сдаться»
+local clock = Gem.plate({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(74, 46) }, Vector2.new(74, 46), head, Gem.gold)
+local clockText = Gem.text({ Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -16), Text = "", TextColor3 = Gem.ink }, 26, clock)
 local halves = {}
 for index = 1, 2 do
 	local left = index == 1
-	local color = if left then Color3.fromRGB(62, 160, 84) else Color3.fromRGB(206, 58, 44)
-	local life, text = Ui.bar({ AnchorPoint = Vector2.new(if left then 0 else 1, 0), Position = UDim2.fromScale(if left then 0 else 1, 0), Size = UDim2.new(0.5, -44, 0, 27) }, 16, head, color)
+	local life, text = Gem.bar({ AnchorPoint = Vector2.new(if left then 0 else 1, 0), Position = UDim2.fromScale(if left then 0 else 1, 0), Size = UDim2.new(0.5, -44, 0, 27) }, 16, head, if left then Gem.ripe else Gem.health)
 	if left then -- у обоих полоса тает от середины к краю экрана
 		life.AnchorPoint, life.Position = Vector2.zero, UDim2.fromScale(0, 0)
 	else
@@ -230,7 +231,7 @@ function Duel.step(dt: number, input)
 	end
 	local seconds = math.ceil(view.left)
 	clockText.Text = if view.phase == "fight" or view.phase == "ready" then tostring(seconds) else "–"
-	clockText.TextColor3 = if view.phase == "fight" and seconds <= 10 then RED else Ui.gold
+	clockText.TextColor3 = if view.phase == "fight" and seconds <= 10 then Color3.fromRGB(206, 40, 30) else Gem.ink
 	if (view.phase == "ready" or (view.phase == "fight" and seconds <= 5)) and seconds < last and seconds > 0 then
 		Sfx.play("click", if view.phase == "ready" then 0.8 else 1.2)
 	end
