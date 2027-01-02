@@ -53,6 +53,12 @@ function Glow.ready(): boolean
 	return done
 end
 
+-- Картинка, собранная в другом месте. film: она из 16 кадров сеткой 4 на 4, частица проживает их все.
+local films = { flame = true }
+function Glow.learn(name: string, picture: Content, film: boolean?)
+	pictures[name], films[name] = picture, film
+end
+
 -- Всё, что меняется каждый кадр. draw получает долю жизни от 0 до 1, ответ false: закончить раньше.
 type Item = { began: number, seconds: number, draw: (number) -> any, finish: () -> () }
 local live: { Item } = {}
@@ -300,6 +306,8 @@ type Spray = {
 	rim: boolean?,
 	wait: number?,
 	stuck: boolean?,
+	lean: number?, -- насколько градусов повёрнута на экране, вместо любого поворота
+	till: (() -> boolean)?, -- пока отвечает «да», частицы живут, потом исчезают все разом
 }
 function Glow.spray(picture: string, place: CFrame | ((number) -> CFrame?), info: Spray)
 	if info.wait then
@@ -310,7 +318,7 @@ function Glow.spray(picture: string, place: CFrame | ((number) -> CFrame?), info
 	end
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.TextureContent = pictures[picture]
-	if picture == "flame" then
+	if films[picture] then
 		emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
 		emitter.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
 	end
@@ -341,6 +349,8 @@ function Glow.spray(picture: string, place: CFrame | ((number) -> CFrame?), info
 	if info.along then
 		emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
 		emitter.Rotation = NumberRange.new(-90) -- верх картинки вперёд
+	elseif info.lean then
+		emitter.Rotation = NumberRange.new(-info.lean, info.lean)
 	elseif picture ~= "flame" then
 		emitter.Rotation = NumberRange.new(0, 360)
 	else
@@ -371,6 +381,14 @@ function Glow.spray(picture: string, place: CFrame | ((number) -> CFrame?), info
 	emitter.Parent = holder
 	if info.count then
 		emitter:Emit(info.count)
+	end
+	if info.till then -- гаснет разом, если стало не нужно
+		task.spawn(function()
+			while holder.Parent and info.till() do
+				task.wait()
+			end
+			holder:Destroy()
+		end)
 	end
 	if not info.rate then
 		Debris:AddItem(holder, info.life[2] + 0.2)

@@ -58,6 +58,9 @@ Hunt.heroes = {
 		first = { name = "Дыхание углей", icon = "Fire", way = "breath", long = 1.2, cool = 9, power = 0.42, reach = { 8, 7 }, push = 3, burn = 3, walk = 0.55 },
 		second = { name = "Прыжок вулкана", icon = "star", way = "leap", long = 0.7, cool = 12, power = 2.4, radius = { 5, 3 }, far = { 11, 16 }, high = { 5, 5 }, push = 34, heavy = true, burn = 3, stun = 0.9 },
 		best = { name = "Пепельная буря", way = "pool", follow = true, hit = 0.45, long = 0.8, lasts = 5, tick = 0.4, power = 0.85, radius = { 5.5, 6 }, push = 3, burn = 3, walk = 0.3 },
+		-- Ультимейт на охоте. Пока он начинается, клиент держит мир на месте и показывает сценку (Scene.luau), а удар приходится на первый же шаг после неё.
+		-- long: сколько ещё волк приходит в себя. near: ближе к себе камень не бросает.
+		scene = { name = "Падение метеорита", way = "meteor", hit = 0.001, long = 1.5, power = 10, far = { 12, 20 }, near = { 5, 6 }, radius = { 7, 8 }, push = 34, heavy = true, burn = 4, stun = 1.6, walk = 0 },
 	},
 	StoneGolem = {
 		name = "Каменный голем",
@@ -628,7 +631,7 @@ local function hurt(world, by, to, amount: number, dx: number, dz: number, push:
 		return false
 	end
 	local act, you = to.act, world.you
-	if to.safe > 0 or (act and (act.name == "dash" or act.name == "leap")) then
+	if to.safe > 0 or (act and (act.name == "dash" or act.name == "leap" or act.name == "meteor")) then
 		return false
 	end
 	if world.mute then -- только показываем: раны считает сервер
@@ -712,7 +715,7 @@ local function land(world, you, other, skill, dx: number, dz: number): boolean
 	if world.mute then
 		return true
 	end
-	if skill ~= Hunt.heroes[you.species].best then -- сам себя ультимейт не заряжает
+	if skill ~= Hunt.heroes[you.species].best and skill.way ~= "meteor" then -- сам себя ультимейт не заряжает
 		you.rage = math.min(1, you.rage + skill.power / 70)
 	end
 	if skill.burn then
@@ -768,6 +771,48 @@ function Hunt.target(world, input)
 	return aimed(world, you, input.ax, input.az, reach, if far then FAR_CONE else 0.1) or (far and input.auto and aimed(world, you, input.ax, input.az, reach, -2)) or nil
 end
 
+-- Ультимейт: на охоте у кого-то свой, с длинной сценкой. В бою двоих её нет, там важна скорость.
+function Hunt.best(world, species: string)
+	local hero = Hunt.heroes[species]
+	return if hero.scene and not world.ring then hero.scene else hero.best
+end
+
+-- Куда бросить камень, чтобы задеть побольше: крупные важнее мелочи, те, кто впереди, важнее тех, кто за спиной.
+local WEIGHT = { prey = 1, rival = 5, boss = 8 }
+local function thick(world, you, skill, ax: number, az: number): (number, number)
+	local size = sizeOf(you)
+	local far, near, radius = of(skill.far, size), of(skill.near, size), of(skill.radius, size)
+	local bx, bz, score = you.x + ax * far * 0.6, you.z + az * far * 0.6, 0
+	for _, one in foes(world, you) do
+		local dx, dz, away = flat(one.x - you.x, one.z - you.z)
+		if away > far + girth(one) then
+			continue
+		end
+		if away < near then -- совсем рядом: упадёт чуть дальше, волной всё равно накроет
+			if away < 0.5 then
+				dx, dz = ax, az
+			end
+			away = near
+		end
+		local x, z, value = you.x + dx * away, you.z + dz * away, 3 * (dx * ax + dz * az)
+		for _, other in foes(world, you) do
+			if (other.x - x) ^ 2 + (other.z - z) ^ 2 < radius ^ 2 then
+				value += (WEIGHT[other.kind] or 1) * 2
+			end
+		end
+		if value > score then
+			bx, bz, score = x, z, value
+		end
+	end
+	for share = 10, 3, -1 do -- в воду не бросает: ближе к себе
+		local x, z = you.x + (bx - you.x) * share / 10, you.z + (bz - you.z) * share / 10
+		if world.dry(x, z) then
+			return x, z
+		end
+	end
+	return you.x + ax * 2, you.z + az * 2
+end
+
 -- Начало приёма: куда и как быстро. auto: на телефоне стреляем в ближайшего, если впереди никого.
 local function begin(world, you, name: string, skill, input, running: boolean)
 	local size, way = sizeOf(you), skill.way
@@ -805,6 +850,12 @@ local function begin(world, you, name: string, skill, input, running: boolean)
 	if way == "leap" then
 		act.far = act.far or of({ 7, 12 }, size)
 		act.speed, act.high = act.far / skill.long, of(skill.high, size)
+	end
+	if way == "meteor" then
+		local x, z = thick(world, you, skill, dx, dz)
+		act.x, act.z = x, z
+		act.dx, act.dz = flat(x - you.x, z - you.z)
+		you.hop, you.y = nil, 0
 	end
 	if skill.guard then
 		you.guard = skill.guard
@@ -1072,6 +1123,7 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 					skill = skill[you.combo]
 					you.chain = skill.cool + 0.6
 				elseif name == "best" then
+					skill = Hunt.best(world, you.species)
 					you.rage = 0
 				end
 				begin(world, you, name, skill, input, much > 0)
@@ -1164,6 +1216,12 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 			event.x, event.z = you.x, you.z
 			event.radius = of(skill.radius, size) * (skill.wider or 1) ^ (act.wave - 1)
 			event.touched = burst(world, you, skill, you.x, you.z, event.radius)
+		elseif act.name == "meteor" then
+			event.x, event.z, event.radius = act.x, act.z, of(skill.radius, size)
+			for _, other in foes(world, you) do -- от такого не увернуться
+				other.safe = 0
+			end
+			event.touched = burst(world, you, skill, act.x, act.z, event.radius)
 		elseif act.name == "shot" then
 			local far = of(skill.far, size)
 			world.count += 1
@@ -1203,7 +1261,7 @@ local function stepYou(world, you, input, dt: number): (number, number, number)
 		end
 		say(world, "hit", event)
 	end
-	if act.time >= act.long then
+	if act.time >= act.long or (input.skip and act.wave > 0) then
 		you.act = nil
 	end
 	if act.speed > 0 and act.wave == 0 then

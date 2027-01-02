@@ -258,7 +258,11 @@ function Stage.unmark(key: any)
 		end
 	end
 end
+Stage.halt = false -- мир замер на время сценки: отметки не заполняются
 local function drawMarks(dt: number)
+	if Stage.halt then
+		return
+	end
 	for key, mark in marks do
 		mark.began += dt
 		local share, zone = math.min(1, mark.began / mark.seconds), mark.zone

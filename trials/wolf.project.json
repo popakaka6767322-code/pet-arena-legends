@@ -37,6 +37,9 @@
         "AshWolf": {
           "$path": "../src/skins/AshWolf"
         },
+        "FxFire": {
+          "$path": "../src/skins/FxFire"
+        },
         "StoneGolem": {
           "$path": "../src/skins/StoneGolem"
         },

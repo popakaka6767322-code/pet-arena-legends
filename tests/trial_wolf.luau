@@ -602,6 +602,53 @@ local function checkCrowd()
 	print("Толпа в порядке: игрок проходит насквозь и никого не толкает")
 end
 
+-- Метеорит волка: на охоте вместо бури, бьёт толпу, а не одиночку, волка в это время не ранить. В бою двоих его нет.
+local function checkMeteor()
+	local world = Hunt.new(fresh(), "AshWolf")
+	local you = world.you
+	you.level, you.rage = 7, 1
+	local crowd, lone, near = {}, nil, nil
+	for index = #world.beasts, 1, -1 do
+		local beast = world.beasts[index]
+		if beast ~= you and beast.kind == "prey" and not near then
+			if #crowd < 4 then -- толпа впереди и чуть сбоку
+				table.insert(crowd, beast)
+				beast.x, beast.z = you.x + 9 + #crowd, you.z - 17 - #crowd % 2
+			elseif not lone then
+				lone = beast -- этот ближе, но один и за спиной
+				beast.x, beast.z = you.x - 4, you.z + 21
+			else
+				near = true
+				table.remove(world.beasts, index)
+			end
+		elseif beast ~= you then
+			table.remove(world.beasts, index)
+		end
+	end
+	local struck, skilled, alive = 0, nil, lone.hp
+	for step = 1, 2.5 / DT do
+		for _, event in Hunt.step(world, DT, { mx = 0, mz = 0, ax = 0, az = -1, best = step == 1 }) do
+			if event.kind == "skill" and event.use == "best" then
+				skilled = event.skill
+				assert(step == 1, "метеорит начался не сразу")
+				assert(event.act.wave == 0, "удар раньше сценки")
+			elseif event.kind == "hit" and event.skill == skilled then
+				assert(step == 2, `удар на шаге {step}: после сценки он должен быть сразу`)
+				struck += event.touched
+			end
+		end
+		if you.act and you.act.name == "meteor" then
+			assert(you.hp == you.max, "волка ранили посреди сценки")
+		end
+	end
+	assert(skilled and skilled.way == "meteor", "на охоте вместо метеорита буря")
+	assert(struck == #crowd, `метеорит задел {struck} из {#crowd}`)
+	assert(lone.hp == alive, "метеорит выбрал одиночку")
+	assert(you.act == nil and you.rage < 1, "метеорит не кончился")
+	assert(Hunt.best(Hunt.ring(fresh()), "AshWolf") == Hunt.heroes.AshWolf.best, "в бою двоих не должно быть сценки")
+	print("Метеорит в порядке: бьёт толпу сразу после сценки, в бою двоих его нет")
+end
+
 -- Короткое нажатие посреди любого приёма должно сработать, как только приём закончится.
 local function checkPress()
 	local lost, all = {}, 0
@@ -738,6 +785,7 @@ checkInside()
 checkDeath()
 checkSpecials()
 checkCrowd()
+checkMeteor()
 checkPress()
 local total, victories = 0, 0
 for _, hero in HEROES do

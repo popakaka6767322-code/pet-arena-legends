@@ -32,6 +32,7 @@ local Music = require(script.Music)
 local Nature = require(script.Nature)
 local Prompts = require(script.Prompts)
 local Rocks = require(script.Rocks)
+local Scene = require(script.Scene)
 local Scenery = require(script.Scenery)
 local Screen = require(script.Screen)
 local Sfx = require(script.Sfx)
@@ -376,6 +377,12 @@ local function film(scene, dt: number)
 		shaken = Vector3.zero
 	end
 	camera.CFrame = CFrame.lookAt(back.Position, look * Vector3.new(side, 0, 0)) * CFrame.new(shaken)
+	if Scene.on then
+		camera.CFrame, camera.FieldOfView = Scene.film(dt, camera.CFrame, field)
+		clearView(Scene.view())
+		Show.veil(you, camera.CFrame.Position, dt)
+		return
+	end
 	clearView(back.Position, target)
 	Show.veil(you, back.Position, dt)
 end
@@ -460,7 +467,8 @@ local function celebrate(event)
 	for index, name in { "first", "second" } do
 		lines[index] = `{hero[name].name}: {NEWS[beast.species][name]}`
 	end
-	lines[3] = `Ультимейт: {hero.best.name}`
+	lines[3] = `Ультимейт: {Hunt.best(world, beast.species).name}`
+	Scene.prepare(beast.species)
 	if Catch.card(beast, world.grown[beast.species][1], event.fresh, lines, world.you.species == beast.species) and not world.you.dead then
 		Hunt.swap(world, beast.species)
 		Show.swap(world)
@@ -627,6 +635,9 @@ local function travel(out: boolean)
 		return
 	end
 	Show.swap(world)
+	for _, species in world.pack do
+		Scene.prepare(species)
+	end
 	if not greeted then
 		greeted = true
 		task.wait(1)
@@ -855,7 +866,7 @@ local function drawYou(you)
 		Sfx.play("good", 1.2)
 		if not taught then
 			taught = true
-			Screen.say(Hunt.heroes[you.species].best.name, if touch then "Ультимейт готов: кнопка с черепом" else "Ультимейт готов: клавиша R")
+			Screen.say(Hunt.best(if dueling then Duel.view.world else world, you.species).name, if touch then "Ультимейт готов: кнопка с черепом" else "Ультимейт готов: клавиша R")
 		end
 	end
 	ready = full
@@ -939,22 +950,28 @@ local function frame(dt: number)
 	end
 	look(dt)
 	local target, prize = nil, nil
-	if playing and not Screen.open and Screen.wants("swap") and not world.you.dead and not (world.net and world.net.on) then
+	local still = Scene.step(dt) -- идёт начало сценки: мир стоит
+	if Scene.on then
+		yaw, pitch = Scene.yaw(), -0.27
+	elseif playing and not Screen.open and Screen.wants("swap") and not world.you.dead and not (world.net and world.net.on) then
 		Screen.pressed.swap = nil
 		task.spawn(change)
 	end
-	if playing and not Screen.open then
-		local input = read(world.you, world.net)
+	if playing and not Screen.open and not still then
+		local input = if Scene.on then Scene.input(world.you) else read(world.you, world.net)
 		target, prize = Hunt.target(world, input), Hunt.prize(world, input)
 		for _, event in Hunt.step(world, Stage.time(dt), input) do
 			Show.event(world, event)
 			tell(event)
+			Scene.hear(world, event)
 			if event.kind == "win" then
 				task.spawn(finish)
 			end
 		end
 	end
-	Show.update(world, dt, target)
+	if not still then
+		Show.update(world, dt, target)
+	end
 	film(world, dt)
 	Nature.step(world.you.x, world.you.z, dt, hail)
 	local held, at = world.net and world.net.on, nil

@@ -143,6 +143,31 @@ function Show.body(beast)
 	return bodies[beast]
 end
 
+-- Все, кроме игрока, замирают посреди движения или отмирают. Сколько стояли, столько их удары ещё продлятся.
+local froze = 0
+function Show.freeze(you, on: boolean)
+	local stood = os.clock() - froze
+	froze = os.clock()
+	for beast, body in bodies do
+		if beast == you then
+			continue
+		elseif on then
+			body.pace, body.creature.speed = body.creature.speed, 0
+		elseif body.pace then
+			body.creature.speed, body.pace = body.pace, nil
+			body.busy += stood
+		end
+	end
+end
+-- Имена и полоски над головами.
+function Show.tags(shown: boolean)
+	for _, body in bodies do
+		if body.tag then
+			body.label.Parent.Enabled = shown
+		end
+	end
+end
+
 function Show.clear()
 	for beast, body in bodies do
 		Stage.unmark(beast)
@@ -195,6 +220,9 @@ end
 
 -- Игрок начал приём
 function on.skill(world, event)
+	if event.skill.way == "meteor" then -- его показывает Scene.luau
+		return
+	end
 	local body, skill = bodies[event.beast], event.skill
 	local creature, matter, move = body.creature, mine(event.beast), moveOf(event.beast, event.use)
 	if skill.hit then
@@ -543,6 +571,9 @@ end
 
 -- Приём игрока ударил: клыки сомкнулись, кулак дошёл, снаряд вылетел.
 function on.hit(world, event)
+	if event.skill.way == "meteor" then
+		return
+	end
 	local body, skill = bodies[event.beast], event.skill
 	local creature, matter, move = body.creature, mine(event.beast), moveOf(event.beast, event.use)
 	local waves = skill.waves or 1

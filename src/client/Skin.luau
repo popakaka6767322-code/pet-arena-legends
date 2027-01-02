@@ -97,6 +97,37 @@ function Skin.art(packed: buffer, side: number): Content
 	return (Skin.image(pixels))
 end
 
+-- Кадры огня из models/src/fx/fireart.py. Записано, насколько точка видна, сколько в ней жара и как освещён дым, а цвет получается тут.
+local FIRE = { -- { каналы } для Picture.decode: красный, зелёный и синий это видимость, жар и дым
+	{ quality = 2.5, axis = vector.create(1, 0, 0) },
+	{ quality = 2.2, axis = vector.create(0, 1, 0) },
+	{ quality = 4, axis = vector.create(0, 0, 1) },
+}
+local HEAT = { { 0, 0, 0, 0 }, { 0.1, 48, 10, 4 }, { 0.26, 146, 48, 14 }, { 0.44, 232, 112, 30 }, { 0.64, 255, 178, 66 }, { 0.88, 255, 240, 192 }, { 1, 255, 252, 232 } }
+local SMOKE = { 0.30, 0.265, 0.25 }
+function Skin.fire(packed: buffer, side: number): Content
+	local data = EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
+	local pixels = Picture.decode(data, 0, side, POINTS, FIRE, rest)
+	local red, green, blue, at = table.create(256), table.create(256), table.create(256), 1
+	for heat = 0, 255 do
+		while heat / 255 > HEAT[at + 1][1] do
+			at += 1
+		end
+		local low, high = HEAT[at], HEAT[at + 1]
+		local part = (heat / 255 - low[1]) / (high[1] - low[1])
+		red[heat + 1], green[heat + 1], blue[heat + 1] = low[2] + (high[2] - low[2]) * part, low[3] + (high[3] - low[3]) * part, low[4] + (high[4] - low[4]) * part
+	end
+	for index = 0, buffer.len(pixels) / 4 - 1 do
+		if index % 8192 == 0 then
+			rest()
+		end
+		local seen, heat, smoke = math.max(0, buffer.readu8(pixels, index * 4) - 2), buffer.readu8(pixels, index * 4 + 1) + 1, buffer.readu8(pixels, index * 4 + 2)
+		local r, g, b = math.min(255, red[heat] + smoke * SMOKE[1]) // 1, math.min(255, green[heat] + smoke * SMOKE[2]) // 1, math.min(255, blue[heat] + smoke * SMOKE[3]) // 1
+		buffer.writeu32(pixels, index * 4, r + g * 256 + b * 65536 + seen * 16777216)
+	end
+	return (Skin.image(pixels))
+end
+
 -- Окрас из магазина: чем светлее место у существа, тем светлее новый цвет. middle: обычная яркость этого существа.
 function Skin.shade(light: number, paint, middle: number): Color3
 	local level, mid = math.clamp(light / middle - 0.5, 0, 1), Color3.fromHex(paint.mid)

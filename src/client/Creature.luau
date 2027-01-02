@@ -338,6 +338,17 @@ local function copy(entry, stage: number?): Model
 			end
 		end
 	end
+	if entry.pictures and #entry.pictures > 0 then -- живые картинки иногда рисуются до того, как готова маска свечения: весь зверь белый, пока яркость не тронешь
+		for _, late in { 0.6, 3 } do
+			task.delay(late, function()
+				for _, inside in model:GetDescendants() do
+					if inside:IsA("SurfaceAppearance") then
+						inside.EmissiveStrength += 0.01
+					end
+				end
+			end)
+		end
+	end
 	entry.users += 1
 	model.Destroying:Once(function()
 		entry.users -= 1
@@ -450,9 +461,11 @@ local function load(name: string, paintId: string?, rank: number)
 			skinned = same and plain.skinned,
 		} :: any
 		library[key] = entry
-		local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(name) -- у предметов движений нет
-		for clip, info in if moves then require(moves) :: any else {} do
-			entry.clips[clip] = readClip(info, #data.bones, data.moving)
+		for _, file in { name, name .. "Scene" } do -- у предметов движений нет, длинные движения для сценок лежат отдельно
+			local moves = ReplicatedStorage.Shared.Moves:FindFirstChild(file)
+			for clip, info in if moves then require(moves) :: any else {} do
+				entry.clips[clip] = readClip(info, #data.bones, data.moving)
+			end
 		end
 		task.spawn(finish, entry, name, coat(name, paintId))
 	end
