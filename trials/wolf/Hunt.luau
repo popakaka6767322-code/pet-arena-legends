@@ -101,6 +101,7 @@ Hunt.heroes = {
 		first = { name = "Дымная завеса", icon = "Shadow", way = "ring", hit = 0.3, long = 0.6, cool = 9, power = 1, radius = { 7, 5 }, push = 4, heavy = true, stun = 0.8, slow = 4, walk = 0.5 },
 		second = { name = "Прыжок из мрака", icon = "star", way = "leap", long = 0.6, cool = 9, power = 2.6, radius = { 4, 2.5 }, far = { 14, 18 }, high = { 4, 4 }, push = 20, heavy = true },
 		best = { name = "Затмение", way = "pool", follow = true, hit = 0.4, long = 0.7, lasts = 5, tick = 0.4, power = 0.8, radius = { 6, 6 }, slow = 1, walk = 0.4 },
+		scene = { name = "Затмение", way = "scene", hit = 0.001, long = 1.5, power = 9.5, far = { 12, 20 }, near = { 7, 8 }, radius = { 7, 8 }, path = { 3, 3 }, push = 34, heavy = true, stun = 2.2, slow = 3, walk = 0 },
 	},
 	Sabertooth = {
 		name = "Саблезуб",

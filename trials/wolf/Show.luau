@@ -16,6 +16,7 @@ local Layout = require(ReplicatedStorage.Shared.Layout)
 local Wolf = require(script.Parent.Powers.AshWolf)
 local Drake = require(script.Parent.Powers.RiverDrake)
 local Golem = require(script.Parent.Powers.StoneGolem)
+local Panther = require(script.Parent.Powers.ShadowPanther)
 
 local kit = Effects.kit
 local fire = kit.matter.Fire
@@ -25,6 +26,7 @@ ice.plate, ice.color, ice.light = Color3.fromHex("7CC8FF"), Color3.fromHex("6CC8
 
 -- Движения приёмов: { движение, с какой секунды, миг удара, до какой }. Сколько это длится, решает Hunt.heroes.
 -- run: лапы при этом бегут или идут. Вместо true названа лапа, которая занята ударом.
+-- plant: стоит на месте, а лапы всё равно под присмотром: само движение их не знает.
 local MOVES = {
 	AshWolf = {
 		bite = { { "Attack", 0.4, 0.52, 0.75 }, { "Cast", 0.4, 0.52, 0.75 }, { "Ultimate", 0.55, 0.78, 1.15 } },
@@ -46,6 +48,18 @@ local MOVES = {
 		first = { "Jet", 0, 0.5, 1.1, run = true },
 		second = { "Whirl", 0, 0.292, 0.68, run = "FUpR" },
 		best = { "Flood", 0, 0.5, 1.05, run = true },
+	},
+	ShadowPanther = {
+		bite = {
+			{ "Claw2", 0, 0.1, 0.26, run = "FUpL", plant = true },
+			{ "Claw1", 0, 0.1, 0.26, run = "FUpR", plant = true },
+			{ "Claw2", 0, 0.1, 0.26, run = "FUpL", plant = true },
+			{ "Claw3", 0, 0.2, 0.44, run = "FUpR", plant = true },
+		},
+		heavy = { "Heavy", 0, 0.34, 0.7 },
+		first = { "Veil", 0, 0.3, 0.6 },
+		second = { "Leap", 0, 0.6, 0.6 },
+		best = { "Ambush", 0, 0.4, 0.7 },
 	},
 }
 
@@ -84,7 +98,10 @@ local JUMPS = {
 	AshWolf = { "Run", 0.1, 0.3 },
 	StoneGolem = { "Ultimate", 0.2, 0.85 },
 	RiverDrake = { "Run", 0.1, 0.35 },
+	ShadowPanther = { "Jump", 0, 0.62 },
 }
+local LANDS = { ShadowPanther = { "Land", 0, 0.25 } } -- своё приземление, остальные сразу бегут
+local DASHES = { ShadowPanther = { "Dash", 0, 0.24 } } -- свой рывок, остальные просто бегут быстрее
 local LEAP = { "Run", 0.1, 0.3 } -- остальные
 
 local function sizeOf(beast): number
@@ -208,6 +225,10 @@ end
 local function stone(beast): boolean
 	return beast.species == "StoneGolem" and Golem.ready()
 end
+-- Пантера бьёт тенью.
+local function shadow(beast): boolean
+	return beast.species == "ShadowPanther" and Glow.ready()
+end
 local function soil(x: number, z: number): Vector3
 	return (Stage.ground(x, z))
 end
@@ -229,6 +250,19 @@ local function moveOf(beast, use: string)
 	return BEAST[skill.way]
 end
 
+-- За пантерой тянется тень. bones: за какими точками тела.
+local function wake(creature, seconds: number, bones: { string }?)
+	local spots = bones and {}
+	for index, bone in bones or {} do
+		(spots :: any)[index] = function()
+			return creature:spot(bone)
+		end
+	end
+	Panther.wake(function()
+		return creature.cframe
+	end, creature:height(), creature.size, seconds, spots)
+end
+
 -- Игрок начал приём
 function on.skill(world, event)
 	if event.skill.way == "scene" then -- его показывает Scene.luau
@@ -241,6 +275,7 @@ function on.skill(world, event)
 	else
 		Stage.act(body, move[1], move[2], move[4], skill.long, move.run)
 	end
+	body.plant = move.plant and move.run
 	local act = event.beast.act
 	local function going(): boolean -- приём ещё длится
 		return event.beast.act == act and creature.model ~= nil
@@ -265,6 +300,15 @@ function on.skill(world, event)
 	end
 	if event.use == "heavy" then
 		Sfx.play("aura", 1.4)
+		if shadow(event.beast) then
+			task.delay(math.max(0, skill.hit - Panther.FALL), function()
+				if bodies[event.beast] == body and going() then
+					Panther.grip(function()
+						return front(creature, 2) + up * 0.5 * creature.size
+					end, 1.1 * creature.size)
+				end
+			end)
+		end
 		if water(event.beast) then
 			Drake.charge(function(bone)
 				return creature:spot(bone)
@@ -294,10 +338,15 @@ function on.skill(world, event)
 			end, creature:height(), creature.size, skill.hit)
 		elseif stone(event.beast) then
 			Glow.dusk(1.6, 0.6, Color3.fromRGB(190, 226, 214))
+		elseif shadow(event.beast) then
+			Glow.dusk(1.4, 0.9, Panther.DUSK)
+			Panther.gather(function()
+				return creature.cframe
+			end, creature.size, skill.hit, going)
 		else
 			kit.seal(CFrame.new(creature.cframe.Position + up * 0.2), matter, 5 + 4 * body.size, 0.9)
 		end
-		if not water(event.beast) and not stone(event.beast) then
+		if not water(event.beast) and not stone(event.beast) and not shadow(event.beast) then
 			kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 6 + 5 * body.size, 0.5)
 		end
 		Sfx.play("thunder", 0.8)
@@ -324,8 +373,19 @@ function on.skill(world, event)
 			return creature:spot("FPawR")
 		end, creature.size, skill.hit)
 	elseif skill.way == "leap" then
-		kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 4 * creature.size + 2, 0.4)
+		if shadow(event.beast) then
+			local at, normal = Stage.ground(creature.cframe.Position.X, creature.cframe.Position.Z)
+			Panther.spring(at, normal, Vector3.new(act.dx, 0, act.dz), creature.size)
+			wake(creature, skill.long, { "BPawL", "BPawR", "Tail5" })
+		else
+			kit.wave(CFrame.new(creature.cframe.Position + up * 0.3), matter, 4 * creature.size + 2, 0.4)
+		end
 		Sfx.play("slash", 0.55)
+	elseif shadow(event.beast) and event.use == "first" then
+		Panther.gather(function()
+			return creature.cframe
+		end, 0.8 * creature.size, skill.hit, going)
+		Sfx.play("aura", 0.7)
 	end
 end
 
@@ -365,6 +425,23 @@ function on.ring(world, event)
 			Golem.tremor(at, radius, soil)
 		end
 		Sfx.play("slam", math.clamp(1.25 - radius * 0.035, 0.55, 1.1))
+	elseif shadow(event.beast) then
+		local body = bodies[event.beast]
+		local way = Vector3.new(event.beast.fx, 0, event.beast.fz)
+		local _, normal = Stage.ground(event.x, event.z)
+		if event.use == "first" then
+			Panther.veil(at, normal, way, radius, body.creature.size)
+			Stage.buzz(0.6, 0.3)
+			Sfx.play("storm", 0.7)
+			Sfx.play("burst", 0.5)
+			kit.shake(0.6)
+			return
+		end
+		Panther.land(at, normal, way, radius)
+		local move = LANDS.ShadowPanther
+		Stage.act(body, move[1], move[2], move[3], move[3] - move[2], true)
+		Sfx.play("slam", 0.8)
+		Sfx.play("slash", 0.7)
 	else
 		Stage.slam(at, matter, radius)
 	end
@@ -382,6 +459,8 @@ function on.ring(world, event)
 	elseif lava(event.beast) then
 		crater(at, matter, radius)
 		Wolf.erupt(at, radius)
+	elseif shadow(event.beast) then
+		return
 	elseif event.beast.species == "AshWolf" then
 		crater(at, matter, radius)
 		for index = 1, 9 do
@@ -529,7 +608,16 @@ end
 -- Буря вокруг волка и водоворот: крутятся, пока место бьёт.
 local function brew(world, pool)
 	local storm = pool.skill.follow
-	if storm and lava(pool.by) then
+	if storm and shadow(pool.by) then
+		pool.drawn = true
+		Panther.haunt(function(): (Vector3?, number?)
+			if pool.gone or pool.left <= 0 then
+				return nil, nil
+			end
+			return (Stage.ground(pool.x, pool.z)), pool.radius
+		end, pool.skill.lasts)
+		return
+	elseif storm and lava(pool.by) then
 		pool.drawn = true
 		Wolf.storm(function(): (Vector3?, number?)
 			if pool.gone or pool.left <= 0 then
@@ -688,6 +776,12 @@ function on.hit(world, event)
 		end
 	elseif skill.way == "pool" then
 		brew(world, event.pool)
+		if event.use == "best" and shadow(event.beast) then -- щелчок челюстей из мглы
+			local size = creature.size
+			Panther.claws(front(creature, 1.9) + up * 0.9 * size, 1.25 * size, math.rad(38), 2)
+			Panther.claws(front(creature, 1.9) + up * 0.9 * size, 1.25 * size, math.rad(-38), 2)
+			Panther.impact(front(creature, 2) + up * 0.7 * size, size, creature.cframe.LookVector)
+		end
 		Sfx.play("storm", if skill.follow then 0.6 else 0.9)
 		kit.shake(0.9)
 	else
@@ -701,6 +795,23 @@ function on.hit(world, event)
 				Wolf.claws(spot, size, math.rad(38 + math.random() * 14) * paw, if event.heavy then 4 else 3)
 				if event.touched > 0 then
 					Wolf.impact(spot, size * 0.7, creature.cframe.LookVector)
+				end
+			end
+		elseif shadow(event.beast) then
+			local size, ahead = creature.size, creature.cframe.LookVector
+			if strong then -- ленты начались ещё на замахе
+				local paws = (creature:spot("FPawL") + creature:spot("FPawR")) / 2
+				local at, normal = Stage.ground(paws.X, paws.Z)
+				Panther.slam(at, normal, ahead, size)
+				if event.touched > 0 then
+					Panther.impact(front(creature, 2) + up * 0.6 * size, size, ahead)
+				end
+			else
+				local side = if event.beast.combo % 2 == 1 then -1 else 1 -- какой лапой
+				local spot, big = front(creature, 1.8) + up * 0.75 * size, size * (if event.heavy then 1.3 else 0.92)
+				Panther.claws(spot, big, math.rad(34 + math.random() * 14) * side, if event.heavy then 3 else 2)
+				if event.touched > 0 then
+					Panther.impact(spot, size * (if event.heavy then 0.85 else 0.62), ahead)
 				end
 			end
 		elseif stone(event.beast) then
@@ -741,6 +852,10 @@ end
 function on.touch(world, event)
 	local body = bodies[event.beast]
 	local at = body.creature.cframe.Position
+	local move = LANDS[event.beast.species]
+	if move and not event.beast.act then
+		Stage.act(body, move[1], move[2], move[3], move[3] - move[2], true)
+	end
 	if event.radius then
 		Stage.slam(at, mine(event.beast), event.radius)
 	else
@@ -753,14 +868,16 @@ function on.hurt(world, event)
 	local body, you, by = bodies[event.beast], world.you, event.by
 	local fighter = by ~= nil and (by == you or by == world.foe)
 	if fighter then
-		if lava(by) or water(by) or stone(by) then
+		if lava(by) or water(by) or stone(by) or shadow(by) then
 			local creature = body.creature
 			local size = math.clamp(creature.size, 0.6, 2.2) * (if event.heavy then 1.3 else 0.8)
-			Effects.flash(creature, if lava(by) then Wolf.HEAT elseif water(by) then Drake.COLD else Golem.AQUA, if event.heavy then 0.75 else 0.5)
+			Effects.flash(creature, if lava(by) then Wolf.HEAT elseif water(by) then Drake.COLD elseif shadow(by) then Panther.GLOW else Golem.AQUA, if event.heavy then 0.75 else 0.5)
 			if stone(by) then
 				Golem.crumble(creature:middle(), size)
 			elseif lava(by) then
 				Wolf.scorch(creature:middle(), size)
+			elseif shadow(by) then
+				Panther.bruise(creature:middle(), size)
 			else
 				Drake.chill(creature:middle(), size)
 			end
@@ -964,7 +1081,17 @@ function on.dash(world, event)
 	local body = bodies[event.beast]
 	body.busy = 0
 	Sfx.play("miss", 0.6)
-	if lava(event.beast) then
+	local move = DASHES[event.beast.species]
+	if move then
+		Stage.act(body, move[1], move[2], move[3], event.beast.act.long)
+	end
+	if shadow(event.beast) then
+		local creature = body.creature
+		local at, normal = Stage.ground(creature.cframe.Position.X, creature.cframe.Position.Z)
+		Panther.spring(at, normal, Vector3.new(event.beast.act.dx, 0, event.beast.act.dz), 0.75 * creature.size)
+		wake(creature, 0.3)
+		return
+	elseif lava(event.beast) then
 		local creature = body.creature
 		Wolf.dash(function()
 			return creature.cframe
@@ -1315,6 +1442,9 @@ function Show.update(world, dt: number, target)
 			bank(body, beast, speed, dt)
 		end
 		Stage.walk(body, speed, beast.y > 0)
+		if body.plant and speed < 1.5 and beast.y == 0 and os.clock() < body.busy and body.run == body.plant then
+			body.creature:stride("Idle", 1, body.plant)
+		end
 		if body.tag then
 			Stage.health(body, beast.hp / beast.max)
 			local ahead = beast.level - you.level

@@ -19,6 +19,8 @@ local Meteor = require(script.Parent.Powers.Meteor)
 local Flood = require(script.Parent.Powers.Flood)
 local Golem = require(script.Parent.Powers.StoneGolem)
 local Uprise = require(script.Parent.Powers.Uprise)
+local Eclipse = require(script.Parent.Powers.Eclipse)
+local Panther = require(script.Parent.Powers.ShadowPanther)
 
 local kit = Effects.kit
 local up = Vector3.yAxis
@@ -71,7 +73,7 @@ end
 
 -- Сценки. hit: когда удар, stay и back: сколько смотрим на него и за сколько камера возвращается, power: что показывает.
 -- begin: начало, отвечает, что и когда случится. strike: удар. film: где камера и какой ширины взгляд. aim: что деревья не должны закрывать.
--- plain: удар без сценки, если картинки ещё не собрались.
+-- plain: удар без сценки, если картинки ещё не собрались. go: насколько питомец сам ушёл вперёд и поднялся, там он потом и останется.
 local plays: { [string]: any } = {}
 
 -- Лавовый волк. Движение Meteor: приседает, воет, выпускает жар в небо, камень появился, удар. PACE: во сколько раз оно быстрее.
@@ -435,6 +437,161 @@ do
 	end
 end
 
+-- Теневая пантера. Движение Eclipse: шаг, прижалась к земле, крадётся на месте, бросок, обе лапы в землю.
+-- Свет гаснет, солнце закрывает чёрный диск, от лап к врагам бежит тень, и бросок рвёт её когтями.
+do
+	local NEAR, WIDE, CREEP, LEAP, HIT = 0.55, 1.25, 1.95, 2.75, 3.05 -- NEAR: камера у плеча, WIDE: за спиной, видно небо
+	local play = { power = Eclipse, hit = HIT, stay = 0.95, back = 0.75 }
+	plays.ShadowPanther = play
+
+	-- Можно ли там встать.
+	local function free(world, x: number, z: number, girth: number): boolean
+		for _, rock in world.rocks do
+			if not rock.gone and (rock.x - x) ^ 2 + (rock.z - z) ^ 2 < (rock.r + girth) ^ 2 then
+				return false
+			end
+		end
+		return world.dry(x, z)
+	end
+
+	function play.begin(scene)
+		local body, size, going, you = scene.body, scene.size, scene.going, scene.you
+		local creature = body.creature
+		local home = creature.cframe.Position
+		local away = (scene.at - home):Dot(scene.way)
+		local goal, room = math.clamp(away * 0.45, 3.8 * size, 8 * size), 0
+		for step = 1, 12 do -- докуда бросок дойдёт и не упрётся
+			local far = goal * step / 12
+			if not free(scene.world, you.x + scene.way.X * far, you.z + scene.way.Z * far, Hunt.girth(you)) then
+				break
+			end
+			room = far
+		end
+		scene.room = room
+		local least = math.huge
+		for _, hand in { 1, -1 } do -- с какой стороны камере ничего не мешает
+			local cost = if hand == 1 then 0 else 0.1
+			for _, spot in { home + (scene.way * 4 + scene.right * hand * 8) * size, home - scene.way * (11 * size + 2) + scene.right * hand * 4 * size } do
+				for _, rock in scene.world.rocks do
+					cost += math.max(0, 4 - math.sqrt((rock.x - spot.X) ^ 2 + (rock.z - spot.Z) ^ 2) + rock.r)
+				end
+			end
+			if cost < least then
+				least, scene.hand = cost, hand
+			end
+		end
+		scene.sun = Eclipse.sky(home, scene.way)
+		local function place(): CFrame
+			return creature.cframe
+		end
+		local function soil(x: number, z: number): (Vector3, Vector3)
+			return Stage.ground(x, z)
+		end
+		Stage.act(body, "Eclipse", 0, 4.65, 4.65)
+		return {
+			{ 0, function()
+				Eclipse.dim(scene.lasting, function(): number
+					return if scene.hit then 0.75 * (1 - smooth((scene.time - HIT - 0.35) / 1)) else 0.4 * smooth(scene.time / NEAR) + 0.6 * smooth((scene.time - NEAR) / (WIDE - NEAR)) - 0.18 * smooth((scene.time - CREEP) / 0.4)
+				end)
+				Eclipse.kindle(creature.model, function(): number?
+					return if scene.lasting() and scene.time < HIT + 1 then 1 + 1.9 * smooth((scene.time - 0.3) / 1) * (1 - smooth((scene.time - HIT) / 1)) else nil
+				end)
+				Sfx.play("aura", 0.45)
+				Sfx.play("storm", 0.35)
+			end },
+			{ 0.3, function()
+				Panther.gather(place, size, 1.3, going)
+			end },
+			{ 0.78, function()
+				Eclipse.glint(function()
+					return creature:spot("Head", Vector3.new(0.32 * scene.hand, 0.22, -1.34))
+				end, size, 0.5)
+				Sfx.play("good", 0.45)
+			end },
+			{ WIDE - 0.5, function()
+				local sun, radius = Eclipse.sky(home, scene.way)
+				Eclipse.disc(sun, radius, function(): number?
+					return if going() then smooth((scene.time - WIDE + 0.5) / 0.95) else nil
+				end)
+			end },
+			{ WIDE, function()
+				Sfx.play("thunder", 0.35)
+				kit.shake(0.4)
+			end },
+			{ CREEP - 0.25, function()
+				Eclipse.creep(home, scene.at, size, scene.radius, LEAP - CREEP + 0.25, HIT - LEAP + 0.5, soil, going)
+				Sfx.play("storm", 0.5)
+				Sfx.play("aura", 0.6)
+			end },
+			{ LEAP, function()
+				Panther.spring(home, scene.normal, scene.way, 1.2 * size)
+				Panther.wake(place, creature:height(), 1.1 * size, HIT - LEAP + 0.05)
+				Sfx.play("slash", 0.45)
+				Sfx.play("miss", 0.45)
+			end },
+		}
+	end
+
+	function play.go(scene): (number, number)
+		local t = (scene.time - LEAP) / (HIT - LEAP)
+		if t <= 0 then
+			return 0, 0
+		end
+		t = math.min(1, t)
+		return scene.room * (1 - (1 - t) ^ 1.6), 4 * t * (1 - t) * 1.1 * scene.size
+	end
+
+	function play.strike(scene)
+		Eclipse.strike(scene.at, scene.normal, scene.way, scene.radius, function(x: number, z: number): (Vector3, Vector3)
+			return Stage.ground(x, z)
+		end, scene.calm)
+		local creature = scene.body.creature
+		local at, normal = Stage.ground(creature.cframe.Position.X, creature.cframe.Position.Z)
+		Panther.slam(at + scene.way * 2.4 * scene.size, normal, scene.way, 1.2 * scene.size)
+		for pitch, name in { [0.5] = "slash", [0.45] = "slam", [0.4] = "thunder" } do
+			Sfx.play(name, pitch)
+		end
+		task.delay(0.1, Sfx.play, "slash", 0.62)
+		task.delay(0.2, Sfx.play, "burst", 0.5)
+		if scene.skip then
+			Stage.act(scene.body, "Eclipse", HIT - 0.1, 4.65, 0.9)
+		end
+	end
+
+	function play.plain(event)
+		Stage.slam(ground(event.x, event.z), kit.matter.Shadow, event.radius)
+	end
+
+	function play.film(scene, dt: number, panther: Vector3): (CFrame, number)
+		local time, size, side = scene.time, scene.size, scene.right * scene.hand
+		if time < NEAR then -- сзади, подкрадывается
+			local t = smooth(time / NEAR)
+			local from = panther - scene.way * (12.5 - 2.5 * t) * size + side * 3.4 * size + up * (4.8 - 1.4 * t) * size
+			return CFrame.lookAt(clear(from, panther + up * 2 * size), panther + scene.way * 6 * size + up * 2 * size), 66 - 6 * t
+		elseif time < WIDE then -- низко, вдоль плеча: прижалась к земле, загорелись глаза
+			local t = (time - NEAR) / (WIDE - NEAR)
+			local from = panther + side * (7.2 - 1.2 * t) * size + scene.way * (6.6 + 1.4 * t) * size + up * (1.5 - 0.2 * t) * size
+			local look = panther + scene.way * (2 + 0.5 * t) * size + up * 1.7 * size
+			return CFrame.lookAt(clear(from, look), look), 50 - 4 * t
+		end
+		-- за спиной: сначала диск над лесом, потом дорога тени к врагам, потом бросок
+		local sink, leap = smooth((time - CREEP + 0.15) / 0.5), smooth((time - LEAP + 0.12) / 0.35)
+		local since = math.max(0, time - HIT)
+		local push = if scene.hit then 1 - math.exp(-since * 4) else 0
+		local far = 10.5 * size + 2.5 + 2 * sink - 2.5 * leap + 7 * push
+		local from = panther - scene.way * far + side * (3.6 - leap + 1.5 * push) * size + up * ((1.7 + 5.2 * sink - 3.4 * leap) * size + 0.8 + 4 * push)
+		local gaze = scene.at:Lerp(scene.sun, 0.27)
+		local low = panther:Lerp(scene.at, 0.62) + up * size
+		local high = scene.at + up * scene.radius * (0.42 - 0.12 * push)
+		local look = (gaze:Lerp(low, sink)):Lerp(high, leap)
+		return CFrame.lookAt(clear(from, panther + up * 2 * size), scene.gaze(look, dt)), 78 - 8 * sink + 12 * leap - 6 * push
+	end
+
+	function play.aim(scene): Vector3
+		return if scene.time < WIDE then scene.body.creature.cframe.Position else scene.at
+	end
+end
+
 -- Картинки собираются около секунды, поэтому просим их, как только питомец попал на охоту.
 function Scene.prepare(species: string)
 	if plays[species] then
@@ -566,8 +723,14 @@ function Scene.step(dt: number): boolean
 		scene.cue += 1
 	end
 	local you = scene.you
-	Stage.place(scene.body, you.x, you.z, scene.way, dt, 0)
+	local far, high = 0, 0
+	if scene.play.go then
+		far, high = scene.play.go(scene)
+	end
+	local x, z = you.x + scene.way.X * far, you.z + scene.way.Z * far
+	Stage.place(scene.body, x, z, scene.way, dt, high)
 	if scene.skip or scene.time >= scene.play.hit then
+		you.x, you.z = x, z
 		release()
 		return false
 	end

@@ -32,6 +32,30 @@ host.Parent = folder
 local pictures: { [string]: Content } = {}
 local asked, done = false, false
 
+-- Картинку, которую давно не показывали, видеокарта забывает и первые кадры рисует вместо неё белый квадрат.
+-- Поэтому каждая всегда висит перед камерой еле видной точкой.
+local eye = host:Clone()
+eye.Parent = folder
+local pinned = 0
+local function pin(picture: Content)
+	local spot = Vector3.new((pinned % 8 - 3.5) * 0.02, (pinned // 8 - 1.5) * 0.02, -3)
+	pinned += 1
+	local first, last, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
+	first.Position, last.Position = spot, spot + Vector3.new(0, 0.006, 0)
+	first.Parent, last.Parent = eye, eye
+	beam.Attachment0, beam.Attachment1 = first, last
+	beam.TextureContent = picture
+	beam.Width0, beam.Width1, beam.Segments = 0.006, 0.006, 1
+	beam.FaceCamera = true
+	beam.Transparency = NumberSequence.new(0.97)
+	beam.Parent = folder
+end
+RunService.PreRender:Connect(function()
+	if pinned > 0 then
+		eye.CFrame = Workspace.CurrentCamera.CFrame
+	end
+end)
+
 -- Рисует все картинки понемногу, чтобы кадры не падали. Пока не готово, показ идёт по-старому.
 function Glow.prepare()
 	if asked then
@@ -45,6 +69,7 @@ function Glow.prepare()
 				return
 			end
 			pictures[name] = picture
+			pin(picture)
 		end
 		done = true
 	end)
@@ -57,6 +82,7 @@ end
 local films = { flame = true }
 function Glow.learn(name: string, picture: Content, film: boolean?)
 	pictures[name], films[name] = picture, film
+	pin(picture)
 end
 
 -- Всё, что меняется каждый кадр. draw получает долю жизни от 0 до 1, ответ false: закончить раньше.
