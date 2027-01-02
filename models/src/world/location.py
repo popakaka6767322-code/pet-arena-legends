@@ -2,7 +2,7 @@
 # blender -b --factory-startup Модель.blend -P location.py -- Имя папка_src папка_с_картинками Начало [сторона [яркость насыщенность]]
 # Свет в игре делает красное и оранжевое ярче, чем в Blender: для таких моделей яркость 0.6, насыщенность 0.8.
 # Картинки: Начало-Color.png, Начало-Normal.png, Начало-Roughness.png. Файл Blender только читаем. Нужны лишь numpy и zstandard: они есть в самом Blender.
-# Объекты, в имени которых есть Glow или Flame, становятся отдельной светящейся сеткой: её цвет меняет игра.
+# Объекты, в имени которых есть Glow или Flame, становятся отдельной светящейся сеткой: её цвет меняет игра. Piece…: у каждого своя сетка, картинка общая (так сделаны FxSlabs).
 import bpy,sys,os,base64,numpy as np,zstandard
 N,SRC,PICS,PRE,*more=sys.argv[sys.argv.index('--')+1:]; Z=int(more[0]) if more else 1024; SHADE,RICH=[float(v) for v in more[1:3]] if len(more)>2 else (1,1)
 C=np.array([[-1,0,0],[0,0,1],[0,1,0.]])   # Blender: верх Z, Roblox: верх Y
@@ -48,7 +48,8 @@ def lua(x):
     if isinstance(x,str): return '"'+x+'"'
     if isinstance(x,dict): return '{ '+', '.join(f'{k} = {lua(v)}' for k,v in x.items())+' }'
     return repr(x) if isinstance(x,(int,float)) else '{ '+', '.join(lua(v) for v in x)+' }'
-O=[o for o in bpy.data.objects if o.type=='MESH']; lit=lambda o: 'Glow' in o.name or 'Flame' in o.name; body=mesh('Body',[read(o) for o in O if not lit(o)],False); L=[body]+[mesh('Glow',[read(o)],True) for o in O if lit(o)]
+O=[o for o in bpy.data.objects if o.type=='MESH']; lit=lambda o: 'Glow' in o.name or 'Flame' in o.name; O.sort(key=lambda o: o.name); piece=[o for o in O if o.name.startswith('Piece')]; rest=[read(o) for o in O if not lit(o) and o not in piece]
+L=([mesh('Body',rest,False)] if rest else [])+[mesh('Body',[read(o)],False) for o in piece]; body=L[0]; L+=[mesh('Glow',[read(o)],True) for o in O if lit(o)]
 text='|'.join([m[1] for m in L]+[b64(zst(raw))]); D=f'{SRC}/skins/{N}'; os.makedirs(D,exist_ok=True); [os.remove(f'{D}/{f}') for f in os.listdir(D)]; put=lambda p,s: open(p,'w',encoding='utf-8',newline='\n').write(s)
 for i in range(0,len(text),190000): put(f'{D}/{i//190000+1}.luau',f'{LINE}\nreturn "{text[i:i+190000]}"\n')
 V=body[2]; middle=float(color.mean()/255)
